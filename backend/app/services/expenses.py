@@ -1,6 +1,7 @@
 """Expenses: add, get, list, update, delete, with the permission rules of §5.
 
 Confirmation of edits and deletions (§6.5) is not handled here: `services/pending.py` runs on top of these.
+Which savings goal a new expense goes to is decided in `services/goals.py` (§7.2); this module only checks it.
 The embedder and the vector store are passed in (dependency injection); when embedding fails
 the expense is still recorded, with `embedded_at` left empty for `reindex_missing`.
 """
@@ -110,15 +111,6 @@ def _load_expense(session: Session, ctx: ToolContext, expense_id: int) -> Expens
     if not ctx.is_manager and expense.member_id != ctx.member_id:
         raise ForbiddenError("members can only see and change their own expenses")
     return expense
-
-
-def find_goal_id(session: Session, ctx: ToolContext, name: str) -> int:
-    """An active savings goal of the family, by its exact name."""
-    goal_id = session.scalar(select(SavingsGoal.id).where(
-        SavingsGoal.family_id == ctx.family_id, SavingsGoal.name == name, SavingsGoal.status == "active"))
-    if goal_id is None:
-        raise NotFoundError(f"no active savings goal named {name!r}")
-    return goal_id
 
 
 def _check_goal(session: Session, ctx: ToolContext, goal_id: int | None, category: Category) -> int | None:

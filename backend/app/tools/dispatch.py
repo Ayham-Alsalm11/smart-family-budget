@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.context import ToolContext
 from app.db.categories import categories_in_text
-from app.services import budgets, expenses, pending, reports
+from app.services import budgets, expenses, goals, pending, reports
 from app.services.errors import ServiceError
 from app.services.periods import resolve_period
 from app.tools import arguments as A
@@ -99,15 +99,20 @@ def _brief(expense: dict, with_member: bool = False) -> dict:
 # ---------- handlers ----------
 
 def _add_expense(args: A.AddExpense, ctx: ToolContext, deps: ToolDeps) -> dict:
-    goal_id = expenses.find_goal_id(deps.session, ctx, args.goal_name) if args.goal_name else None
+    goal = goals.goal_for_expense(deps.session, ctx, args.category, args.goal_name)
     added = expenses.add_expense(
         deps.session, ctx, amount=args.amount, category=args.category, currency=args.currency,
-        expense_date=args.date, description=args.description, source_text=deps.source_text, goal_id=goal_id,
-        created_by_agent=True, embedder=deps.embedder, vector_store=deps.vector_store,
+        expense_date=args.date, description=args.description, source_text=deps.source_text,
+        goal_id=goal.id if goal else None, created_by_agent=True, embedder=deps.embedder,
+        vector_store=deps.vector_store,
     )
     row = budgets.check_budget(deps.session, ctx, category=added["category"],
                                period=added["expense_date"][:7])["categories"][0]
-    return {"expense": {**_brief(added), "amount_base": added["amount_base"]}, "alerts": budgets.budget_alerts([row])}
+    result = {"expense": {**_brief(added), "amount_base": added["amount_base"]}, "alerts": budgets.budget_alerts([row])}
+    if goal is not None:
+        # The progress is in the result, so the reply can state it without another call (§7.2).
+        result["goal"] = goals.brief(goals.progress(deps.session, ctx, goal))
+    return result
 
 
 def _require_known_id(expense_id: int, deps: ToolDeps) -> None:
