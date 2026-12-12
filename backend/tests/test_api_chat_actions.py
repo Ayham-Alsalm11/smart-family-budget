@@ -1,6 +1,7 @@
 """Pending actions and POST /chat with a scripted model, without Groq (§6.5, §8).
 
-Button answers are written into the conversation like «اي» or «لا» in chat (step 8b, decision A)."""
+Button answers are written into the conversation like «اي» or «لا» in chat (step 8b, decision A), and GET /messages
+returns each earlier reply with its steps, alerts and card (decision B)."""
 from datetime import timedelta
 
 import pytest
@@ -365,3 +366,96 @@ def test_messages_order_limit_and_default(api, llm):
     assert [m["content"] for m in rows] == [str(n) for n in range(10, 60)], "the last 50, oldest first"
     assert len(api.get("/messages", params={"limit": 5}, headers=manager.headers).json()["messages"]) == 5
     assert_error(api.get("/messages", params={"limit": 0}, headers=manager.headers), 422, "invalid_args")
+
+
+# ---------- earlier messages keep their steps, alerts and cards (decision B) ----------
+
+def history(api, who):
+    return api.get("/messages", headers=who.headers).json()["messages"]
+
+
+def test_earlier_reply_keeps_its_steps_and_alerts(api, llm):
+    manager = register(api, "sami")
+    llm.responses = [respond(call("add_expense", amount=120000, category="أكل وشرب")),
+                     respond(content="سجلت 120000.")]
+    body = api.post("/chat", json={"message": "جبت أكل بـ 120 ألف"}, headers=manager.headers).json()
+    user, reply = history(api, manager)
+    assert (user["role"], user["id"]) == ("user", body["message_id"]) and "steps" not in user
+    assert reply["content"] == body["reply"]
+    assert reply["steps"] == body["steps"] and reply["alerts"] == body["alerts"] and body["alerts"]
+    assert "pending_action" not in reply
+
+
+def test_earlier_card_shows_its_current_state(api, llm):
+    manager = register(api, "sami")
+    expense = spend(api, manager, 5000, "بنزين ومواصلات")
+    llm.responses = [respond(call("delete_expense", expense_id=expense))]
+    body = api.post("/chat", json={"message": f"امسح #{expense}"}, headers=manager.headers).json()
+    card = history(api, manager)[-1]["pending_action"]
+    assert card == {**body["pending_action"], "status": "pending"}
+    assert history(api, manager)[-1]["steps"] == body["steps"]
+
+    confirmed = confirm(api, body["pending_action"]["confirmation_id"], manager).json()
+    messages = history(api, manager)
+    assert messages[1]["pending_action"]["status"] == "confirmed"
+    assert [m["content"] for m in messages[2:]] == ["تأكيد", confirmed["reply"]]
+    assert [(s["tool"], s["status"], s["step"]) for s in messages[3]["steps"]] == [("confirm_action", "ok", 0)]
+
+
+def test_an_unanswered_card_past_its_time_shows_expired(api, llm):
+    manager = register(api, "sami")
+    expense = spend(api, manager)
+    llm.responses = [respond(call("delete_expense", expense_id=expense))]
+    body = api.post("/chat", json={"message": f"امسح #{expense}"}, headers=manager.headers).json()
+    with api.app.state.session_factory() as session:
+        session.get(PendingAction, body["pending_action"]["confirmation_id"]).expires_at = utcnow() - timedelta(seconds=1)
+        session.commit()
+    assert history(api, manager)[-1]["pending_action"]["status"] == "expired"
+    assert action_status(api, body["pending_action"]["confirmation_id"]) == "pending", "reading changes nothing"
+
+
+def test_the_servers_own_checks_are_not_steps(api, llm):
+    manager = register(api, "sami")
+    llm.responses = [respond(content="صرفتو 999"), respond(content="صرفتو 999")]
+    body = api.post("/chat", json={"message": "كم صرفنا؟"}, headers=manager.headers).json()
+    with api.app.state.session_factory() as session:
+        names = set(session.scalars(select(ToolLog.tool_name)))
+    assert names == {"grounding", "grounding_repair"}
+    assert body["steps"] == [] and history(api, manager)[-1]["steps"] == []
+
+
+def test_a_member_never_sees_another_members_steps(api, llm):
+    manager = register(api, "sami")
+    member = join(api, manager, "rana")
+    llm.responses = [respond(call("add_expense", amount=120000, category="أكل وشرب")), respond(content="تم.")]
+    api.post("/chat", json={"message": "أكل بـ 120 ألف"}, headers=manager.headers)
+    assert history(api, member) == []
+    llm.responses = [respond(content="أهلين")]
+    api.post("/chat", json={"message": "مرحبا"}, headers=member.headers)
+    reply = history(api, member)[-1]
+    assert (reply["steps"], reply["alerts"]) == ([], [])
+    with api.app.state.session_factory() as session:
+        # Even a tool_log row pointing at the member's message, but written for someone else, is not theirs.
+        user_id = history(api, member)[0]["id"]
+        session.add(ToolLog(message_id=user_id, family_id=manager.family_id, member_id=manager.id, step=1,
+                            tool_name="get_total", arguments={}, result={"ok": True, "data": {}}, status="ok"))
+        session.commit()
+    assert history(api, member)[-1]["steps"] == []
+
+
+def test_an_old_conversation_without_steps_still_works(api):
+    manager = register(api, "sami")
+    with api.app.state.session_factory() as session:
+        for role, text in (("assistant", "رد بلا سؤال قبله"), ("user", "مرحبا"), ("assistant", "أهلين")):
+            session.add(Message(family_id=manager.family_id, member_id=manager.id, role=role, content=text))
+        session.commit()
+    messages = history(api, manager)
+    assert [(m["steps"], m["alerts"]) for m in messages if m["role"] == "assistant"] == [([], []), ([], [])]
+
+
+def test_the_first_reply_of_the_window_finds_its_question_outside_it(api, llm):
+    manager = register(api, "sami")
+    llm.responses = [respond(call("add_expense", amount=120000, category="أكل وشرب")), respond(content="تم.")]
+    api.post("/chat", json={"message": "أكل بـ 120 ألف"}, headers=manager.headers)
+    (reply,) = api.get("/messages", params={"limit": 1}, headers=manager.headers).json()["messages"]
+    assert [s["tool"] for s in reply["steps"]] == ["add_expense"] and reply["alerts"]

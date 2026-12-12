@@ -1,14 +1,16 @@
-"""POST /chat and GET /messages (§8). The model is reached through the one client in app.state."""
+"""POST /chat and GET /messages (§8). The model is reached through the one client in app.state.
+
+GET /messages gives each earlier reply the same steps, alerts and pending action that /chat gave it
+(services/conversation.py), so the web page can show them after a reload."""
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import select
 
 from app.agent.loop import TurnOptions, run_turn
 from app.api.deps import SearchServices
 from app.auth.dependencies import AppSettings, Context, DbSession
-from app.db.models import Message
+from app.services.conversation import recent_conversation
 from app.services.errors import UnavailableError
 
 router = APIRouter(tags=["chat"])
@@ -39,9 +41,4 @@ def chat(body: Chat, request: Request, session: DbSession, ctx: Context, setting
 @router.get("/messages")
 def messages(session: DbSession, ctx: Context, limit: Annotated[int, Query(ge=1, le=200)] = 50):
     """The caller's own conversation: the last `limit` messages, oldest first."""
-    rows = session.scalars(
-        select(Message).where(Message.family_id == ctx.family_id, Message.member_id == ctx.member_id)
-        .order_by(Message.id.desc()).limit(limit)
-    ).all()
-    return {"messages": [{"id": m.id, "role": m.role, "content": m.content, "tool_summary": m.tool_summary,
-                          "created_at": m.created_at.isoformat()} for m in reversed(rows)]}
+    return {"messages": recent_conversation(session, ctx, limit)}
