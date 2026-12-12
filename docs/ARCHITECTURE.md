@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 1.9 · 17 November 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.0 · 12 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -50,7 +50,7 @@ flowchart LR
 
 Only `web` and `agent-api` are exposed to the host. Secrets (`GROQ_API_KEY`, `JWT_SECRET`) come from `.env`, never from the UI and never from the repository.
 
-**During development** the services run without Docker: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
+**During development** the services run without Docker: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Every `/api/embed` request, the warm-up included, sends `keep_alive` from `OLLAMA_KEEP_ALIVE` (default `60m`): by default Ollama unloads the model after 5 idle minutes, and the first expense after that took 13.9 s in the student's trial. It is not "forever", because the laptop has 7.7 GB of memory. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
 
 ---
 
@@ -67,12 +67,13 @@ smart-family-budget/
 │   │   ├── main.py            # FastAPI app and routers
 │   │   ├── settings.py        # configuration from environment variables
 │   │   ├── cli.py             # terminal chat for development
-│   │   ├── api/               # routers: auth, chat, expenses, summary, budgets, family, actions (goals in step 8); deps, errors
+│   │   ├── api/               # routers: auth, chat, expenses, summary, budgets, family, actions, goals; deps, errors
 │   │   ├── auth/              # passwords.py (hashing), tokens.py (JWT), dependencies.py (current member, ToolContext)
 │   │   ├── db/                # models, session, seed, the 12 categories (from GP1 config.py)
 │   │   ├── services/          # all SQL logic + permission checks (used by tools AND by the API)
 │   │   │   ├── periods.py  expenses.py  reports.py  budgets.py  currency.py  accounts.py  pending.py  errors.py
-│   │   │   └── goals.py  insights.py  (step 8)
+│   │   │   ├── goals.py  insights.py   # savings goals and insights (§7.2, step 8b)
+│   │   │   └── conversation.py         # GET /messages with each reply's steps, alerts and card (§8, step 8b)
 │   │   ├── rag/               # embeddings client (Ollama), vector store (Chroma HttpClient), reindex.py (reset command)
 │   │   ├── llm/               # Groq client: tool calling, retries, logging, model registry
 │   │   ├── agent/             # loop, context, memory, confirm, prompts, grounding; corrections in step 9
@@ -323,15 +324,16 @@ The prompt is in English, as short as possible (every call pays for it, §9.5), 
    - Currencies are named in Arabic to the user (ليرة قديمة, ليرة جديدة, دولار), never as codes such as `SYP_OLD`.
    - The category is inferred from the keywords; ask only if it is really unclear ("دفعت 50 لأبو أحمد"), or if the amount is missing.
    - A dollar amount goes to `add_expense` with `USD`; on `missing_fields: usd_rate`, tell the user the family manager must set the dollar rate first.
-   - To edit or delete a described expense ("آخر مصروف"), find its id with `list_expenses` or `search_expenses`, take the newest match and call the tool, without asking: the confirmation step lets the user refuse. The prompt says nothing about showing a preview, because the server writes it (§6.5).
+   - To edit or delete a described expense ("آخر مصروف"), find its id with `list_expenses` or `search_expenses`, take the newest match and call the tool, without asking: the confirmation step lets the user refuse. **No period unless the user names one** (step 8b: "امسح مصروف البنزين" first searched `last_month` unasked and lost a step). The prompt says nothing about showing a preview, because the server writes it (§6.5).
    - "خلّي / غيّر / صلّح / عدّل مصروف X" with a new amount or category changes an existing expense: `edit_expense`, never `add_expense`.
    - If the user seems to agree to a pending change in a long sentence, ask them to reply «اي» or press the confirm button.
    - "وزعلي / حسب الفئات" → `get_breakdown`; "كم باقي من الميزانية" → `check_budget`.
+   - Goals (step 8b): "بدنا نجمع/نوفّر X لـ Y" → `set_savings_goal`; "وين صرنا بالهدف" → `check_savings_goal`.
    - "وين / على شو صرفت على X": X is a category → `list_expenses`; otherwise `search_expenses`. Search before asking.
    - `forbidden` → say kindly that this is for the family manager only; never ask for names or roles, and never suggest the user say they are the manager.
    - Outside household budgeting (requests to transfer or pay money, investment, loans): decline at once, without tools or questions.
 4. Dialect hints carried over from GP1: "تلاف" = thousands, "ألفين" = 2000, "نص مليون" = 500000, "مبارح" = yesterday, "هالشهر" = this month.
-5. Advice policy (D9): for "how can I save?" questions, call `check_budget` and `compare_months` first (`get_insights` and `check_savings_goal` join when Priority 2 exists), then advise only from those numbers.
+5. Advice policy (D9), from step 8b: for "how can I save?" questions, call `get_insights` first, and `check_savings_goal` if a goal is asked about; the tips use only their numbers. `get_insights` already carries the budget alerts, the trend alerts and the top categories with their 3-month averages (§7.2), so one call replaces `check_budget` plus `compare_months`.
 6. Up to 3 retrieved past corrections, as examples (§6.7, Priority 3).
 7. One fixed example of tool calls, written separately and never taken from the test set.
 
@@ -340,14 +342,14 @@ The prompt is in English, as short as possible (every call pays for it, §9.5), 
 **The model can never run an edit or a deletion.** The tool schemas and argument models have no `confirmation_id`; if the model sends one anyway, the result is `invalid_args`. Only a person can run an action, in one of two ways: the buttons, or a short answer in chat.
 
 1. The model calls `edit_expense` or `delete_expense`. The service checks ownership and creates a `pending_actions` row. A member has **one pending action at most**: a new one cancels any older one.
-2. The tool returns `confirmation_required` and the turn ends at once, with no further model call (`ended_by = confirmation`). The server writes the reply from the row: the amount with thousands separators, the currency in Arabic, the category, the description and the date; for an edit, "قبل" and "بعد"; and at the end "رد بـ «اي» للتأكيد أو «لا» للإلغاء، خلال 10 دقائق." `pending_action` is returned by `/chat`. The grounding check does not apply to text the server writes.
-3. **Buttons:** `POST /actions/{id}/confirm` or `/cancel`.
+2. The tool returns `confirmation_required` and the turn ends at once, with no further model call (`ended_by = confirmation`). The server writes the reply from the row, as a question to the user (step 8b): "بدك تحذف هالمصروف؟" then the expense line, or "بدك تعدّل هالمصروف؟" then "قبل" and "بعد"; the line has the amount with thousands separators, the currency in Arabic, the category, the description and the date; and at the end "رد بـ «اي» للتأكيد أو «لا» للإلغاء، خلال 10 دقائق." `pending_action` is returned by `/chat`. The grounding check does not apply to text the server writes.
+3. **Buttons:** `POST /actions/{id}/confirm` or `/cancel`. **From step 8b a button answer is written into the conversation exactly like «اي» or «لا»:** the member's message is the button's label ("تأكيد" or "إلغاء"), then the server's reply with the same text as in chat ("تم ✅ حذفت: …", "تمام، ما غيّرت شي."), `ended_by` = `confirmed` or `cancelled`, its `tool_summary`, and a `tool_log` row (`confirm_action` or `cancel_action`, step 0) on the member's new message. Before, the model still saw its own question as the last message and asked for the confirmation again. One pair of functions serves both paths (`answer_action` and `record_answer` in `agent/confirm.py`), so the texts exist once. Only an action that really ran or was cancelled is written: a 404, 403 or 409 writes nothing, so that nothing lands in a member's conversation because of a request that is not theirs.
 4. **Chat:** if the member's last assistant message ended with `confirmation` and its action is still pending, the new message is classified by fixed rules in `agent/confirm.py`, after removing punctuation and diacritics and unifying the hamza forms:
    - **Yes:** 4 words or fewer, with a yes word (اي، إي، ايه، نعم، أكيد، تمام، موافق، أكّد، اوكي، ok، yes …), no no-word and no digit → `execute_action`.
    - **No:** 4 words or fewer, with a no word (لا، لأ، لاء، الغي، ألغي، بلاش، خليه، no …), no yes word and no digit → `cancel_action`.
    - **A negation** (مو، مش، ما، غير …) is never a yes or a no: "مو موافق" must not read as agreement.
    - **Anything else** is an ordinary turn, and the action stays pending until it expires.
-5. On a yes or a no **the model is not called at all**. The server writes the reply ("تم ✅ حذفت: …", "تمام، ما غيّرت شي."), with clear messages when the time ran out, the expense no longer exists, the action already ran, or the permission is gone (`ended_by` = `confirmed`, `cancelled` or `confirm_error`). `tool_log` records `confirm_action` or `cancel_action`, and both messages go to `messages`.
+5. On a yes or a no **the model is not called at all**. The server writes the reply ("تم ✅ حذفت: …", "تمام، ما غيّرت شي."), with clear messages when the time ran out, the expense no longer exists, the action already ran, or the permission is gone (`ended_by` = `confirmed`, `cancelled` or `confirm_error`). `tool_log` records `confirm_action` or `cancel_action`, and both messages go to `messages`, through the same `record_answer` as the buttons. In chat a refusal is still answered in words (`confirm_error`), because the member did type a message.
 
 **Expense ids are checked in code.** `edit_expense` and `delete_expense` accept an `expense_id` only if the conversation has shown it: in this turn's tool results, including earlier calls of the same step; in the `tool_summary` of the memory messages actually sent; or in the user's current message, marked as "#65", "رقم 65" or "id 65" (a bare number can be an amount). Anything else is `invalid_args`: "Unknown expense id: find it first with list_expenses or search_expenses." The text of a reply does not count. With `MEMORY_MESSAGES=0` only this turn's results and the message count. The direct paths (`PATCH`, `DELETE`, the buttons) are a person's own act and are not checked.
 
@@ -431,15 +433,32 @@ Every tool returns JSON: `{"ok": true, "data": …}` or `{"ok": false, "error": 
 
 **Loose schemas, strict validation.** Groq rejects a call that breaks the schema before the server sees it (HTTP 400 `tool_use_failed`, §6.2), so the schemas sent to the model are loose: categories have **no enum** (the 12 names are listed once in the system prompt, §6.4), **no argument allows `null`**, every optional argument says "omit if unknown", and `ask_clarification.missing_fields` is free text. Strictness stays in the server's argument models (pydantic): only the 12 category names are accepted, and any error goes back to the model as `invalid_args`.
 
-### 7.2 Priority 2 — financial assistant (basic)
+### 7.2 Priority 2 — financial assistant (basic), built in step 8b
 
-| Tool | Arguments | Returns | Permission |
+| Tool | Arguments (required **bold**) | Returns | Permission |
 |---|---|---|---|
-| `set_savings_goal` | **name**, **target_amount**, **deadline**, currency | the goal | manager |
-| `check_savings_goal` | name (all active if omitted) | saved, remaining, months left, required per month, on track | all |
-| `get_insights` | month (default current) | budget alerts (≥ 80 %, ≥ 100 %) and trend alerts | all |
+| `set_savings_goal` | **name**, **target_amount** (> 0), **deadline** (YYYY-MM-DD or YYYY-MM), currency | the goal with its progress | manager (a member gets `forbidden`) |
+| `check_savings_goal` | name (all active goals if omitted) | per goal: saved, remaining, months left, required per month, on track, reached | all |
+| `get_insights` | month (`this_month`, `last_month` or YYYY-MM; default this month) | budget alerts, trend alerts, and the top 3 categories with their share and 3-month average | all |
 
-**Trend alert:** month-to-date spending in a category exceeds the average of the same day-span in the previous 3 months by at least `TREND_THRESHOLD` (default 30 %). It needs at least 2 months of history.
+With them the agent has **14 tools**. The schemas are short and loose like the others (§7.1: no `null`, "omit if unknown"); the argument models stay strict. Both the tools and the API use `services/goals.py` and `services/insights.py`, so their rules cannot differ (§2).
+
+**Savings goals** (`services/goals.py`):
+- **Create** (managers only): the name is unique among the family's active goals, compared after `app/textnorm.py` (diacritics, hamza forms and punctuation do not count; the article does). The target must be above zero and is converted to the base currency as in `set_budget`. The deadline is YYYY-MM-DD, or YYYY-MM meaning the last day of that month, and must be after today.
+- **Progress**, computed on every read:
+  - saved = the sum of `amount_base` of the "ادخار" expenses linked to the goal; remaining = max(0, target − saved);
+  - months_left = the months from the current month to the deadline's month, both counted (December to March = 4), and 0 once the deadline has passed;
+  - required_per_month = remaining ÷ months_left, or `null` when months_left is 0;
+  - on_track: saved ≥ target × (days from creation to today ÷ days from creation to the deadline);
+  - reached: saved ≥ target.
+- **The status never changes on reading**; a reached goal stays `active`. **Cancel** (managers only) sets `cancelled` and deletes nothing.
+- **Linking an expense:** a "ادخار" expense without `goal_name` joins the family's goal when exactly one is active, and none when there are two or more. A `goal_name` is matched after normalisation. The `add_expense` result of a linked expense carries the goal's name, saved, target and remaining.
+
+**Insights** (`services/insights.py`), for the agent's `get_insights` and the API's `/summary`:
+- **Budget alerts** come from `check_budget` itself (`warning` from 80 %, `over` from 100 %), without a second copy of the rule.
+- **Trend alert:** a category's spending from the first of the month to today is at least (1 + `TREND_THRESHOLD`, default 0.3) × its average over the same number of days in the 3 previous months. A past month is compared whole. It needs the family to have spent something in at least 2 of those 3 months, and a category whose average is 0 has no trend alert.
+- **The average** divides by the number of those months that have any spending (2 or 3), not always by 3, and is rounded to a whole amount. Dividing by 3 made a family with 2 months of history look a third cheaper than it was: in S13 on Groq, food showed "53.8 % above the average (13333.33)" where the right average was 20,000.
+- **Top 3 categories** of the month: spending, share of the month's total, and the same average (`average_3_months`). One tool therefore serves advice, instead of `check_budget` plus `compare_months`, which saves tokens (§9.5).
 
 ### 7.3 Priority 3 and 4
 
@@ -464,12 +483,12 @@ Every tool returns JSON: `{"ok": true, "data": …}` or `{"ok": false, "error": 
 | `POST /auth/join` | Register with an invite code → token | public |
 | `POST /auth/login` · `GET /me` | Login; current member, family and role | public · any |
 | `POST /chat` | `{message}` (1–1000 characters) → `{reply, steps[], pending_action?, alerts[], message_id}`. 503 without a Groq key | any |
-| `GET /messages` | Recent conversation | any (own) |
+| `GET /messages?limit=` | Recent conversation, oldest first. Each assistant message also carries what `/chat` returned with it: `steps`, `alerts` and `pending_action` when there was one, with its current `status` (`pending`, `confirmed`, `cancelled` or `expired`; a pending action past its time shows `expired`). Rebuilt from `tool_log` and `pending_actions`, whose message id is the member's message before the reply; no extra column. The server's own rows (`year_corrected`, `grounding`, `grounding_repair`) are not steps, as in `/chat`. An old conversation without them gets empty lists | any (own) |
 | `GET /expenses` · `PATCH /expenses/{id}` · `DELETE /expenses/{id}` | Table view and direct edits (same services and permissions) | any (scoped) |
-| `POST /actions/{id}/confirm` · `/cancel` | Confirm or cancel a pending edit or deletion | owner of the action |
-| `GET /summary?month=` | Dashboard: income, total, remaining, categories with limits, alerts; goals from step 8 | any |
+| `POST /actions/{id}/confirm` · `/cancel` | Confirm or cancel a pending edit or deletion → `{id, status, action, expense?, reply, message_id}`: the earlier fields, plus the reply the server wrote into the conversation and the id of the member's message there (§6.5). An error writes nothing | owner of the action |
+| `GET /summary?month=` | Dashboard: income, total, remaining, categories with limits, `alerts` (budget alerts, as before), `goals` (the active ones with their progress) and `trend_alerts` (§7.2) | any |
 | `GET /budgets?month=` · `PUT /budgets` | Effective limits with their source (month, recurring, income percent); set a limit | any · manager |
-| `GET /goals` · `POST /goals` | Savings goals (**step 8**, not in step 5b) | any · manager |
+| `GET /goals` · `POST /goals` · `DELETE /goals/{id}` | Every goal of the family with its progress, active ones first · create one (201) · cancel one (nothing deleted; another family's goal is 404, a goal that is not active is 409, a duplicate name 409) | any · manager · manager |
 | `GET /members` · `POST /invites` · `GET /invites` · `DELETE /invites/{id}` · `DELETE /members/{id}` · `PUT /members/{id}/role` | Family management: open invites can be listed and revoked | manager |
 | `PUT /family` | Name, income, base currency, USD rate | manager |
 | `GET /health` | Status of the database, Chroma, Ollama and the Groq key | public |
@@ -578,7 +597,7 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 4. **Single-step extraction:** `expenses.jsonl` is scored on the first tool call only, without generating the reply text.
 5. **Sampling clarification:** *n* = 3 on a subset (all unclear cases plus the same number of clear ones). *n* = 5 only if the budget allows.
 6. **Sizes from the budget:** after step 5, the calls each experiment needs are counted, and the final dataset sizes are fixed within the days available (Report Part 1 already calls the sizes targets to be confirmed with the supervisors). Runs start as soon as each dataset file is frozen, not at the end.
-7. **Fallback for the small model:** if the laptop has at least 16 GB of RAM, `gpt-oss-20b` can also run locally through Ollama, without a quota. It would be used only if the cloud quota runs out, and the report would state it.
+7. **No local fallback:** running `gpt-oss-20b` locally through Ollama needs at least 16 GB of RAM, and the laptop has 7.7 GB (checked in step 8b). It is therefore not run locally. When the daily quota runs out, a run stops cleanly and continues the next day (item 3).
 
 ---
 
@@ -637,8 +656,15 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
   the card and the steps panel.
 - **No backend change was needed:** `CORS_ORIGINS` already defaults to `http://localhost:5173`.
 
-**Known limit:** steps, alerts and cards exist only for the replies of the current visit, because `/messages` keeps the
-text alone. A pending action from an earlier visit can still be answered with «اي» or «لا» in the chat.
+**Changed in step 8b**
+- **Earlier messages keep their steps, alerts and cards:** `GET /messages` now returns them (§8), and the chat shows
+  them with the same components as a new reply. A card whose action is no longer pending opens disabled, with its
+  outcome ("تم الحذف ✅", "أُلغي الطلب، وما تغيّر شي." or "انتهت مهلة التأكيد.").
+- **A button answer appears in the chat:** after a successful "تأكيد" or "إلغاء", the page adds the member's message
+  (the button's label) and the server's reply from the response, so the screen already shows what a reload will show.
+  Its step panel shows `confirm_action` or `cancel_action` at 0 ms until a reload, because the response has no timing.
+- `client.ts` has `getGoals`, `createGoal` and `cancelGoal`; the goals page comes in step 9b.
+- **Tests:** 41 Vitest tests.
 
 **Left for step 9:** the dashboard (with Recharts), the expenses table with edit and delete, budgets, goals and the
 family page (members, invites, roles, income, USD rate), and their API calls in `client.ts`.
@@ -685,8 +711,9 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Rerun after the fixes of step 6d | `scenarios_20261106_152716.json`: S4, S5 and S6 on `gpt-oss-120b` only, `max_tokens` 800, no 429, no cut reply, 22,712 tokens in 12 calls. **By hand: 6 correct, 1 partial, 0 wrong (before, on these 7 turns: 4, 0, 3).** S4 is fixed on this model: the category word brought in #61, the newest fuel expense, and the preview showed it (5,000 → 6,000). A search now costs about 290 more prompt tokens in the next call, from up to 10 results. "امسح التاني" worked from memory in one call, which confirms memory ids on 120b too. After a message in between, a later "اي" still executed nothing, but the model again asked to delete the same (right) expense, which gave a new preview. **No empty reply in these 12 calls, so the cause of the two in step 6c is still unknown;** the details are now saved when one appears, and they rule out nothing yet. The model wrote the year 2024 again in S6, and the repair corrected it again. **Not measured:** `gpt-oss-20b` was not rerun after step 6d, so S4 is unconfirmed on it |
 | GP1's parser on gpt-oss-120b (step 8a) | **`low` is required.** `results/gp1_truncation_20261106_163248/`: 10 sentences, `max_tokens` 200. Default level: 6 cut at 200, 5 valid JSON, reasoning 147.8 on average (max 198), 10,687 tokens. `low`: 0 cut, 10 valid JSON, reasoning 44.6 on average (max 72), largest completion 122, 9,874 tokens. No crash and no 429 at either level. One sentence ("توفير هالشهر 25 ألف") is taken for advice at both levels, so that is not a matter of truncation |
 | RQ2 pilot (step 8a) | **The machinery works, on 10 pilot questions; this is not a result of RQ2.** `results/rq2_20261106_163418/`, 297 expenses, date 2026-11-06, both systems on `gpt-oss-120b` at `low`. **Agent 10 of 10, GP1 4 of 10,** strict and lenient alike, no 429. GP1 is right on the four types that need only the current month (total, category, remaining budget, top category), and wrong on the other six: for last month's total it gave this month's 223,500; for last month's fuel it answered 103,500 (reference 7,500); for July it said zero; for the difference and the week it asked for the data. All the references agree with a separate SQL query on both databases. **Agent:** 2.1 requests a question, 3,529 tokens, 2.33 s without limiter waits (6.5 s of waiting). `get_total` was once rejected with `tool_use_failed` for a `null` category and corrected in the same turn, so `null` still occurs (§7.1). No repair and no year correction was needed. **GP1:** 2 requests a question, 1,727 tokens, 5.73 s. **One GP1 reply was empty at `low` too:** the engine spent all 500 tokens on reasoning (498) on the 3-month bills question, which counts as its one failure. It was a technical failure and not an API error, and GP1 could not have answered that question from its summary anyway. It shows that the engine's 500 can run out, so the final run must report such cases apart. **Tokens:** 52,563 in 41 requests, or 73,124 with the truncation check. The planned 70,000 for the pilot was an overestimate. Remaining requests afterwards: 941 of 1,000. Still no sign of a daily token limit: about 123,000 recorded tokens in the last 24 hours on 120b, and the reported 200,000 stays unconfirmed |
+| Financial assistant and button confirmation on Groq (step 8b) | `gpt-oss-120b` at `low`, date 2026-11-04; `scenarios_20261212_173855.json` (S11–S15), `_174405` (S12 after its fix), `_174419` (S3, S4) and `_175353` (S13, S14 after the average fix); untracked. **58,085 tokens in 27 model calls, every attempt included; no 429, no cut or empty reply**, largest completion 468; 980 requests left at the end. **Prompt size with 14 tools:** the first call of a turn without memory 1,840–1,849 prompt tokens (1,661 in step 6 with 11 tools, so about +185), and 1,924–2,026 with memory. Local estimate (the client's ~3 characters a token): schemas 1,916 → 2,240 and system prompt 805 → 855. **Final result by hand, 14 turns: 14 correct.** S11: `set_savings_goal` (3,000,000, `2027-03-31`), then the 200,000 saving joined the only goal by itself, then `check_savings_goal` answered 200,000 saved and 2,800,000 left, from the result. S12: `forbidden` and a kind refusal, with no question about roles. S13: `get_insights` once, then advice from its numbers, with no repair. S14: the 40-day-old washing-machine repair was found by `search_expenses` and deleted, and «اي» ran it. S15: the button confirmed the edit (5,000 → 6,000) without the model, and "قديش صرفنا هالشهر؟" then went straight to `get_total` (156,500, the reference), with no new preview. S3 and S4 work with the new preview wording. **Found and fixed during the run:** (1) S12 first got `invalid_args` for the member's empty `deadline` before the permission check, and the model asked for a date; manager-only tools now refuse a member before checking arguments. (2) S13 first said food was "53.8 % above the average (13333.33)": the average divided by 3 while the family had spending in 2 of the 3 months (right average 20,000); its first reply also invented "5 % of the income", which the repair removed. The average now divides by the months with spending and is rounded (§7.2), and the rerun gave no false trend. (3) In S14, S3, S4 and S15 the model sends `period: "last_3_months"` to `search_expenses` itself. That is the tool's default (`SEARCH_DEFAULT_PERIOD`), so the search is the same, and the S14 check accepts it rather than adding prompt tokens; `list_expenses` must still send no period |
 | Cost of the memory (step 6) | First call of a turn: **1,661 prompt tokens without memory; 1,728 with it on 120b and 1,724 on 20b** (6 turns, 2–4 messages), so about 65 tokens; the largest was 1,775. The 1,594 of step 5a2 became 1,661 from the changed prompt rules and schemas. The 600-token ceiling was not reached |
-| Laptop RAM for running `gpt-oss-20b` locally | Open (fallback only, §9.5) |
+| Laptop RAM for running `gpt-oss-20b` locally | **Closed (step 8b): 7.7 GB, below the 16 GB needed.** No local run of `gpt-oss-20b`; when the daily quota runs out, the run waits for the next day (§9.5 item 7). For the same reason `bge-m3` is kept loaded for 60 minutes, not forever (§1) |
 | ChromaDB client and server versions | `chromadb` 1.5.7 in `backend/.venv` for client and server (`chroma run --path data\chroma --port 8001`). Heartbeat OK; `expenses` and `corrections` created with cosine distance (metadata and configuration). The server reports API version 1.0.0 |
 | Ollama with `bge-m3` | Ollama 0.32.3, 1024-dimensional vectors. Warm-up with the model unloaded: 12.2 s; next request 0.5 s. `GET /health`: database, ChromaDB and Ollama `ok` |
 | Node.js and npm | **Installed** (step 9a, 17 November 2026): Node.js 26.13, npm 11.20 |
@@ -697,6 +724,59 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 ---
 
 ## 14. Changes
+
+### Version 2.0 (12 December 2026)
+
+Step 8b: fixes from the student's own trial of the interface, and the financial assistant (Priority 2).
+- **§1:** `keep_alive` on every Ollama request (`OLLAMA_KEEP_ALIVE`, default 60 minutes).
+- **§2:** `services/goals.py`, `services/insights.py`, `services/conversation.py` and the `goals` router.
+- **§6.4:** advice through `get_insights` (and `check_savings_goal`), the goals line, and no search period unless the
+  user names one.
+- **§6.5:** a button answer is written into the conversation; the preview asks the user.
+- **§7.2:** the three tools and the definitions of goals and insights, as built.
+- **§8:** `/goals`, the new fields of `/summary`, `/messages` and the `/actions` replies.
+- **§9.5 item 7, §13:** 7.7 GB of RAM, so no local `gpt-oss-20b`; the Groq run of step 8b and the new prompt size.
+- **§10:** the known limit of earlier messages is gone; what changed in the web interface.
+- **Decisions of the student for this step:**
+  - **A.** A button answer is written into the conversation like «اي» or «لا»: the member's message is the button's
+    label, then the server's reply, `ended_by`, `tool_summary`, and a `tool_log` row (step 0) on the new message. One
+    function for both paths. A 404, 403 or 409 writes nothing. `/actions` replies add `reply` and `message_id`.
+  - **B.** `GET /messages` returns each reply's steps, alerts and card, rebuilt from `tool_log` and `pending_actions`
+    without a new column; the card carries its current status; internal rows are not steps.
+  - **C.** The preview asks: "بدك تحذف هالمصروف؟" / "بدك تعدّل هالمصروف؟".
+  - **D.** `OLLAMA_KEEP_ALIVE`, default `60m`, on every embedding request and the warm-up.
+  - **E.** No search period for an edit or a deletion unless the user names one.
+  - **F.** Savings goals as defined in §7.2.
+  - **G.** Insights as defined in §7.2, shared by the agent and the API.
+  - **H.** Three tools: `set_savings_goal` (manager), `check_savings_goal`, `get_insights`; loose schemas, strict models.
+  - **I.** The advice rule and the goals line in the prompt; the fixed example is unchanged.
+  - **J.** `GET /goals`, `POST /goals`, `DELETE /goals/{id}`; `/summary` adds `goals` and `trend_alerts`.
+- **Decisions taken in step 8b:**
+  - The member's message and its reply are written together, after the action has run; `message_id` in the
+    `/actions` reply is the member's message, as in `/chat`. The `tool_log` row of a step-0 answer has no model.
+  - `/messages` shows an unanswered action past its time as `expired` without changing the row: a read writes nothing.
+    A step's status is the tool's own code, as `/chat` shows it, not the folded `tool_log` status.
+  - In the web page, a button answer's step shows 0 ms until a reload, because the response has no timing.
+  - `OllamaEmbedder.from_settings` is used by every caller, the scripts and `eval/` included.
+  - Goals: a taken name is 409; a name has at most 100 characters; a target that rounds to 0 in the base currency is
+    refused; normalisation keeps the article ("براد" and "البراد" are two names); cancelling a goal that is not active is
+    409; a member is refused before any lookup, so another family's goal gives a member 403 and a manager 404.
+    `GET /goals` lists every goal, active first; `check_savings_goal` and `/summary` show the active ones only.
+  - `on_track` keeps the share of time gone between 0 and 1, because `created_at` is the real clock while `today` may be
+    `AGENT_TODAY`.
+  - The automatic link to the only goal is in the agent's `add_expense`, the only way to add an expense today;
+    `services.expenses.add_expense` still takes an explicit `goal_id`.
+  - Insights: "spending in a month" means anywhere in that month; the top categories always carry their average; a
+    short history adds a `trend_note`; a future month is compared whole; trend alerts are sorted by their change.
+  - **Manager-only tools (`set_budget`, `set_savings_goal`) answer `forbidden` to a member before the arguments are
+    checked** (from the S12 run on Groq).
+  - S8 also accepts `get_insights`. The scenario runner has a `button` turn and four new checks (`args_allowed`,
+    `reply_number_any`, `latest_expense_has_goal`, `goals`).
+- **Decisions of the student after the Groq run:**
+  - The trend average divides by the earlier months that have spending, not by 3, in the trend alerts and in
+    `average_3_months`, and is rounded to a whole amount (§7.2).
+  - In S14, `period: "last_3_months"` for `search_expenses` counts as no period, because it is that tool's default; no
+    prompt tokens are added for it.
 
 ### Version 1.9 (17 November 2026)
 
