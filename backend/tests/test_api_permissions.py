@@ -1,11 +1,13 @@
-"""The permission matrix of §5 and the isolation of families, through the API, with two families."""
+"""The permission matrix of §5 and the isolation of families, through the API, with two families.
+Savings goals and the dashboard's goals and trend alerts (§8, step 8b decision J) are checked here too."""
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
 
 from app.db.models import Budget, Expense, Message
+from app.services import expenses
 
 from api_support import Account, ask_to_change, assert_error, invite, join, make_api, register, spend
 from conftest import TODAY
@@ -199,6 +201,7 @@ def manager_only(api, target_id: int):
     yield lambda h: api.get("/members", headers=h)
     yield lambda h: api.post("/invites", json={"role": "member"}, headers=h)
     yield lambda h: api.get("/invites", headers=h)
+    yield lambda h: api.post("/goals", json={"name": "سيارة", "target_amount": 1000, "deadline": "2027-03"}, headers=h)
     yield lambda h: api.put(f"/members/{target_id}/role", json={"role": "manager"}, headers=h)
     yield lambda h: api.delete(f"/members/{target_id}", headers=h)
 
@@ -220,7 +223,7 @@ def test_every_private_path_needs_a_token(api, a):
              ("delete", "/expenses/1"), ("post", "/actions/1/confirm"), ("post", "/actions/1/cancel"),
              ("get", "/summary"), ("get", "/budgets"), ("put", "/budgets"), ("get", "/members"), ("post", "/invites"),
              ("get", "/invites"), ("delete", "/invites/1"), ("delete", "/members/1"), ("put", "/members/1/role"),
-             ("put", "/family")]
+             ("put", "/family"), ("get", "/goals"), ("post", "/goals"), ("delete", "/goals/1")]
     for method, path in calls:
         response = api.request(method, path, json={"message": "x", "category": "صحة", "amount": 1, "role": "member"})
         assert_error(response, 401, "unauthorized")
@@ -310,3 +313,69 @@ def test_cors_origins_are_a_comma_separated_list(tmp_path, monkeypatch):
         response = api.get("/health", headers={"Origin": "http://b.example"})
         assert response.headers["access-control-allow-origin"] == "http://b.example"
 
+
+
+# ---------- savings goals and the dashboard (decision J) ----------
+
+GOAL = {"name": "براد", "target_amount": 3000000, "deadline": "2027-03"}
+
+
+def test_goals_manager_creates_and_cancels_everyone_reads(api, a):
+    assert_error(api.post("/goals", json=GOAL, headers=a.member.headers), 403, "forbidden")
+    response = api.post("/goals", json=GOAL, headers=a.manager.headers)
+    assert response.status_code == 201, response.text
+    goal = response.json()
+    assert (goal["name"], goal["target"], goal["deadline"], goal["months_left"]) == ("براد", 3000000, "2027-03-31", 5)
+    with api.app.state.session_factory() as session:  # as the agent's add_expense links it
+        expenses.add_expense(session, a.member.ctx, amount=200000, category="ادخار", goal_id=goal["id"])
+    for who in (a.manager, a.member):
+        (shown,) = api.get("/goals", headers=who.headers).json()["goals"]
+        assert (shown["saved"], shown["remaining"], shown["status"]) == (200000, 2800000, "active")
+    assert_error(api.delete(f"/goals/{goal['id']}", headers=a.member.headers), 403, "forbidden")
+    cancelled = api.delete(f"/goals/{goal['id']}", headers=a.manager.headers)
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert api.get("/goals", headers=a.member.headers).json()["goals"][0]["status"] == "cancelled", "kept, not deleted"
+    assert_error(api.delete(f"/goals/{goal['id']}", headers=a.manager.headers), 409, "conflict")
+
+
+@pytest.mark.parametrize("body, status, code", [
+    ({**GOAL, "deadline": "2026-10"}, 422, "invalid_args"),
+    ({**GOAL, "target_amount": 0}, 422, "invalid_args"),
+    ({"name": "براد", "target_amount": 1000}, 422, "missing_fields"),
+    ({**GOAL, "currency": "USD"}, 422, "missing_fields"),  # the test family has no dollar rate
+])
+def test_goal_errors(api, a, body, status, code):
+    assert_error(api.post("/goals", json=body, headers=a.manager.headers), status, code)
+
+
+def test_a_duplicate_goal_name_is_a_conflict(api, a):
+    api.post("/goals", json=GOAL, headers=a.manager.headers)
+    assert_error(api.post("/goals", json={**GOAL, "name": "برّاد"}, headers=a.manager.headers), 409, "conflict")
+
+
+def test_goals_of_another_family(api, a, b):
+    theirs = api.post("/goals", json=GOAL, headers=b.manager.headers).json()
+    assert api.get("/goals", headers=a.manager.headers).json()["goals"] == []
+    assert_error(api.delete(f"/goals/{theirs['id']}", headers=a.manager.headers), 404, "not_found")
+    assert_error(api.delete("/goals/99999", headers=a.manager.headers), 404, "not_found")
+    assert api.get("/goals", headers=b.member.headers).json()["goals"][0]["status"] == "active"
+    body = {**GOAL, "family_id": a.manager.family_id}
+    assert api.post("/goals", json={**body, "name": "سيارة"}, headers=b.manager.headers).status_code == 201
+    assert api.get("/goals", headers=a.manager.headers).json()["goals"] == [], "family_id in a body is ignored"
+
+
+def test_summary_has_active_goals_and_trend_alerts(api, a):
+    for month in (10, 9, 8):
+        spend(api, a.manager, 1000, "ترفيه", expense_date=date(2026, month, 2))
+    spend(api, a.member, 2000, "ترفيه", expense_date=date(2026, 11, 3))
+    kept = api.post("/goals", json=GOAL, headers=a.manager.headers).json()
+    dropped = api.post("/goals", json={**GOAL, "name": "سيارة"}, headers=a.manager.headers).json()
+    api.delete(f"/goals/{dropped['id']}", headers=a.manager.headers)
+    for who in (a.manager, a.member):
+        body = api.get("/summary", headers=who.headers).json()
+        assert [g["id"] for g in body["goals"]] == [kept["id"]], "active goals only"
+        assert body["goals"][0]["months_left"] == 5 and "on_track" in body["goals"][0]
+        assert body["trend_alerts"] == [{"category": "ترفيه", "spent": 2000, "average": 1000, "change_percent": 100}]
+        assert body["alerts"] == [], "alerts stay the budget alerts"
+    september = api.get("/summary", params={"month": "2026-09"}, headers=a.member.headers).json()
+    assert september["trend_alerts"] == [], "before September only August has spending"

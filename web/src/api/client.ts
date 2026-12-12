@@ -111,6 +111,33 @@ export interface ActionResult {
   message_id: number;
 }
 
+/**
+ * A savings goal with its progress, computed by the server on every read (§7.2). Amounts are in the family's base
+ * currency; `required_per_month` is null once the deadline has passed.
+ */
+export interface Goal {
+  id: number;
+  name: string;
+  status: "active" | "done" | "cancelled";
+  target: number;
+  saved: number;
+  remaining: number;
+  deadline: string;
+  months_left: number;
+  required_per_month: number | null;
+  on_track: boolean;
+  reached: boolean;
+  currency: Currency;
+}
+
+/** A new goal (managers only). `deadline` is YYYY-MM-DD, or YYYY-MM for the last day of that month. */
+export interface NewGoal {
+  name: string;
+  target_amount: number;
+  deadline: string;
+  currency?: Currency;
+}
+
 export interface RegisterFamilyInput {
   family_name: string;
   monthly_income: number;
@@ -205,7 +232,7 @@ export function setUnauthorizedHandler(handler: () => void): void {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   body?: unknown;
 }
 
@@ -275,4 +302,19 @@ export function confirmAction(id: number): Promise<ActionResult> {
 
 export function cancelAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/cancel`, { method: "POST" });
+}
+
+/** Every goal of the family, active ones first. The goals page comes in step 9b. */
+export async function getGoals(): Promise<Goal[]> {
+  const data = await request<{ goals: Goal[] }>("/goals");
+  return data.goals;
+}
+
+export function createGoal(goal: NewGoal): Promise<Goal> {
+  return request("/goals", { method: "POST", body: goal });
+}
+
+/** Cancels the goal: nothing is deleted, and its savings stay recorded. */
+export function cancelGoal(id: number): Promise<Goal> {
+  return request(`/goals/${id}`, { method: "DELETE" });
 }

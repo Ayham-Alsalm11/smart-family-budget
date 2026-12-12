@@ -1,9 +1,14 @@
-/** The API client (docs/ARCHITECTURE.md §8, §10): the token on every request, and one Arabic message per error. */
+/**
+ * The API client (docs/ARCHITECTURE.md §8, §10): the token on every request, one Arabic message per error, and the
+ * /goals functions.
+ */
 import { describe, expect, it, vi } from "vitest";
 
 import { apiError, json, sent, stubFetch } from "../test/http";
 import { getToken, saveToken } from "../auth/session";
-import { API_URL, ApiError, getMe, login, MESSAGES, sendMessage, setUnauthorizedHandler } from "./client";
+import {
+  API_URL, ApiError, cancelGoal, createGoal, getGoals, getMe, login, MESSAGES, sendMessage, setUnauthorizedHandler,
+} from "./client";
 
 async function failure(call: () => Promise<unknown>): Promise<ApiError> {
   try {
@@ -90,5 +95,38 @@ describe("401", () => {
     stubFetch(() => apiError(401, "unauthorized", "اسم المستخدم أو كلمة المرور غير صحيحة."));
     expect((await failure(() => login("abu.ahmad", "wrong-password"))).message).toBe(MESSAGES.badLogin);
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("savings goals", () => {
+  const goal = { id: 3, name: "براد", status: "active", target: 3000000, saved: 0, remaining: 3000000,
+    deadline: "2027-03-31", months_left: 5, required_per_month: 600000, on_track: true, reached: false,
+    currency: "SYP_OLD" };
+
+  it("lists, creates and cancels through /goals", async () => {
+    saveToken("t");
+    const fake = stubFetch((_url, init) => {
+      if (init.method === "POST") return json(201, goal);
+      if (init.method === "DELETE") return json(200, { ...goal, status: "cancelled" });
+      return json(200, { goals: [goal] });
+    });
+    expect(await getGoals()).toEqual([goal]);
+    expect(sent(fake, 0).url).toBe(`${API_URL}/goals`);
+
+    const made = await createGoal({ name: "براد", target_amount: 3000000, deadline: "2027-03" });
+    expect(made.months_left).toBe(5);
+    expect(sent(fake, 1).init.method).toBe("POST");
+    expect(sent(fake, 1).body).toEqual({ name: "براد", target_amount: 3000000, deadline: "2027-03" });
+
+    expect((await cancelGoal(3)).status).toBe("cancelled");
+    expect(sent(fake, 2).url).toBe(`${API_URL}/goals/3`);
+    expect(sent(fake, 2).init.method).toBe("DELETE");
+  });
+
+  it("a member creating a goal gets the manager-only message", async () => {
+    saveToken("t");
+    stubFetch(() => apiError(403, "forbidden", "only a manager can create savings goals"));
+    const error = await failure(() => createGoal({ name: "رحلة", target_amount: 1000000, deadline: "2027-07" }));
+    expect(error.message).toBe(MESSAGES.forbidden);
   });
 });

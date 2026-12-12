@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine, text
 
-from app.api import actions, auth, budgets, chat, expenses, family, summary
+from app.api import actions, auth, budgets, chat, expenses, family, goals, summary
 from app.api.errors import install_error_handlers
 from app.db.seed import seed_categories
 from app.db.session import init_db, make_engine, make_session_factory
@@ -89,7 +89,7 @@ def create_app(
                        allow_headers=["*"])
     install_error_handlers(app)
     for router in (auth.router, auth.me_router, chat.router, expenses.router, actions.router, summary.router,
-                   budgets.router, family.router):
+                   budgets.router, family.router, goals.router):
         app.include_router(router)
 
     @app.get("/health")
