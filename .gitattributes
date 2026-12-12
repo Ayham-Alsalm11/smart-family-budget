@@ -1,0 +1,2 @@
+# The frozen evaluation data is checked by SHA-256 (data/eval/manifest.json): no line-ending conversion.
+data/eval/** -text

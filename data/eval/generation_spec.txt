@@ -1,0 +1,148 @@
+You are helping build a test set for a chat assistant that helps Syrian families keep track of their household spending. Family members write to it the way they text a friend, in Syrian Arabic. Your job is to write realistic messages and to label what each message means. You do not need to know how the assistant works inside, and you should not guess: only the meaning of each message matters.
+
+HOW PEOPLE WRITE
+- Informal Syrian dialect, mostly Damascene, other Syrian regions welcome. No diacritics, mixed spelling, missing or extra punctuation.
+- Different lengths: from two words to a long run-on message with small talk around the expense.
+- Different writers: a father, a mother, a university student, an older person who writes very briefly.
+- No two messages built on the same pattern. Vary the verb, the word order, and where the amount appears.
+- Do not explain the messages and do not add translations.
+
+THE FAMILY
+- أبو سامر: the family manager. He sees every family member's expenses and can set budgets.
+- أم سامر: a family member. She sees her own expenses and the family totals, not another member's expenses, and she cannot set budgets.
+
+MONEY
+Syria has an old pound and a new pound (1 new pound = 100 old pounds), and families also mention US dollars. When a message names no currency, its currency label is "unspecified".
+
+THE 12 CATEGORIES (use these exact names in the labels)
+1. أكل وشرب: groceries, bread, vegetables, meat, dairy, restaurants, take-away, coffee and tea for the house
+2. بنزين ومواصلات: fuel, taxi, microbus, bus, car costs such as tyres and car oil, heating diesel, gas cylinders
+3. فواتير: electricity, water, internet, mobile and landline bills, subscriptions
+4. إيجار: rent of the house or flat
+5. صحة: doctor, pharmacy, medicine, lab tests, x-rays, dentist, hospital
+6. تعليم: school and university fees, courses, books, stationery
+7. ملابس: clothes and shoes
+8. ترفيه: outings, cafés, cinema, trips, games, gym, swimming pool
+9. ادخار: money put aside as savings
+10. هدايا ومناسبات: gifts, weddings, engagements, Eid, having guests over
+11. صيانة: home repairs: plumber, electrician, carpenter, painting, installations
+12. متفرقات: anything that fits none of the above
+
+DATE LABELS
+- "today": no date mentioned, or today.
+- "days_ago:N": N days before today, N from 1 to 6 (yesterday = days_ago:1, the day before yesterday = days_ago:2).
+- "weekday:<name>": a weekday name, meaning the most recent such day before today; <name> in English lower case (saturday ... friday). Use it rarely.
+Do not use calendar dates or vague expressions such as "the beginning of the month".
+
+==================================================
+PART 1: EXPENSE MESSAGES (100)
+==================================================
+Each message records exactly one expense, and its amount, category and currency are clear to a Syrian reader. No questions, no requests to change anything, nothing ambiguous.
+
+Count per category: أكل وشرب 14, بنزين ومواصلات 11, فواتير 10, إيجار 6, صحة 9, تعليم 8, ملابس 8, ترفيه 8, ادخار 6, هدايا ومناسبات 7, صيانة 7, متفرقات 6. Mix the categories; do not group them.
+
+Variety, at least:
+- 20 with the amount in words or in a spoken form (thousands, half a million, and so on)
+- 5 with Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩)
+- 15 with spelling mistakes or very loose spelling
+- 10 in new pounds, 8 in dollars, 5 that name the old pound explicitly; the rest unspecified
+- 30 with a date other than today
+- 10 with small talk around the expense
+
+One JSON object per message:
+{"id": "G-E001", "text": "<the message>", "amount": 15000, "currency": "unspecified", "category": "فواتير", "date": "today", "description": "<1-3 Arabic words>", "features": ["words"], "source": "generated"}
+- amount: a plain number in the currency the writer meant (two and a half million → 2500000; fifty dollars → 50).
+- currency: unspecified | old_pound | new_pound | dollar
+- description: 1 to 3 Arabic words naming what was paid for.
+- features: any of words, arabic_digits, typo, currency, date, small_talk; an empty list if none.
+
+==================================================
+PART 2: CONVERSATIONS (40)
+==================================================
+Each case is a short conversation: 1 to 3 messages from one person, with the expected meaning of each message. Do not write the assistant's replies. Assume it behaves sensibly:
+- it asks a question when something it needs is missing or unclear;
+- before changing or deleting an expense, it shows that expense and asks the user to confirm.
+
+"setup" lists the expenses already recorded before the conversation, when the case needs them (changes, deletions, searches, references). Each has a ref: a, b, c ...
+
+One JSON object per case:
+{"id": "G-C01", "who": "manager", "setup": [{"ref": "a", "member": "manager", "amount": 60000, "currency": "unspecified", "category": "صحة", "description": "<1-3 Arabic words>", "date": "days_ago:3"}], "turns": [{"text": "<message 1>", "expect": {...}}, {"text": "<message 2>", "expect": {...}}], "unclear_type": "none", "source": "generated"}
+- who and member: manager (أبو سامر) or member (أم سامر).
+- setup is [] when not needed. Setup dates may also be "days_ago:N" with N up to 60.
+
+"expect" is one of:
+- {"behavior": "execute", "meanings": [ ... ]}: the assistant should do what is asked.
+- {"behavior": "ask", "ask_about": "amount|category|currency|which_expense|date|other", "note": "<short reason>"}: it should ask before doing anything.
+- {"behavior": "decline", "reason": "out_of_scope|permission"}: it should politely refuse.
+
+Meanings (several in one message → several meanings, in the order said). Give only the fields the message implies:
+- {"meaning": "record", "amount", "currency", "category", "date", "description"}
+- {"meaning": "total", "period", "category", "member"}
+- {"meaning": "breakdown", "period", "by": "category|member"}
+- {"meaning": "compare", "month_a", "month_b", "category"}
+- {"meaning": "find", "about": "<what is looked for>", "period"}
+- {"meaning": "list", "period", "category"}
+- {"meaning": "budget_left", "category", "month"}
+- {"meaning": "set_limit", "category", "amount", "currency", "month"}  (no month = every month)
+- {"meaning": "change", "target": "<setup ref>", "changes": {"amount", "category", "date", "currency", "description"}}
+- {"meaning": "remove", "target": "<setup ref>"}
+- {"meaning": "confirm"} or {"meaning": "cancel"}: the user's answer to the assistant's confirmation question
+- {"meaning": "advice"}: how to save money or cut spending
+Values:
+- member: "أبو سامر", "أم سامر" or "self"
+- period: today, yesterday, this_week, last_week, this_month, last_month, last_3_months, this_year, or month:N (N = month number)
+- month_a, month_b, month: this_month, last_month or month:N
+
+When a user answers a question of the assistant, the expect of that answer is the complete meaning of the request (for example the full "record"), not only the missing piece.
+
+The 40 cases:
+- 6: two or three expenses in one message
+- 4: an expense and a question in the same message
+- 4: questions about one person's spending: 2 by the manager about the member, 1 by the member about herself, 1 by the member about the manager (decline, permission)
+- 3: finding an expense by shop, person or item
+- 2: a breakdown by category, or a comparison of two months
+- 2: budgets: the manager sets a monthly limit; the member tries to set one (decline, permission)
+- 4: changing an existing expense (amount or category), each followed by a second message answering the confirmation: 3 confirm, 1 cancel
+- 3: deleting an existing expense described in words, each followed by a confirming message
+- 2: asking for advice on saving
+- 10 unclear cases, with unclear_type set:
+  - 3 missing_info: something needed is missing or cannot be guessed. The second message gives it.
+  - 2 multiple_references: the setup has two expenses that both fit the description. Expect ask, which_expense.
+  - 2 error: the request contains something wrong or impossible. Expect ask, with a short note on what is wrong.
+  - 3 beyond_tools: something outside keeping track of household spending. Expect decline, out_of_scope.
+All other cases have unclear_type "none".
+
+==================================================
+PART 3: QUESTIONS ABOUT NUMBERS (20)
+==================================================
+Questions about the whole family's spending, never about one person, and without naming a currency. 2 per type, worded differently from each other. Use different categories across the questions.
+
+Types:
+- total_this_month: the total spent this month
+- category_this_month: spent on one category this month; params {"category"}
+- total_last_month: the total spent last month
+- category_last_month: spent on one category last month; params {"category"}
+- total_named_month: the total of a month given by its name or number; params {"month": N}
+- difference_this_last: the difference between this month's total and last month's
+- budget_remaining: what is left of one category's budget this month; params {"category"}
+- top_category: the category with the most spending this month, and how much
+- category_last_3_months: spent on one category over the last three months; params {"category"}
+- total_this_week: the total spent this week
+
+One JSON object per question:
+{"id": "G-N01", "type": "category_this_month", "question": "<the question>", "params": {"category": "صحة"}, "source": "generated"}
+params is {} for the types without parameters.
+
+==================================================
+OUTPUT
+==================================================
+- JSON Lines: one JSON object per line, inside a code block, nothing else in the block.
+- Five replies, and wait for me to write "continue" between them:
+  1. G-E001 to G-E050
+  2. G-E051 to G-E100
+  3. G-C01 to G-C20
+  4. G-C21 to G-C40
+  5. G-N01 to G-N20
+- Under each block, one line with the counts: per category (part 1), per kind of case (part 2), or per type (part 3).
+
+Start with reply 1 now.

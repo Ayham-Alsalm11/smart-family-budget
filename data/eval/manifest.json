@@ -1,0 +1,27 @@
+{
+ "frozen_on": "2026-12-12",
+ "evaluated_commit": "9a708b30dbdff972f1d7ccb9966eb2244d5107ce",
+ "files": {
+  "expenses.jsonl": {
+   "sha256": "e550236ea4b8b1cb48b702952d2cfdcd521f8f7807a386c257c4acba20fb5d3c",
+   "items": 260
+  },
+  "tool_cases.jsonl": {
+   "sha256": "4dff8f80022ca8f2f3ee2329456ab7ae85fefc33fe4e2a52f2d42a428d52e67d",
+   "items": 40
+  },
+  "numeric_questions.jsonl": {
+   "sha256": "ef310799ac3dcb038d7cc5d998f9725873ebb6d90efdfdfae1d0f878bdb6502d",
+   "items": 20
+  },
+  "generation_spec.txt": {
+   "sha256": "2cf82e826e98db0cdd090e2b5168ccd3946a302b40ac650e1ce70107a1230d32"
+  },
+  "review/generated_review_2026-12-12.xlsx": {
+   "sha256": "8b4c2380c09041472c3f076308c13ada124c09f298b9183c4bd24b75b0dcd4d1"
+  },
+  "README.md": {
+   "sha256": "374f50423ba2c68a4708bb7464fa5ba084e05ed896dcb9e9b8a3bd12470cd5d9"
+  }
+ }
+}

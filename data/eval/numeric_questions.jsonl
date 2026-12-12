@@ -1,0 +1,20 @@
+{"id": "G-N01", "type": "total_this_month", "question": "قديش صرفنا لهلق هالشهر؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N02", "type": "category_last_3_months", "question": "شو مجموع مصاريف البنزين والمواصلات بالتلات شهور الاخيرة", "params": {"category": "بنزين ومواصلات"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N03", "type": "top_category", "question": "عأي بند صرفنا اكتر شي هالشهر وقديش؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N04", "type": "category_last_month", "question": "الفواتير الشهر الماضي قديش طلعت علينا؟", "params": {"category": "فواتير"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N05", "type": "total_this_week", "question": "قديش صرفنا من اول هالجمعة؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N06", "type": "difference_this_last", "question": "قديش الفرق بين مصروفنا هالشهر والشهر الماضي؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N07", "type": "budget_remaining", "question": "شو باقي من ميزانية الترفيه هالشهر؟", "params": {"category": "ترفيه"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N08", "type": "total_named_month", "question": "قديش كان مجموع مصاريف البيت بشهر أيلول", "params": {"month": 9}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N09", "type": "category_this_month", "question": "الاكل والشرب قديش كلفنا هالشهر لهلق؟", "params": {"category": "أكل وشرب"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N10", "type": "total_last_month", "question": "الشهر الماضي قديش صرفنا كلنا؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N11", "type": "total_this_week", "question": "بدي اعرف مصاريف العيلة هالاسبوع كلها قديش", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N12", "type": "category_last_3_months", "question": "قديش راح عالصيانة وتصليحات البيت خلال اخر تلات شهور؟", "params": {"category": "صيانة"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N13", "type": "top_category", "question": "هالشهر شو اكتر شي عم ياكل مصارينا؟ وبقديش", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N14", "type": "total_named_month", "question": "قديش صرفنا بشهر سبعة؟", "params": {"month": 7}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N15", "type": "difference_this_last", "question": "صرفنا هالشهر اكتر ولا اقل من الشهر اللي قبلو، وبقديش؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N16", "type": "category_this_month", "question": "قديش طلعت علينا الحكما والدوا هالشهر؟", "params": {"category": "صحة"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N17", "type": "budget_remaining", "question": "لسا في مجال نشتري تياب هالشهر؟ قديش ضل بميزانية الملابس", "params": {"category": "ملابس"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N18", "type": "total_this_month", "question": "مجموع مصاريفنا من اول الشهر لليوم؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N19", "type": "category_last_month", "question": "مصاريف المدارس والجامعة بالشهر الماضي قديش كانت؟", "params": {"category": "تعليم"}, "source": "generated_reviewed", "review": "accepted"}
+{"id": "G-N20", "type": "total_last_month", "question": "قديش كان مصروف البيت كلو الشهر يلي فات؟", "params": {}, "source": "generated_reviewed", "review": "accepted"}
