@@ -352,3 +352,14 @@ def test_get_insights(session, member_ctx):
     assert run(session, member_ctx, "get_insights", month="last_month").data["month"] == "2026-10"
     assert run(session, member_ctx, "get_insights", month="2026-13").code == "invalid_args"
     assert run(session, member_ctx, "get_insights", period="this_month").code == "invalid_args"
+
+
+@pytest.mark.parametrize("tool, arguments", [
+    ("set_savings_goal", {"name": "رحلة الصيف", "target_amount": 1000000, "deadline": ""}),
+    ("set_savings_goal", {"name": "رحلة"}),
+    ("set_savings_goal", None),
+    ("set_budget", {"category": "غير موجود", "amount": -1}),
+])
+def test_a_member_is_refused_a_manager_tool_before_its_arguments_are_checked(session, member_ctx, tool, arguments):
+    """S12 in step 8b: an empty deadline gave invalid_args, and the model asked the member for a deadline."""
+    assert dispatch(tool, arguments, member_ctx, ToolDeps(session)).code == "forbidden"

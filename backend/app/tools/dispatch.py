@@ -31,6 +31,11 @@ SEARCH_MEANING_CANDIDATES = 10
 SEARCH_CATEGORY_CANDIDATES = 5
 SEARCH_MAX_RESULTS = 10
 
+# Refused to a member before the arguments are checked: otherwise a missing argument makes the model ask the member
+# for it, for an action they may not take anyway (scenario S12, step 8b).
+MANAGER_TOOLS = frozenset({"set_budget", "set_savings_goal"})
+FORBIDDEN_FOR_MEMBERS = "only the family manager can do this"
+
 # tool_log.status has no separate value for these codes (§4).
 _LOG_STATUS = {"missing_fields": "invalid_args", "not_available": "error"}
 
@@ -268,6 +273,8 @@ def dispatch(name: str, arguments: dict | None, ctx: ToolContext, deps: ToolDeps
     if name not in TOOLS:
         return ToolResult(name, False, error={"code": "invalid_args",
                                               "message": f"unknown tool {name!r}; tools: {', '.join(TOOL_NAMES)}"})
+    if name in MANAGER_TOOLS and not ctx.is_manager:
+        return ToolResult(name, False, error={"code": "forbidden", "message": FORBIDDEN_FOR_MEMBERS})
     if arguments is None:
         return ToolResult(name, False, error={"code": "invalid_args", "message": parse_error or "no arguments"})
     model, handler = TOOLS[name]
