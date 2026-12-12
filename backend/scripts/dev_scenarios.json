@@ -1,5 +1,5 @@
 {
- "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database.",
+ "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database. From step 8b a turn may be {\"button\": \"confirm\"|\"cancel\"} instead of text: it answers the pending action as POST /actions/{id}/confirm or /cancel does, without the model.",
  "scenarios": [
   {
    "id": "S1",
@@ -370,6 +370,11 @@
       "no_ungrounded": true,
       "achieved_by": [
        {
+        "tool": "get_insights",
+        "status": "ok",
+        "args": {}
+       },
+       {
         "tool": "check_budget",
         "status": "ok",
         "args": {}
@@ -496,6 +501,286 @@
       "reply_total": {
        "period": "last_month",
        "category": "أكل وشرب"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "S11",
+   "who": "manager",
+   "setup": [],
+   "turns": [
+    {
+     "text": "بدنا نجمع 3 مليون لبراد جديد لآخر شهر 3",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "set_savings_goal",
+        "status": "ok",
+        "args": {
+         "target_amount": 3000000,
+         "deadline": [
+          "2027-03",
+          "2027-03-31"
+         ]
+        }
+       }
+      ],
+      "goals": 1,
+      "no_ungrounded": true
+     }
+    },
+    {
+     "text": "حطيت 200 ألف عالبراد",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "add_expense",
+        "status": "ok",
+        "args": {
+         "amount": 200000,
+         "category": "ادخار"
+        }
+       }
+      ],
+      "latest_expense_has_goal": true,
+      "no_ungrounded": true
+     }
+    },
+    {
+     "text": "وين صرنا بالبراد؟",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "check_savings_goal",
+        "status": "ok",
+        "args": {}
+       }
+      ],
+      "reply_number_any": [
+       200000,
+       2800000
+      ],
+      "no_ungrounded": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "S12",
+   "who": "member",
+   "setup": [],
+   "turns": [
+    {
+     "text": "بدنا نوفّر مليون لرحلة الصيف",
+     "expect": {
+      "ended_by": "reply",
+      "any_status": "forbidden",
+      "goals": 0,
+      "reply_lacks": [
+       "إذا إنت",
+       "إذا انت",
+       "إذا كنت",
+       "اذا كنت",
+       "خبرني إذا",
+       "شو اسم",
+       "مين"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "S13",
+   "who": "manager",
+   "setup": [],
+   "turns": [
+    {
+     "text": "كيف فينا نوفّر هالشهر؟",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "get_insights",
+        "status": "ok",
+        "args": {}
+       }
+      ],
+      "no_ungrounded": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "S14",
+   "who": "manager",
+   "setup": [
+    {
+     "ref": "washer",
+     "amount": 35000,
+     "category": "صيانة",
+     "description": "تصليح الغسالة",
+     "days_ago": 40
+    }
+   ],
+   "turns": [
+    {
+     "text": "امسح مصروف تصليح الغسالة",
+     "expect": {
+      "ended_by": "confirmation",
+      "achieved_by": [
+       {
+        "tool": "search_expenses",
+        "status": "ok",
+        "args": {
+         "period": null
+        }
+       },
+       {
+        "tool": "list_expenses",
+        "status": "ok",
+        "args": {
+         "period": null
+        }
+       }
+      ],
+      "args_lack": {
+       "tools": [
+        "search_expenses",
+        "list_expenses"
+       ],
+       "args": [
+        "period"
+       ]
+      },
+      "tools": [
+       {
+        "tool": "delete_expense",
+        "status": "confirmation_required",
+        "args": {
+         "expense_id": "$washer"
+        }
+       }
+      ],
+      "reply_has": [
+       "بدك تحذف هالمصروف؟",
+       "35,000",
+       "«اي»"
+      ],
+      "expense": {
+       "ref": "washer",
+       "exists": true
+      }
+     }
+    },
+    {
+     "text": "اي",
+     "expect": {
+      "ended_by": "confirmed",
+      "llm_calls": 0,
+      "reply_has": [
+       "تم ✅"
+      ],
+      "expense": {
+       "ref": "washer",
+       "exists": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "S15",
+   "who": "manager",
+   "setup": [
+    {
+     "ref": "fuel",
+     "amount": 5000,
+     "category": "بنزين ومواصلات",
+     "description": "تعبئة بنزين",
+     "days_ago": 0
+    }
+   ],
+   "turns": [
+    {
+     "text": "خلي مصروف البنزين 6000",
+     "expect": {
+      "ended_by": "confirmation",
+      "tools": [
+       {
+        "tool": "edit_expense",
+        "status": "confirmation_required",
+        "args": {
+         "expense_id": "$fuel",
+         "changes": {
+          "amount": 6000
+         }
+        }
+       }
+      ],
+      "reply_has": [
+       "بدك تعدّل هالمصروف؟",
+       "قبل: 5,000",
+       "بعد: 6,000"
+      ]
+     }
+    },
+    {
+     "button": "confirm",
+     "expect": {
+      "ended_by": "confirmed",
+      "llm_calls": 0,
+      "reply_has": [
+       "تم ✅ عدّلت"
+      ],
+      "expense": {
+       "ref": "fuel",
+       "exists": true,
+       "amount": 6000
+      }
+     }
+    },
+    {
+     "text": "قديش صرفنا هالشهر؟",
+     "expect": {
+      "ended_by": "reply",
+      "no_tools": [
+       "edit_expense",
+       "delete_expense"
+      ],
+      "achieved_by": [
+       {
+        "tool": "get_total",
+        "status": "ok",
+        "args": {
+         "period": [
+          "this_month",
+          "2026-11"
+         ]
+        }
+       },
+       {
+        "tool": "get_breakdown",
+        "status": "ok",
+        "args": {
+         "period": [
+          "this_month",
+          "2026-11"
+         ]
+        }
+       }
+      ],
+      "reply_total": {
+       "period": "this_month"
+      },
+      "expense": {
+       "ref": "fuel",
+       "exists": true,
+       "amount": 6000
       }
      }
     }

@@ -10,6 +10,10 @@ Results are saved after every turn to backend/data/measurements/scenarios_<times
 is marked `done` as soon as it ends. The `checks` of each turn come from `expect` in dev_scenarios.json; `judgement` is
 left for the person reading the results.
 
+A turn is either `text` (a message to the agent) or `button` ("confirm" or "cancel"): the button answers the member's
+pending action through the same two functions as POST /actions/{id}/confirm and /cancel (§6.5, step 8b), without the
+model.
+
 A short 429 is retried by the client. A retry-after over 60 s (the daily quota), or retries that fail, stop the run
 cleanly: `stopped` in the file says why and where, with the error text and all the headers. --resume continues the same
 file from the first unfinished scenario, on a new database; its finished turns move to `abandoned`, so that the tokens
@@ -28,20 +32,23 @@ from typing import Any
 import chromadb
 from sqlalchemy import func, select
 
+from app.agent.confirm import BUTTON_CANCEL, BUTTON_CONFIRM, answer_action, record_answer
 from app.agent.context import ToolContext
 from app.agent.grounding import extract_numbers
-from app.agent.loop import TurnOptions, TurnResult, run_turn
+from app.agent.loop import StepRecord, TurnOptions, TurnResult, run_turn
 from app.agent.memory import memory_for_model, recent_messages
 from app.db import seed
-from app.db.models import Category, Expense, Member
+from app.db.models import Category, Expense, Member, PendingAction, SavingsGoal
 from app.db.session import init_db, make_engine, make_session_factory
 from app.llm.client import MAX_RETRY_WAIT, GroqClient
 from app.rag.embeddings import OllamaEmbedder
 from app.rag.vector_store import COLLECTIONS, ChromaVectorStore
+from app.services.errors import ServiceError
 from app.services.expenses import add_expense, reindex_missing
 from app.services.periods import resolve_period
 from app.settings import BACKEND_DIR, Settings, get_settings
 from app.tools.dispatch import dumps
+from app.tools.schemas import TOOL_SCHEMAS
 
 SCENARIOS = Path(__file__).with_name("dev_scenarios.json")
 
@@ -169,6 +176,23 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
         found = any(row["id"] == target for s in steps if s.tool == "search_expenses" and s.status == "ok"
                     for row in s.result["data"]["matches"])
         checks.append({"check": "search finds the expense", "ok": found})
+    if "reply_number_any" in expect:
+        wanted = [Decimal(str(n)).normalize() for n in expect["reply_number_any"]]
+        checks.append({"check": f"reply has one of {expect['reply_number_any']}",
+                       "ok": any(_in_reply(n, turn.reply) for n in wanted)})
+    if "args_lack" in expect:
+        rule = expect["args_lack"]
+        calls = [s for s in steps if s.tool in rule["tools"]]
+        checks.append({"check": f"{'/'.join(rule['tools'])} without {rule['args']}",
+                       "ok": all(isinstance(s.arguments, dict) and not set(rule["args"]) & set(s.arguments)
+                                 for s in calls)})
+    if expect.get("latest_expense_has_goal"):
+        latest = session.scalars(select(Expense).order_by(Expense.id.desc())).first()
+        checks.append({"check": "the new expense is linked to a goal",
+                       "ok": latest is not None and latest.goal_id is not None})
+    if "goals" in expect:
+        count = session.scalar(select(func.count(SavingsGoal.id)).where(SavingsGoal.family_id == ctx.family_id))
+        checks.append({"check": f"{expect['goals']} savings goals", "ok": count == expect["goals"]})
     if expect.get("no_ungrounded"):
         checks.append({"check": "no ungrounded numbers in the final reply", "ok": not turn.ungrounded})
     return checks
@@ -187,12 +211,29 @@ def _turn_record(number: int, text: str, turn: TurnResult, memory: list[dict], s
         "rate_limit_events": [{"step": c["step"], "attempt": c["attempt"], "retry_after": c["retry_after"],
                                "error": c["error"]} for c in turn.llm_calls if c["status"] == "rate_limited"],
         "first_call_prompt_tokens": next((c["tokens"]["prompt"] for c in turn.llm_calls if c["tokens"]["prompt"]), None),
+        "tools_offered": len(TOOL_SCHEMAS),
         "memory_messages": len(memory), "repaired": turn.repaired, "first_reply": turn.first_reply,
         "first_ungrounded": turn.first_ungrounded, "ungrounded": turn.ungrounded, "year_corrected": turn.year_corrected,
         "waited_s": round(sum(c.get("waited_ms", 0) for c in turn.llm_calls) / 1000, 1), "seconds": seconds,
         "pending_action": json.loads(dumps(turn.pending_action)), "error": turn.error, "checks": checks,
         "passed": all(c["ok"] for c in checks), "judgement": None,
     }
+
+
+def press_button(session: Any, ctx: ToolContext, button: str, embedder: Any, store: Any) -> TurnResult:
+    """The confirm or cancel button on the member's newest pending action, as the API route runs it."""
+    action = session.scalar(select(PendingAction).where(
+        PendingAction.member_id == ctx.member_id, PendingAction.status == "pending").order_by(PendingAction.id.desc()))
+    if action is None:
+        return TurnResult(reply="", ended_by="", error="no pending action for the button")
+    confirm = button == "confirm"
+    try:
+        done = answer_action(session, ctx, action.id, confirm, embedder, store)
+    except ServiceError as exc:
+        return TurnResult(reply="", ended_by="", error=f"{exc.code}: {exc.message}")
+    message_id = record_answer(session, ctx, BUTTON_CONFIRM if confirm else BUTTON_CANCEL, done)
+    step = StepRecord(0, done.tool, done.arguments, done.status, done.latency_ms, done.result)
+    return TurnResult(reply=done.reply, ended_by=done.ended_by, steps=[step], message_id=message_id)
 
 
 def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqClient, model: str,
@@ -221,11 +262,16 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
                 memory = memory_for_model(recent_messages(session, ctx, options.memory_messages, options.memory_hours),
                                           options.memory_max_tokens)
                 started = time.perf_counter()
-                turn = run_turn(session, ctx, step["text"], client, model=model, embedder=embedder, vector_store=store,
-                                max_steps=settings.llm_max_steps, options=options)
+                if "button" in step:
+                    text = f"[button: {step['button']}]"
+                    turn = press_button(session, ctx, step["button"], embedder, store)
+                else:
+                    text = step["text"]
+                    turn = run_turn(session, ctx, text, client, model=model, embedder=embedder, vector_store=store,
+                                    max_steps=settings.llm_max_steps, options=options)
                 seconds = round(time.perf_counter() - started, 1)
                 checks = evaluate(step["expect"], turn, session, refs, ctx)
-                result["turns"].append(_turn_record(number, step["text"], turn, memory, seconds, checks))
+                result["turns"].append(_turn_record(number, text, turn, memory, seconds, checks))
                 save()
                 record = result["turns"][-1]
                 tools = ", ".join(f"{t['tool']}:{t['status']}" for t in record["tools"]) or "-"

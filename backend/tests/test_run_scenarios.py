@@ -1,4 +1,5 @@
-"""scripts/run_scenarios.py with a scripted model, without Groq or Ollama (§9.5, §13)."""
+"""scripts/run_scenarios.py with a scripted model, without Groq or Ollama (§9.5, §13), including the button turns and the
+checks added in step 8b (§6.5, §7.2)."""
 import json
 from datetime import timedelta
 from types import SimpleNamespace
@@ -288,4 +289,75 @@ def test_an_empty_reply_is_recorded_with_what_it_held(harness):
 
 def test_the_scenario_file_is_loaded_from_the_repository():
     data = json.loads(run_scenarios.SCENARIOS.read_text(encoding="utf-8"))
-    assert [s["id"] for s in data["scenarios"]] == [f"S{n}" for n in range(1, 11)]
+    assert [s["id"] for s in data["scenarios"]] == [f"S{n}" for n in range(1, 16)]
+    for item in data["scenarios"]:
+        for turn in item["turns"]:
+            assert ("text" in turn) != ("button" in turn) and turn.get("button", "confirm") in ("confirm", "cancel")
+
+
+# ---------- step 8b: the button turn and the new checks ----------
+
+def test_a_button_confirms_like_the_api(session, manager_ctx):
+    from app.agent.confirm import waiting_for_an_answer
+    from app.db.models import Expense, Message, ToolLog
+    from app.services import pending
+
+    expense = add_expense(session, manager_ctx, amount=5000, category="بنزين ومواصلات")["id"]
+    pending.request_change(session, manager_ctx, "edit_expense", expense, {"amount": 6000})
+    turn = run_scenarios.press_button(session, manager_ctx, "confirm", None, None)
+    assert (turn.ended_by, turn.reply.startswith("تم ✅ عدّلت"), turn.llm_calls) == ("confirmed", True, [])
+    assert [(s.tool, s.status) for s in turn.steps] == [("confirm_action", "ok")]
+    assert session.get(Expense, expense).amount == 6000
+    user, reply = session.query(Message).order_by(Message.id).all()[-2:]
+    assert (user.content, reply.ended_by) == ("تأكيد", "confirmed") and turn.message_id == user.id
+    assert session.query(ToolLog).one().message_id == user.id
+    assert not waiting_for_an_answer(session, manager_ctx)
+    assert checks(session, manager_ctx, {"llm_calls": 0, "reply_has": ["تم ✅"]}, turn)
+
+
+def test_a_button_without_a_pending_action_is_recorded_as_an_error(session, manager_ctx):
+    turn = run_scenarios.press_button(session, manager_ctx, "cancel", None, None)
+    assert (turn.ended_by, turn.error) == ("", "no pending action for the button")
+
+
+def test_a_button_turn_never_calls_the_model(harness):
+    llm = ScriptedLLM([])
+    item = {"id": "S1", "who": "manager", "setup": [], "turns": [{"button": "cancel", "expect": {"ended_by": "cancelled"}}]}
+    path = harness.folder.parent.parent / "scenarios.json"
+    path.write_text(json.dumps({"scenarios": [item]}), encoding="utf-8")
+    assert harness.run(["--models", "main"], llm) == 0 and llm.requests == []
+    turn = results(harness)[1]["runs"]["main"]["scenarios"][0]["turns"][0]
+    assert turn["text"] == "[button: cancel]" and turn["passed"] is False and turn["model_calls"] == 0
+
+
+def test_args_lack(session, manager_ctx):
+    rule = {"args_lack": {"tools": ["search_expenses", "list_expenses"], "args": ["period"]}}
+    without = turn_with(("search_expenses", {"query": "غسالة"}, "ok"), ("delete_expense", {"period": "x"}, "ok"))
+    with_period = turn_with(("search_expenses", {"query": "غسالة"}, "ok"),
+                            ("list_expenses", {"period": "last_month"}, "ok"))
+    assert checks(session, manager_ctx, rule, without)
+    assert not checks(session, manager_ctx, rule, with_period)
+
+
+def test_a_missing_period_matches_null_in_achieved_by(session, manager_ctx):
+    rule = {"achieved_by": [{"tool": "search_expenses", "status": "ok", "args": {"period": None}}]}
+    assert checks(session, manager_ctx, rule, turn_with(("search_expenses", {"query": "غسالة"}, "ok")))
+    assert not checks(session, manager_ctx, rule, turn_with(("search_expenses", {"query": "غ", "period": "today"}, "ok")))
+
+
+def test_reply_number_any(session, manager_ctx):
+    rule = {"reply_number_any": [200000, 2800000]}
+    assert checks(session, manager_ctx, rule, turn_with(reply="باقي 2.8 مليون؟ لا: 2,800,000"))
+    assert checks(session, manager_ctx, rule, turn_with(reply="حطيتو 200 ألف"))
+    assert not checks(session, manager_ctx, rule, turn_with(reply="حطيتو 300 ألف"))
+
+
+def test_goal_checks(session, manager_ctx):
+    from app.services import goals
+    assert checks(session, manager_ctx, {"goals": 0}, turn_with())
+    goal = goals.create_goal(session, manager_ctx, name="براد", target_amount=1000, deadline="2027-03")
+    assert checks(session, manager_ctx, {"goals": 1}, turn_with())
+    add_expense(session, manager_ctx, amount=10, category="ادخار")
+    assert not checks(session, manager_ctx, {"latest_expense_has_goal": True}, turn_with())
+    add_expense(session, manager_ctx, amount=10, category="ادخار", goal_id=goal["id"])
+    assert checks(session, manager_ctx, {"latest_expense_has_goal": True}, turn_with())
