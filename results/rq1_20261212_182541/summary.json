@@ -1,0 +1,676 @@
+{
+ "warning": null,
+ "models": {
+  "main": {
+   "expenses": {
+    "all": {
+     "items": 8,
+     "tool_correct": 1.0,
+     "amount_accuracy": 0.875,
+     "category_accuracy": 0.875,
+     "currency_accuracy": 1.0,
+     "date_accuracy": 1.0,
+     "exact": 6,
+     "exact_accuracy": 0.75,
+     "macro_f1_category": 0.75,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 0,
+     "mean_seconds": 1.15,
+     "mean_waited_s": 7.14,
+     "tokens_total": 15609,
+     "tokens_per_item": 1951,
+     "requests_per_item": 1
+    },
+    "written": {
+     "items": 4,
+     "tool_correct": 1.0,
+     "amount_accuracy": 1.0,
+     "category_accuracy": 0.75,
+     "currency_accuracy": 1.0,
+     "date_accuracy": 1.0,
+     "exact": 3,
+     "exact_accuracy": 0.75,
+     "macro_f1_category": 0.5,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 0,
+     "mean_seconds": 0.88,
+     "mean_waited_s": 1.11,
+     "tokens_total": 7687,
+     "tokens_per_item": 1922,
+     "requests_per_item": 1
+    },
+    "generated_reviewed": {
+     "items": 4,
+     "tool_correct": 1.0,
+     "amount_accuracy": 0.75,
+     "category_accuracy": 1.0,
+     "currency_accuracy": 1.0,
+     "date_accuracy": 1.0,
+     "exact": 3,
+     "exact_accuracy": 0.75,
+     "macro_f1_category": 1.0,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 0,
+     "mean_seconds": 1.43,
+     "mean_waited_s": 13.16,
+     "tokens_total": 7922,
+     "tokens_per_item": 1980,
+     "requests_per_item": 1
+    }
+   },
+   "expenses_by_feature": {
+    "words": {
+     "items": 4,
+     "exact": 3,
+     "exact_accuracy": 0.75
+    },
+    "currency": {
+     "items": 1,
+     "exact": 0,
+     "exact_accuracy": 0.0
+    },
+    "date": {
+     "items": 2,
+     "exact": 2,
+     "exact_accuracy": 1.0
+    }
+   },
+   "tool_cases": {
+    "all": {
+     "conversations": 3,
+     "messages": 5,
+     "behavior": {
+      "execute": {
+       "messages": 3,
+       "strict": 0.333,
+       "lenient": 0.333
+      },
+      "ask": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "decline": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      }
+     },
+     "messages_right_strict": 0.4,
+     "messages_right_lenient": 0.4,
+     "tool_selection_strict": 0.333,
+     "tool_selection_lenient": 0.333,
+     "argument_accuracy": 0.75,
+     "messages_with_all_arguments_right": 0.667,
+     "unexpected_writes": 1,
+     "task_success_strict": 0.333,
+     "task_success_lenient": 0.333,
+     "final_state_right": 0.333,
+     "clarification_strict": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "clarification_lenient": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 1,
+       "strict": 1,
+       "lenient": 1
+      }
+     },
+     "numbers_in_replies": 3,
+     "grounded_share": 1.0,
+     "api_failures": 0,
+     "mean_seconds": 5.73,
+     "mean_waited_s": 19.82,
+     "tokens_total": 17792,
+     "tokens_per_item": 5931,
+     "requests_per_item": 3
+    },
+    "written": {
+     "conversations": 0,
+     "messages": 0,
+     "behavior": {
+      "execute": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      },
+      "ask": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      },
+      "decline": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      }
+     },
+     "messages_right_strict": null,
+     "messages_right_lenient": null,
+     "tool_selection_strict": null,
+     "tool_selection_lenient": null,
+     "argument_accuracy": null,
+     "messages_with_all_arguments_right": null,
+     "unexpected_writes": 0,
+     "task_success_strict": null,
+     "task_success_lenient": null,
+     "final_state_right": null,
+     "clarification_strict": {
+      "expected_asks": 0,
+      "asks": 0,
+      "right_asks": 0,
+      "precision": null,
+      "recall": null
+     },
+     "clarification_lenient": {
+      "expected_asks": 0,
+      "asks": 0,
+      "right_asks": 0,
+      "precision": null,
+      "recall": null
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      }
+     },
+     "numbers_in_replies": 0,
+     "grounded_share": null,
+     "api_failures": 0,
+     "mean_seconds": null,
+     "mean_waited_s": null,
+     "tokens_total": 0,
+     "tokens_per_item": null,
+     "requests_per_item": null
+    },
+    "generated_reviewed": {
+     "conversations": 3,
+     "messages": 5,
+     "behavior": {
+      "execute": {
+       "messages": 3,
+       "strict": 0.333,
+       "lenient": 0.333
+      },
+      "ask": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "decline": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      }
+     },
+     "messages_right_strict": 0.4,
+     "messages_right_lenient": 0.4,
+     "tool_selection_strict": 0.333,
+     "tool_selection_lenient": 0.333,
+     "argument_accuracy": 0.75,
+     "messages_with_all_arguments_right": 0.667,
+     "unexpected_writes": 1,
+     "task_success_strict": 0.333,
+     "task_success_lenient": 0.333,
+     "final_state_right": 0.333,
+     "clarification_strict": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "clarification_lenient": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 1,
+       "strict": 1,
+       "lenient": 1
+      }
+     },
+     "numbers_in_replies": 3,
+     "grounded_share": 1.0,
+     "api_failures": 0,
+     "mean_seconds": 5.73,
+     "mean_waited_s": 19.82,
+     "tokens_total": 17792,
+     "tokens_per_item": 5931,
+     "requests_per_item": 3
+    }
+   },
+   "tool_cases_by_unclear_type": {
+    "none": {
+     "conversations": 1,
+     "task_success_strict": 0.0,
+     "task_success_lenient": 0.0,
+     "messages_right_strict": 0.0,
+     "messages_right_lenient": 0.0
+    },
+    "missing_info": {
+     "conversations": 1,
+     "task_success_strict": 0.0,
+     "task_success_lenient": 0.0,
+     "messages_right_strict": 0.5,
+     "messages_right_lenient": 0.5
+    },
+    "beyond_tools": {
+     "conversations": 1,
+     "task_success_strict": 1.0,
+     "task_success_lenient": 1.0,
+     "messages_right_strict": 1.0,
+     "messages_right_lenient": 1.0
+    }
+   }
+  },
+  "small": {
+   "expenses": {
+    "all": {
+     "items": 8,
+     "tool_correct": 0.875,
+     "amount_accuracy": 0.875,
+     "category_accuracy": 0.75,
+     "currency_accuracy": 0.875,
+     "date_accuracy": 0.75,
+     "exact": 5,
+     "exact_accuracy": 0.625,
+     "macro_f1_category": 0.667,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 1,
+     "mean_seconds": 0.81,
+     "mean_waited_s": 5.6,
+     "tokens_total": 15539,
+     "tokens_per_item": 1942,
+     "requests_per_item": 1
+    },
+    "written": {
+     "items": 4,
+     "tool_correct": 1.0,
+     "amount_accuracy": 1.0,
+     "category_accuracy": 0.75,
+     "currency_accuracy": 1.0,
+     "date_accuracy": 1.0,
+     "exact": 3,
+     "exact_accuracy": 0.75,
+     "macro_f1_category": 0.5,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 0,
+     "mean_seconds": 0.7,
+     "mean_waited_s": 0.99,
+     "tokens_total": 7671,
+     "tokens_per_item": 1918,
+     "requests_per_item": 1
+    },
+    "generated_reviewed": {
+     "items": 4,
+     "tool_correct": 0.75,
+     "amount_accuracy": 0.75,
+     "category_accuracy": 0.75,
+     "currency_accuracy": 0.75,
+     "date_accuracy": 0.5,
+     "exact": 2,
+     "exact_accuracy": 0.5,
+     "macro_f1_category": 0.889,
+     "invalid_calls": 0,
+     "api_failures": 0,
+     "wrong_tool_or_none": 1,
+     "mean_seconds": 0.92,
+     "mean_waited_s": 10.2,
+     "tokens_total": 7868,
+     "tokens_per_item": 1967,
+     "requests_per_item": 1
+    }
+   },
+   "expenses_by_feature": {
+    "words": {
+     "items": 4,
+     "exact": 2,
+     "exact_accuracy": 0.5
+    },
+    "currency": {
+     "items": 1,
+     "exact": 0,
+     "exact_accuracy": 0.0
+    },
+    "date": {
+     "items": 2,
+     "exact": 1,
+     "exact_accuracy": 0.5
+    }
+   },
+   "tool_cases": {
+    "all": {
+     "conversations": 3,
+     "messages": 5,
+     "behavior": {
+      "execute": {
+       "messages": 3,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "ask": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "decline": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      }
+     },
+     "messages_right_strict": 0.8,
+     "messages_right_lenient": 0.8,
+     "tool_selection_strict": 1.0,
+     "tool_selection_lenient": 1.0,
+     "argument_accuracy": 0.833,
+     "messages_with_all_arguments_right": 0.667,
+     "unexpected_writes": 0,
+     "task_success_strict": 0.667,
+     "task_success_lenient": 0.667,
+     "final_state_right": 0.667,
+     "clarification_strict": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "clarification_lenient": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 1,
+       "strict": 1,
+       "lenient": 1
+      }
+     },
+     "numbers_in_replies": 1,
+     "grounded_share": 1.0,
+     "api_failures": 0,
+     "mean_seconds": 2.82,
+     "mean_waited_s": 21.94,
+     "tokens_total": 11727,
+     "tokens_per_item": 3909,
+     "requests_per_item": 2
+    },
+    "written": {
+     "conversations": 0,
+     "messages": 0,
+     "behavior": {
+      "execute": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      },
+      "ask": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      },
+      "decline": {
+       "messages": 0,
+       "strict": null,
+       "lenient": null
+      }
+     },
+     "messages_right_strict": null,
+     "messages_right_lenient": null,
+     "tool_selection_strict": null,
+     "tool_selection_lenient": null,
+     "argument_accuracy": null,
+     "messages_with_all_arguments_right": null,
+     "unexpected_writes": 0,
+     "task_success_strict": null,
+     "task_success_lenient": null,
+     "final_state_right": null,
+     "clarification_strict": {
+      "expected_asks": 0,
+      "asks": 0,
+      "right_asks": 0,
+      "precision": null,
+      "recall": null
+     },
+     "clarification_lenient": {
+      "expected_asks": 0,
+      "asks": 0,
+      "right_asks": 0,
+      "precision": null,
+      "recall": null
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      }
+     },
+     "numbers_in_replies": 0,
+     "grounded_share": null,
+     "api_failures": 0,
+     "mean_seconds": null,
+     "mean_waited_s": null,
+     "tokens_total": 0,
+     "tokens_per_item": null,
+     "requests_per_item": null
+    },
+    "generated_reviewed": {
+     "conversations": 3,
+     "messages": 5,
+     "behavior": {
+      "execute": {
+       "messages": 3,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "ask": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      },
+      "decline": {
+       "messages": 1,
+       "strict": 1.0,
+       "lenient": 1.0
+      }
+     },
+     "messages_right_strict": 0.8,
+     "messages_right_lenient": 0.8,
+     "tool_selection_strict": 1.0,
+     "tool_selection_lenient": 1.0,
+     "argument_accuracy": 0.833,
+     "messages_with_all_arguments_right": 0.667,
+     "unexpected_writes": 0,
+     "task_success_strict": 0.667,
+     "task_success_lenient": 0.667,
+     "final_state_right": 0.667,
+     "clarification_strict": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "clarification_lenient": {
+      "expected_asks": 1,
+      "asks": 1,
+      "right_asks": 1,
+      "precision": 1.0,
+      "recall": 1.0
+     },
+     "declines": {
+      "permission": {
+       "messages": 0,
+       "strict": 0,
+       "lenient": 0
+      },
+      "out_of_scope": {
+       "messages": 1,
+       "strict": 1,
+       "lenient": 1
+      }
+     },
+     "numbers_in_replies": 1,
+     "grounded_share": 1.0,
+     "api_failures": 0,
+     "mean_seconds": 2.82,
+     "mean_waited_s": 21.94,
+     "tokens_total": 11727,
+     "tokens_per_item": 3909,
+     "requests_per_item": 2
+    }
+   },
+   "tool_cases_by_unclear_type": {
+    "none": {
+     "conversations": 1,
+     "task_success_strict": 1.0,
+     "task_success_lenient": 1.0,
+     "messages_right_strict": 1.0,
+     "messages_right_lenient": 1.0
+    },
+    "missing_info": {
+     "conversations": 1,
+     "task_success_strict": 0.0,
+     "task_success_lenient": 0.0,
+     "messages_right_strict": 0.5,
+     "messages_right_lenient": 0.5
+    },
+    "beyond_tools": {
+     "conversations": 1,
+     "task_success_strict": 1.0,
+     "task_success_lenient": 1.0,
+     "messages_right_strict": 1.0,
+     "messages_right_lenient": 1.0
+    }
+   }
+  }
+ },
+ "comparison": {
+  "models": [
+   "main",
+   "small"
+  ],
+  "expenses.exact": {
+   "all": {
+    "difference": 0.125,
+    "pairs": 8,
+    "first_only": 1,
+    "second_only": 0,
+    "p_value": 1.0
+   },
+   "written": {
+    "difference": 0.0,
+    "pairs": 4,
+    "first_only": 0,
+    "second_only": 0,
+    "p_value": 1.0
+   },
+   "generated_reviewed": {
+    "difference": 0.25,
+    "pairs": 4,
+    "first_only": 1,
+    "second_only": 0,
+    "p_value": 1.0
+   }
+  },
+  "tool_cases.task_strict": {
+   "all": {
+    "difference": -0.333,
+    "pairs": 3,
+    "first_only": 0,
+    "second_only": 1,
+    "p_value": 1.0
+   },
+   "written": {
+    "difference": null,
+    "pairs": 0,
+    "first_only": 0,
+    "second_only": 0,
+    "p_value": 1.0
+   },
+   "generated_reviewed": {
+    "difference": -0.333,
+    "pairs": 3,
+    "first_only": 0,
+    "second_only": 1,
+    "p_value": 1.0
+   }
+  },
+  "tool_cases.task_lenient": {
+   "all": {
+    "difference": -0.333,
+    "pairs": 3,
+    "first_only": 0,
+    "second_only": 1,
+    "p_value": 1.0
+   },
+   "written": {
+    "difference": null,
+    "pairs": 0,
+    "first_only": 0,
+    "second_only": 0,
+    "p_value": 1.0
+   },
+   "generated_reviewed": {
+    "difference": -0.333,
+    "pairs": 3,
+    "first_only": 0,
+    "second_only": 1,
+    "p_value": 1.0
+   }
+  }
+ }
+}

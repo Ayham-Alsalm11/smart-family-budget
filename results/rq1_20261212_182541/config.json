@@ -1,0 +1,68 @@
+{
+ "run_id": "rq1_20261212_182541",
+ "today": "2026-12-12",
+ "reasoning_effort": "low",
+ "models": {
+  "main": "openai/gpt-oss-120b",
+  "small": "openai/gpt-oss-20b"
+ },
+ "part": "all",
+ "limit": 8,
+ "only": [
+  "G-C03",
+  "G-C07",
+  "G-C28"
+ ],
+ "family": {
+  "base_currency": "SYP_OLD",
+  "monthly_income": "5000000",
+  "usd_rate": "120",
+  "usd_rate_note": "a fixed test value, not a market rate (decision D)",
+  "members": {
+   "manager": "أبو سامر",
+   "member": "أم سامر"
+  }
+ },
+ "agent": {
+  "memory_messages": 10,
+  "memory_scope": "one conversation; a new database per case",
+  "corrections_enabled": false,
+  "max_tokens": 800,
+  "max_steps": 6,
+  "grounding_repair": true
+ },
+ "data": {
+  "manifest_sha256": "1e9c8e16e91d474385efa7a5d5a79cc119078c43258a73894ab7cd4833ffd007"
+ },
+ "segments": [
+  {
+   "started": "2026-12-12T18:25:42",
+   "git_commit": "31e03ddd8ed8192eed61f520ad58f630ff4f2283",
+   "backend_app_changed": false
+  }
+ ],
+ "agent_check": {
+  "evaluated_commit": "9a708b30dbdff972f1d7ccb9966eb2244d5107ce",
+  "backend_app_changed": false,
+  "changed_files": [],
+  "warning": null
+ },
+ "rate_limits": {
+  "main": {
+   "x-ratelimit-limit-requests": "1000",
+   "x-ratelimit-limit-tokens": "8000",
+   "x-ratelimit-remaining-requests": "983",
+   "x-ratelimit-remaining-tokens": "1227",
+   "x-ratelimit-reset-requests": "24m28.8s",
+   "x-ratelimit-reset-tokens": "50.797s"
+  },
+  "small": {
+   "x-ratelimit-limit-requests": "1000",
+   "x-ratelimit-limit-tokens": "8000",
+   "x-ratelimit-remaining-requests": "986",
+   "x-ratelimit-remaining-tokens": "1108",
+   "x-ratelimit-reset-requests": "20m9.6s",
+   "x-ratelimit-reset-tokens": "51.69s"
+  }
+ }
+}
