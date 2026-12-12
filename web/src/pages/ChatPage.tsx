@@ -1,13 +1,17 @@
 /**
  * The chat with the agent (docs/ARCHITECTURE.md §6.5, §8, §10), the heart of step 9a.
  *
- * Earlier messages come from GET /messages, as text only: steps, alerts and confirmation cards exist only for the
- * replies of this visit, because the server does not store them with the message. A pending action from an earlier
- * visit can still be answered with «اي» or «لا» in the chat (§6.5).
+ * Earlier messages come from GET /messages with what /chat returned for each reply: its steps, alerts and
+ * confirmation card, shown with the same components. A card whose action is no longer pending opens disabled, with
+ * its outcome. A button answer is written into the conversation by the server (step 8b), so the page adds the same
+ * two messages from the button's response: what is on screen is what a reload will show.
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { ApiError, getMessages, MESSAGES, sendMessage, type ChatReply } from "../api/client";
+import {
+  ApiError, getMessages, MESSAGES, sendMessage, type ActionResult, type BudgetAlert, type PendingAction, type Step,
+  type StoredMessage,
+} from "../api/client";
 import AgentSteps from "../components/AgentSteps";
 import AlertBar from "../components/AlertBar";
 import ConfirmationCard from "../components/ConfirmationCard";
@@ -18,11 +22,38 @@ const EXAMPLES = ["دفعت 5000 بنزين", "كم صرفنا هالشهر؟", 
 
 type Item =
   | { kind: "user"; key: string; text: string }
-  | { kind: "assistant"; key: string; text: string; reply?: ChatReply }
+  | { kind: "assistant"; key: string; text: string; steps?: Step[]; alerts?: BudgetAlert[]; pending?: PendingAction }
   | { kind: "error"; key: string; text: string };
 
 let nextKey = 0;
 const key = () => `local-${nextKey++}`;
+
+/** The labels the server writes for a button answer, as on the card's buttons. */
+const BUTTON_LABELS = { confirmed: "تأكيد", cancelled: "إلغاء" } as const;
+
+function fromHistory(m: StoredMessage): Item {
+  if (m.role === "user") return { kind: "user", key: `m-${m.id}`, text: m.content };
+  return { kind: "assistant", key: `m-${m.id}`, text: m.content, steps: m.steps, alerts: m.alerts, pending: m.pending_action };
+}
+
+/**
+ * The two messages the server wrote for a button answer. The step is the server's own confirm_action or
+ * cancel_action row; the button's response has no timing, so its time shows as 0 until the page is reloaded.
+ */
+function fromButton(result: ActionResult): Item[] {
+  const confirmed = result.status === "confirmed";
+  const step: Step = {
+    step: 0,
+    tool: confirmed ? "confirm_action" : "cancel_action",
+    arguments: { action_id: result.id, tool: result.action },
+    status: "ok",
+    latency_ms: 0,
+  };
+  return [
+    { kind: "user", key: `m-${result.message_id}`, text: BUTTON_LABELS[result.status] },
+    { kind: "assistant", key: key(), text: result.reply, steps: [step], alerts: [] },
+  ];
+}
 
 export default function ChatPage() {
   const [items, setItems] = useState<Item[]>([]);
@@ -38,7 +69,7 @@ export default function ChatPage() {
     getMessages()
       .then((messages) => {
         if (!active) return;
-        setItems(messages.map((m) => ({ kind: m.role, key: `m-${m.id}`, text: m.content })));
+        setItems(messages.map(fromHistory));
       })
       .catch((error) => active && setLoadError(error instanceof ApiError ? error.message : MESSAGES.unexpected))
       .finally(() => active && setLoading(false));
@@ -65,13 +96,18 @@ export default function ChatPage() {
     setWaiting(true);
     try {
       const reply = await sendMessage(text);
-      setItems((current) => [...current, { kind: "assistant", key: key(), text: reply.reply, reply }]);
+      setItems((current) => [...current, { kind: "assistant", key: key(), text: reply.reply, steps: reply.steps,
+        alerts: reply.alerts, pending: reply.pending_action }]);
     } catch (error) {
       const message = error instanceof ApiError ? error.message : MESSAGES.unexpected;
       setItems((current) => [...current, { kind: "error", key: key(), text: message }]);
     } finally {
       setWaiting(false);
     }
+  }
+
+  function onAnswered(result: ActionResult) {
+    setItems((current) => [...current, ...fromButton(result)]);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -122,10 +158,10 @@ export default function ChatPage() {
           return (
             <div key={item.key} className="flex justify-end">
               <div data-role="assistant" className="max-w-[85%] rounded-2xl rounded-se-sm bg-white px-4 py-2 shadow-sm ring-1 ring-slate-200">
-                {item.reply?.alerts.map((alert) => <AlertBar key={alert.category} alert={alert} />)}
+                {item.alerts?.map((alert) => <AlertBar key={alert.category} alert={alert} />)}
                 <MarkdownText text={item.text} />
-                {item.reply?.pending_action && <ConfirmationCard pending={item.reply.pending_action} />}
-                {item.reply && <AgentSteps steps={item.reply.steps} />}
+                {item.pending && <ConfirmationCard pending={item.pending} onAnswered={onAnswered} />}
+                {item.steps && <AgentSteps steps={item.steps} />}
               </div>
             </div>
           );

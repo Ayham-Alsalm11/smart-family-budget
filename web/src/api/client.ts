@@ -58,7 +58,12 @@ export interface BudgetAlert {
   percent_used: number | null;
 }
 
-/** An edit or deletion waiting for the member's confirmation (§6.5). */
+export type ActionStatus = "pending" | "confirmed" | "cancelled" | "expired";
+
+/**
+ * An edit or deletion waiting for the member's confirmation (§6.5). `status` comes with earlier messages
+ * (GET /messages): a card whose action is no longer pending is shown disabled, with its outcome.
+ */
 export interface PendingAction {
   confirmation_id: number;
   action: "edit_expense" | "delete_expense";
@@ -71,6 +76,7 @@ export interface PendingAction {
     description: string;
   };
   changes: Record<string, unknown> | null;
+  status?: ActionStatus;
 }
 
 export interface ChatReply {
@@ -81,18 +87,28 @@ export interface ChatReply {
   pending_action?: PendingAction;
 }
 
+/** A message of GET /messages. A reply also carries what /chat returned with it: steps, alerts and its card. */
 export interface StoredMessage {
   id: number;
   role: "user" | "assistant";
   content: string;
   tool_summary: string | null;
   created_at: string;
+  steps?: Step[];
+  alerts?: BudgetAlert[];
+  pending_action?: PendingAction;
 }
 
+/**
+ * What a confirm or cancel button returns. The server also writes the answer into the conversation: the member's
+ * message (the button's label, id `message_id`), then `reply`, exactly as for «اي» or «لا» typed in the chat.
+ */
 export interface ActionResult {
   id: number;
   status: "confirmed" | "cancelled";
   action: PendingAction["action"];
+  reply: string;
+  message_id: number;
 }
 
 export interface RegisterFamilyInput {

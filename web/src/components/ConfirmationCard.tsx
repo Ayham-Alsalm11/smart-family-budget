@@ -1,12 +1,16 @@
 /**
  * The confirmation card of an edit or a deletion (docs/ARCHITECTURE.md §6.5, §10). The buttons call
- * POST /actions/{id}/confirm or /cancel; afterwards the card is disabled and shows the outcome. A 409 means the action
- * is no longer pending: it expired after 10 minutes, or the member already answered «اي» or «لا» in the chat, which
- * stays possible.
+ * POST /actions/{id}/confirm or /cancel; afterwards the card is disabled and shows the outcome, and `onAnswered` hands
+ * the server's answer to the chat, which shows it as two messages (the server wrote them into the conversation).
+ * A 409 means the action is no longer pending: it expired after 10 minutes, or the member already answered «اي» or
+ * «لا» in the chat, which stays possible. A card of an earlier message carries its action's `status`: when that is no
+ * longer `pending`, the card opens disabled, with its outcome.
  */
 import { useState } from "react";
 
-import { ApiError, cancelAction, confirmAction, MESSAGES, type PendingAction } from "../api/client";
+import {
+  ApiError, cancelAction, confirmAction, MESSAGES, type ActionResult, type ActionStatus, type PendingAction,
+} from "../api/client";
 import { CURRENCY_NAMES, formatAmount } from "./format";
 
 const FIELD_NAMES: Record<string, string> = {
@@ -17,11 +21,14 @@ const FIELD_NAMES: Record<string, string> = {
   description: "الوصف",
 };
 
+const EXPIRED = "انتهت مهلة التأكيد.";
+const CANCELLED = "أُلغي الطلب، وما تغيّر شي.";
+
 /** The server's 409 text names the action's state ("action #5 is already expired"). */
 function conflictMessage(serverMessage: string): string {
   if (serverMessage.includes("confirmed")) return "هذا الطلب نُفّذ من قبل.";
   if (serverMessage.includes("cancelled")) return "هذا الطلب أُلغي من قبل.";
-  return "انتهت مهلة التأكيد.";
+  return EXPIRED;
 }
 
 function changeValue(field: string, value: unknown): string {
@@ -32,23 +39,31 @@ function changeValue(field: string, value: unknown): string {
 
 type State = { phase: "open" | "busy" } | { phase: "done"; text: string; ok: boolean };
 
-export default function ConfirmationCard({ pending }: { pending: PendingAction }) {
-  const [state, setState] = useState<State>({ phase: "open" });
-  const [failure, setFailure] = useState("");
+function initialState(status: ActionStatus | undefined, deleting: boolean): State {
+  if (status === "confirmed") return { phase: "done", ok: true, text: deleting ? "تم الحذف ✅" : "تم التعديل ✅" };
+  if (status === "cancelled") return { phase: "done", ok: false, text: CANCELLED };
+  if (status === "expired") return { phase: "done", ok: false, text: EXPIRED };
+  return { phase: "open" };
+}
+
+interface Props {
+  pending: PendingAction;
+  onAnswered?: (result: ActionResult) => void;
+}
+
+export default function ConfirmationCard({ pending, onAnswered }: Props) {
   const deleting = pending.action === "delete_expense";
+  const [state, setState] = useState<State>(() => initialState(pending.status, deleting));
+  const [failure, setFailure] = useState("");
   const { expense } = pending;
 
   async function answer(confirm: boolean) {
     setState({ phase: "busy" });
     setFailure("");
     try {
-      if (confirm) {
-        await confirmAction(pending.confirmation_id);
-        setState({ phase: "done", ok: true, text: deleting ? "تم الحذف ✅" : "تم التعديل ✅" });
-      } else {
-        await cancelAction(pending.confirmation_id);
-        setState({ phase: "done", ok: false, text: "أُلغي الطلب، وما تغيّر شي." });
-      }
+      const result = confirm ? await confirmAction(pending.confirmation_id) : await cancelAction(pending.confirmation_id);
+      setState(initialState(result.status, deleting));
+      onAnswered?.(result);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setState({ phase: "done", ok: false, text: conflictMessage(error.serverMessage) });
