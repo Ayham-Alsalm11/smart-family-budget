@@ -330,13 +330,14 @@ def test_a_button_turn_never_calls_the_model(harness):
     assert turn["text"] == "[button: cancel]" and turn["passed"] is False and turn["model_calls"] == 0
 
 
-def test_args_lack(session, manager_ctx):
-    rule = {"args_lack": {"tools": ["search_expenses", "list_expenses"], "args": ["period"]}}
-    without = turn_with(("search_expenses", {"query": "غسالة"}, "ok"), ("delete_expense", {"period": "x"}, "ok"))
-    with_period = turn_with(("search_expenses", {"query": "غسالة"}, "ok"),
-                            ("list_expenses", {"period": "last_month"}, "ok"))
-    assert checks(session, manager_ctx, rule, without)
-    assert not checks(session, manager_ctx, rule, with_period)
+def test_args_allowed(session, manager_ctx):
+    """S14: a search may send its default period or none; a list may send none."""
+    rule = {"args_allowed": {"search_expenses": {"period": [None, "last_3_months"]}, "list_expenses": {"period": None}}}
+    assert checks(session, manager_ctx, rule, turn_with(("search_expenses", {"query": "غسالة"}, "ok")))
+    assert checks(session, manager_ctx, rule, turn_with(
+        ("search_expenses", {"query": "غسالة", "period": "last_3_months"}, "ok"), ("delete_expense", {"period": "x"}, "ok")))
+    assert not checks(session, manager_ctx, rule, turn_with(("search_expenses", {"query": "غ", "period": "last_month"}, "ok")))
+    assert not checks(session, manager_ctx, rule, turn_with(("list_expenses", {"period": "last_3_months"}, "ok")))
 
 
 def test_a_missing_period_matches_null_in_achieved_by(session, manager_ctx):

@@ -180,12 +180,11 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
         wanted = [Decimal(str(n)).normalize() for n in expect["reply_number_any"]]
         checks.append({"check": f"reply has one of {expect['reply_number_any']}",
                        "ok": any(_in_reply(n, turn.reply) for n in wanted)})
-    if "args_lack" in expect:
-        rule = expect["args_lack"]
-        calls = [s for s in steps if s.tool in rule["tools"]]
-        checks.append({"check": f"{'/'.join(rule['tools'])} without {rule['args']}",
-                       "ok": all(isinstance(s.arguments, dict) and not set(rule["args"]) & set(s.arguments)
-                                 for s in calls)})
+    if "args_allowed" in expect:
+        # Every call of these tools must match; null means "not sent" (S14: a search period only if it is the default).
+        rule = expect["args_allowed"]
+        checks.append({"check": f"arguments allowed: {rule}",
+                       "ok": all(_matches(rule[s.tool], s.arguments, refs) for s in steps if s.tool in rule)})
     if expect.get("latest_expense_has_goal"):
         latest = session.scalars(select(Expense).order_by(Expense.id.desc())).first()
         checks.append({"check": "the new expense is linked to a goal",

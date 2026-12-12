@@ -1,5 +1,5 @@
 {
- "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database. From step 8b a turn may be {\"button\": \"confirm\"|\"cancel\"} instead of text: it answers the pending action as POST /actions/{id}/confirm or /cancel does, without the model.",
+ "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database. From step 8b a turn may be {\"button\": \"confirm\"|\"cancel\"} instead of text: it answers the pending action as POST /actions/{id}/confirm or /cancel does, without the model. In S14, period last_3_months for search_expenses counts as no period: it is that tool's default.",
  "scenarios": [
   {
    "id": "S1",
@@ -637,7 +637,10 @@
         "tool": "search_expenses",
         "status": "ok",
         "args": {
-         "period": null
+         "period": [
+          null,
+          "last_3_months"
+         ]
         }
        },
        {
@@ -648,15 +651,6 @@
         }
        }
       ],
-      "args_lack": {
-       "tools": [
-        "search_expenses",
-        "list_expenses"
-       ],
-       "args": [
-        "period"
-       ]
-      },
       "tools": [
        {
         "tool": "delete_expense",
@@ -674,6 +668,17 @@
       "expense": {
        "ref": "washer",
        "exists": true
+      },
+      "args_allowed": {
+       "search_expenses": {
+        "period": [
+         null,
+         "last_3_months"
+        ]
+       },
+       "list_expenses": {
+        "period": null
+       }
       }
      }
     },
