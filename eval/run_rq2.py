@@ -1,12 +1,17 @@
 """The RQ2 runner (§9.4): the same questions on the agent and on GP1, on the same records. Spends free-tier Groq quota.
 
-    backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\pilot_numeric_questions.jsonl
-    backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\pilot_numeric_questions.jsonl --resume <run_id>
+    backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\numeric_questions.jsonl [more files ...]
+    backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\numeric_questions.jsonl --resume <run_id>
 
 For each question the agent answers first: a new member each time, memory off, corrections off, AGENT_TODAY = the
 database's date, gpt-oss-120b at `low`. GP1 then answers through eval/gp1_answer.py. GP1 uses the real date, so the run is
 refused unless the database was generated today (§9.2). A run stopped by the daily quota continues with --resume after a
 new generation: each item keeps the date and the records hash it ran on, and its own reference.
+
+--questions takes several files (the student may add questions written by hand); their ids must not repeat, and the
+questions together are written to results/<run_id>/questions.jsonl, which GP1's side reads. Every number of the
+summary is given for all questions and per `source` (step 8c, decision B), because generated questions are reported
+apart from questions written by people.
 
 Writes results/<run_id>/: config.json, items.jsonl (one line as soon as an item ends), summary.json and summary.md.
 Each run works on its own copy of the databases, under data/eval/generated/runs/, so that the generated ones stay clean.
@@ -21,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
@@ -86,6 +92,7 @@ def build_item(question: dict[str, Any], system: str, wanted: dict[str, Any], an
     failed = answer.get("error") is not None
     return {
         "id": question["id"], "type": question["type"], "question": question["question"], "system": system,
+        "source": question.get("source"),
         "reference": wanted["value"], "reference_detail": wanted.get("detail"), "reply": answer["reply"],
         "numbers": scored["numbers"], "has_number": scored["has_number"],
         "strict": scored["strict"] and not failed, "lenient": scored["lenient"] and not failed,
@@ -128,41 +135,64 @@ def _block(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+SPLITS = ("written", "generated_reviewed")
+
+
+def _sources(items: list[dict[str, Any]]) -> list[str]:
+    """written and generated_reviewed always; any other source present (pilot) after them."""
+    return [*SPLITS, *sorted({i.get("source") or "unknown" for i in items} - set(SPLITS))]
+
+
 def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """{system: the block over all items, with `by_source`: the same block for each source}."""
     summary: dict[str, Any] = {}
     for system in SYSTEMS:
         chosen = [item for item in items if item["system"] == system]
-        count = len(chosen)
-        summary[system] = {
-            **_block(chosen),
-            "failures": sum(1 for i in chosen if i["error"]),
-            "api_failure_rate": _share(sum(1 for i in chosen if i["error"]), count),
-            "replies_without_a_number": sum(1 for i in chosen if not i["has_number"]),
-            # Without the time spent waiting for the rate limit: that depends on the experiment, not on the system.
-            "mean_seconds": round(mean(i["seconds"] - i["waited_s"] for i in chosen), 2) if chosen else None,
-            "mean_waited_s": round(mean(i["waited_s"] for i in chosen), 2) if chosen else None,
-            "requests_per_question": round(mean(i["requests"] for i in chosen), 2) if chosen else None,
-            "tokens_per_question": round(mean(i["tokens"]["total"] for i in chosen)) if chosen else None,
-            "tokens_total": sum(i["tokens"]["total"] for i in chosen),
-            "by_type": {kind: _block([i for i in chosen if i["type"] == kind]) for kind in TYPES
-                        if any(i["type"] == kind for i in chosen)},
-        }
+        summary[system] = {**_system_block(chosen), "by_source": {
+            source: _system_block([i for i in chosen if (i.get("source") or "unknown") == source])
+            for source in _sources(items)}}
     return summary
 
 
+def _system_block(chosen: list[dict[str, Any]]) -> dict[str, Any]:
+    count = len(chosen)
+    return {
+        **_block(chosen),
+        "failures": sum(1 for i in chosen if i["error"]),
+        "api_failure_rate": _share(sum(1 for i in chosen if i["error"]), count),
+        "replies_without_a_number": sum(1 for i in chosen if not i["has_number"]),
+        # Without the time spent waiting for the rate limit: that depends on the experiment, not on the system.
+        "mean_seconds": round(mean(i["seconds"] - i["waited_s"] for i in chosen), 2) if chosen else None,
+        "mean_waited_s": round(mean(i["waited_s"] for i in chosen), 2) if chosen else None,
+        "requests_per_question": round(mean(i["requests"] for i in chosen), 2) if chosen else None,
+        "tokens_per_question": round(mean(i["tokens"]["total"] for i in chosen)) if chosen else None,
+        "tokens_total": sum(i["tokens"]["total"] for i in chosen),
+        "by_type": {kind: _block([i for i in chosen if i["type"] == kind]) for kind in TYPES
+                    if any(i["type"] == kind for i in chosen)},
+    }
+
+
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
-    rows = [("Strict accuracy", "strict_accuracy"), ("Lenient accuracy", "lenient_accuracy"), ("Failures", "failures"),
-            ("API failure rate", "api_failure_rate"), ("Replies without a number", "replies_without_a_number"),
+    rows = [("Items", "items"), ("Strict accuracy", "strict_accuracy"), ("Lenient accuracy", "lenient_accuracy"),
+            ("Failures", "failures"), ("API failure rate", "api_failure_rate"),
+            ("Replies without a number", "replies_without_a_number"),
             ("Mean seconds, without rate-limit waits", "mean_seconds"), ("Mean rate-limit wait, s", "mean_waited_s"),
             ("Requests per question", "requests_per_question"), ("Tokens per question", "tokens_per_question"),
             ("Tokens in total", "tokens_total")]
+    files = config.get("questions_files") or [config.get("questions_file")]  # one file before step 8c
+    sources = list(summary["agent"]["by_source"])
     lines = [f"# RQ2 run {config['run_id']}", "",
              f"`{config['model']}` at `{config['reasoning_effort']}`, git `{config['git_commit'][:8]}`, questions "
-             f"`{config['questions_file']}`, database of {config['segments'][-1]['today']}.", ""]
+             + ", ".join(f"`{f}`" for f in files) + f", database of {config['segments'][-1]['today']}.", ""]
     if config.get("stopped"):
         lines += [f"**Stopped:** {config['stopped']}", ""]
-    lines += ["| | Agent | GP1 |", "|---|---|---|"]
-    lines += [f"| {title} | {summary['agent'][key]} | {summary['gp1'][key]} |" for title, key in rows]
+    lines += ["| | Agent, all | GP1, all | " + " | ".join(f"Agent, {s} | GP1, {s}" for s in sources) + " |",
+              "|---|---|---|" + "---|---|" * len(sources)]
+    for title, key in rows:
+        cells = [summary["agent"][key], summary["gp1"][key]]
+        for source in sources:
+            cells += [summary["agent"]["by_source"][source][key], summary["gp1"]["by_source"][source][key]]
+        lines.append(f"| {title} | " + " | ".join("–" if c is None else str(c) for c in cells) + " |")
     lines += ["", "| Type | Agent strict | Agent lenient | GP1 strict | GP1 lenient |", "|---|---|---|---|---|"]
     for kind in TYPES:
         cells = []
@@ -275,11 +305,22 @@ def git_commit() -> str:
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
-def new_config(run_id: str, settings: Settings, questions_file: Path, today: date) -> dict[str, Any]:
+def load_all_questions(files: list[Path]) -> list[dict[str, Any]]:
+    """The questions of every file, in order. An id may appear once in all of them, or items would overwrite each other."""
+    questions = [question for path in files for question in load_questions(path)]
+    repeated = sorted(qid for qid, count in Counter(q["id"] for q in questions).items() if count > 1)
+    if repeated:
+        raise ValueError(f"ids repeated across the question files: {', '.join(repeated)}")
+    return questions
+
+
+def new_config(run_id: str, settings: Settings, questions_files: list[Path], today: date) -> dict[str, Any]:
     return {
         "run_id": run_id, "model": settings.model_main, "reasoning_effort": EFFORT, "git_commit": git_commit(),
-        "date": today.isoformat(), "questions_file": questions_file.relative_to(ROOT).as_posix(),
-        "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest(),
+        "date": today.isoformat(),
+        "questions_files": [path.relative_to(ROOT).as_posix() for path in questions_files],
+        "questions_sha256": {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                             for path in questions_files},
         "agent": {"memory_messages": 0, "corrections_enabled": False, "max_tokens": settings.llm_max_tokens,
                   "max_steps": settings.llm_max_steps, "grounding_repair": settings.grounding_repair},
         "gp1": {"max_tokens": GP1_MAX_TOKENS}, "segments": [],
@@ -290,7 +331,8 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--questions", type=Path, default=DATA_DIR / "pilot_numeric_questions.jsonl")
+    parser.add_argument("--questions", type=Path, nargs="+", default=[DATA_DIR / "numeric_questions.jsonl"],
+                        help="one or more question files; ids must not repeat across them")
     parser.add_argument("--resume", help="the run_id of a stopped run")
     args = parser.parse_args(argv)
 
@@ -308,14 +350,22 @@ def main(argv: list[str] | None = None) -> int:
                                        "corrections_enabled": False})
     run_id = args.resume or f"rq2_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     folder = RESULTS / run_id
-    questions_file = args.questions.resolve()
-    questions = load_questions(questions_file)
+    questions_file = folder / "questions.jsonl"  # the questions of this run together; GP1's side reads this file
     if args.resume:
         config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
         config.pop("stopped", None)
+        questions = read_items(questions_file)  # the same questions as when the run began
     else:
+        files = [path.resolve() for path in args.questions]
+        try:
+            questions = load_all_questions(files)
+        except ValueError as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 1
         folder.mkdir(parents=True)
-        config = new_config(run_id, settings, questions_file, today)
+        questions_file.write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in questions),
+                                  encoding="utf-8")
+        config = new_config(run_id, settings, files, today)
     config["segments"].append({"today": today.isoformat(), "records_sha256": manifest["records_sha256"],
                                "seed": manifest["seed"], "expenses": manifest["expenses"], "git_commit": git_commit()})
 

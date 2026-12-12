@@ -1,4 +1,5 @@
-"""The RQ2 runner and the GP1 wrapper with fake systems, without Groq (§9.4, §9.5)."""
+"""The RQ2 runner and the GP1 wrapper with fake systems, without Groq (§9.4, §9.5); several question files and the
+summary per source (step 8c, decision B)."""
 import json
 import sys
 from datetime import date
@@ -228,3 +229,35 @@ def test_the_truncation_summary():
     ]
     summary = summarise(items)
     assert (summary["valid_json"], summary["cut_at_max_tokens"], summary["reasoning_tokens_max"]) == (1, 1, 200)
+
+
+# ---------- step 8c: several question files and a summary per source ----------
+
+def test_rq2_accepts_the_new_question_file_and_several_files(tmp_path):
+    from eval import DATA_DIR
+    from eval.run_rq2 import load_all_questions
+
+    final = load_all_questions([DATA_DIR / "numeric_questions.jsonl"])
+    assert len(final) == 20 and {q["source"] for q in final} == {"generated_reviewed"}
+    both = load_all_questions([DATA_DIR / "numeric_questions.jsonl", DATA_DIR / "pilot_numeric_questions.jsonl"])
+    assert len(both) == 30
+    copy = tmp_path / "written_questions.jsonl"
+    copy.write_text((DATA_DIR / "numeric_questions.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(ValueError, match="G-N01"):
+        load_all_questions([DATA_DIR / "numeric_questions.jsonl", copy])
+
+
+def test_rq2_summary_is_split_by_source(tmp_path):
+    path = tmp_path / "items.jsonl"
+    questions = [{**QUESTIONS[0], "source": "written"}, {**QUESTIONS[1], "source": "generated_reviewed"}]
+    run_items(questions, RECORDS, MANIFEST, {"agent": always(fake_answer()), "gp1": always(fake_answer())}, path)
+    summary = summarise_rq2(read_items(path))
+    by_source = summary["agent"]["by_source"]
+    assert summary["agent"]["items"] == 2
+    assert (by_source["written"]["strict"], by_source["generated_reviewed"]["strict"]) == (1, 0)
+    config = {"run_id": "x", "model": "m", "reasoning_effort": "low", "git_commit": "0" * 40,
+              "questions_files": ["data/eval/numeric_questions.jsonl", "data/eval/written.jsonl"],
+              "segments": [{"today": "2026-11-06"}]}
+    text = summary_markdown(config, summary)
+    assert "Agent, written | GP1, written | Agent, generated_reviewed" in text
+    assert "| Strict accuracy | 0.5 | 0.5 | 1.0 | 1.0 | 0.0 | 0.0 |" in text
