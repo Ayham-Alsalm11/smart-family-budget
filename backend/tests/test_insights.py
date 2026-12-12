@@ -1,4 +1,5 @@
-"""Insights (§7.2, step 8b decision G): budget alerts, trend alerts over the same days, and the top categories."""
+"""Insights (§7.2, step 8b decision G): budget alerts, trend alerts over the same days, and the top categories.
+The average is over the earlier months that have spending, rounded to a whole amount."""
 from datetime import date
 from decimal import Decimal
 
@@ -118,3 +119,23 @@ def test_an_invalid_month(session, manager_ctx, month):
     from app.services.errors import ValidationError
     with pytest.raises(ValidationError):
         insights.get_insights(session, manager_ctx, month=month)
+
+
+def test_the_average_is_over_the_months_with_spending(session, manager_ctx):
+    """Two earlier months of 20,000 and the same this month: no alert. Dividing by 3 gave 13,333.33 and a false
+    "53.8 % above the average" in S13 on Groq."""
+    history(session, manager_ctx, amount=20000, months=((2026, 10), (2026, 9)))
+    spend(session, manager_ctx, 20000, FOOD, date(2026, 11, 2))
+    result = insights.get_insights(session, manager_ctx)
+    assert result["trend_alerts"] == []
+    assert result["top_categories"][0]["average_3_months"] == Decimal("20000.00")
+
+
+def test_the_average_is_rounded_to_a_whole_amount(session, manager_ctx):
+    for amount, month in ((1000, 10), (1001, 9), (1001, 8)):
+        spend(session, manager_ctx, amount, FOOD, date(2026, month, 2))
+    spend(session, manager_ctx, 5000, FOOD, date(2026, 11, 2))
+    result = insights.get_insights(session, manager_ctx)
+    assert result["top_categories"][0]["average_3_months"] == Decimal("1001.00")
+    (alert,) = result["trend_alerts"]
+    assert alert["average"] == Decimal("1001.00") and alert["change_percent"] == Decimal("399.5")

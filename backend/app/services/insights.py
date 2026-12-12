@@ -5,11 +5,14 @@ Budget alerts come from `check_budget` itself (warning from 80 %, over from 100 
 a category's spending from the first of the month to today is at least (1 + TREND_THRESHOLD) × its average over the
 same number of days in each of the 3 months before; a past month is compared whole. It needs the family to have
 spent something in at least 2 of those 3 months, and a category whose average is 0 gets no trend alert.
+The average divides by the months of those 3 that have any spending, not by 3: a family that began 2 months ago
+would otherwise get an average a third too low and false alerts (S13 on Groq). It is rounded to a whole amount,
+so that the user never sees "13333.33".
 The top 3 categories come with their share and the same average, so that advice needs one tool call, not two (§9.5).
 """
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -52,7 +55,8 @@ def _percent(part: Decimal, whole: Decimal) -> Decimal | None:
 
 
 class _Month:
-    """The month asked about, the day span compared, and the averages of the 3 months before over that span."""
+    """The month asked about, the day span compared, and the averages over that span of the months before it that
+    have spending (at most 3)."""
 
     def __init__(self, session: Session, ctx: ToolContext, month: str | None) -> None:
         year, number = _resolve_month(ctx, month)
@@ -68,7 +72,9 @@ class _Month:
         for y, m in earlier:
             for name, total in _by_category(session, ctx.family_id, _first_days(y, m, days)).items():
                 totals[name] = totals.get(name, Decimal(0)) + total
-        self.average = {name: to_money(total / HISTORY_MONTHS) for name, total in totals.items()}
+        months = max(self.history_months, 1)  # with no spending at all every total is 0 anyway
+        self.average = {name: to_money((total / months).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+                        for name, total in totals.items()}
 
 
 def _resolve_month(ctx: ToolContext, month: str | None) -> tuple[int, int]:
