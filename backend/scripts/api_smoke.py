@@ -246,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         model = settings.model_id("main")
         report.update(model=model, reasoning_effort=settings.reasoning_effort)
         client = GroqClient.from_settings(settings)
-        embedder = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+        embedder = OllamaEmbedder.from_settings(settings)
         report["ollama_warmup"] = embedder.warmup()
         store = _vector_store()
         app = create_app(settings, embedder=embedder, vector_store_factory=lambda _settings: store, llm_client=client)

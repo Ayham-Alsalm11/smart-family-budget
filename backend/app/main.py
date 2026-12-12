@@ -55,7 +55,7 @@ def create_app(
 ) -> FastAPI:
     """`embedder`, `vector_store_factory` and `llm_client` can be injected by tests and scripts."""
     settings = settings or get_settings()
-    embedder = embedder or OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    embedder = embedder or OllamaEmbedder.from_settings(settings)
 
     async def warm_up(app: FastAPI) -> None:
         app.state.ollama_warmup = await asyncio.to_thread(embedder.warmup)

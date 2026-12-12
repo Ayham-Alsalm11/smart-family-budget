@@ -314,7 +314,7 @@ def test_confirmation_required_ends_the_turn_without_another_model_call(session,
     expense = add(session, member_ctx, 1250000, FOOD, "لحمة")
     done, llm = ask_delete(session, member_ctx, expense)
     assert len(llm.requests) == 1 and done.llm_steps == 1 and done.ended_by == "confirmation"
-    assert done.reply == ("بدي احذف هالمصروف:\n1,250,000 ليرة قديمة · أكل وشرب · لحمة · 2026-11-04\n"
+    assert done.reply == ("بدك تحذف هالمصروف؟\n1,250,000 ليرة قديمة · أكل وشرب · لحمة · 2026-11-04\n"
                           "رد بـ «اي» للتأكيد أو «لا» للإلغاء، خلال 10 دقائق.")
     assert done.pending_action["expense"]["id"] == expense
     assert session.scalars(select(Message).order_by(Message.id.desc())).first().ended_by == "confirmation"
@@ -323,6 +323,7 @@ def test_confirmation_required_ends_the_turn_without_another_model_call(session,
 def test_preview_of_an_edit_has_before_and_after(session, member_ctx):
     done, _ = ask_edit(session, member_ctx, add(session, member_ctx), amount=6000, category="متفرقات", date="2026-11-01",
                        description="زيت")
+    assert done.reply.startswith("بدك تعدّل هالمصروف؟\nقبل: ")
     assert "قبل: 5,000 ليرة قديمة · بنزين ومواصلات · تعبئة · 2026-11-04" in done.reply
     assert "بعد: 6,000 ليرة قديمة · متفرقات · زيت · 2026-11-01" in done.reply
     assert done.reply.endswith("خلال 10 دقائق.")

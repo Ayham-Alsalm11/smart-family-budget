@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = folder / f"measure_{stamp}.json"
     client = GroqClient.from_settings(settings)
-    embedder = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    embedder = OllamaEmbedder.from_settings(settings)
     embedder.warmup()
     report = {"today": args.today.isoformat(), "started": stamp, "tool_mode": settings.tool_mode,
               "max_tokens": settings.llm_max_tokens, "setup": setup, "phases": {}, "rate_limits": {}}

@@ -2,9 +2,15 @@
 
 The timeout is 120 s with 2 extra attempts, because the first request after a cold start
 takes about 30 s (A3). `warmup()` sends that first request at start-up.
+
+Every request, the warm-up included, carries `keep_alive` (OLLAMA_KEEP_ALIVE, default 60m). By default Ollama unloads
+the model after 5 idle minutes, and the next expense then waited 13.9 s for it in the student's trial (step 8b). It is
+not "forever", because the laptop has 7.7 GB of memory.
 """
 import logging
 import time
+
+from typing import Any
 
 import httpx
 
@@ -24,17 +30,23 @@ class OllamaEmbedder:
         retries: int = 2,
         retry_delay: float = 1.0,
         transport: httpx.BaseTransport | None = None,
+        keep_alive: str = "60m",
     ) -> None:
         self.model = model
+        self.keep_alive = keep_alive
         self.retries = retries
         self.retry_delay = retry_delay
         self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
+
+    @classmethod
+    def from_settings(cls, settings: Any, **options: Any) -> "OllamaEmbedder":
+        return cls(settings.ollama_base_url, settings.embedding_model, keep_alive=settings.ollama_keep_alive, **options)
 
     def embed(self, text: str) -> list[float]:
         last_error: Exception | None = None
         for attempt in range(1 + self.retries):
             try:
-                response = self._client.post("/api/embed", json={"model": self.model, "input": text})
+                response = self._client.post("/api/embed", json={"model": self.model, "input": text, "keep_alive": self.keep_alive})
                 response.raise_for_status()
                 vectors = response.json().get("embeddings") or []
                 if not vectors or not vectors[0]:

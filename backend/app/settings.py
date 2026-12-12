@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     chroma_port: int = 8001
     ollama_base_url: str = "http://localhost:11434"
     embedding_model: str = "bge-m3"
+    ollama_keep_alive: str = "60m"  # how long Ollama keeps bge-m3 loaded after a request (§1)
     model_main: str = "openai/gpt-oss-120b"
     model_small: str = "openai/gpt-oss-20b"
     agent_model: Literal["main", "small"] = "main"  # the model behind POST /chat

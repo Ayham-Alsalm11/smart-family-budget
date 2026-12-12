@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         path.write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
     client = GroqClient.from_settings(settings)
-    ollama = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    ollama = OllamaEmbedder.from_settings(settings)
     report["ollama_warmup"] = ollama.warmup()
     if not report["ollama_warmup"]["ok"]:
         print("Stopped before any model call: Ollama is not ready.", file=sys.stderr)

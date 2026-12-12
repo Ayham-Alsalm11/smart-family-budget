@@ -325,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     save_config()
     model = settings.model_main
     copies = copy_databases(run_id, today)
-    ollama = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    ollama = OllamaEmbedder.from_settings(settings)
     warmup = ollama.warmup()
     if not warmup["ok"]:
         print(f"Stopped before any model call: Ollama is not ready ({warmup['error']}).", file=sys.stderr)

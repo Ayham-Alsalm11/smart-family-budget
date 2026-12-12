@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = get_settings()
     store = ChromaVectorStore(settings.chroma_host, settings.chroma_port)
-    embedder = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    embedder = OllamaEmbedder.from_settings(settings)
     warmup = embedder.warmup()
     if not warmup["ok"]:
         print(f"Stopped before changing anything: Ollama is not ready ({warmup['error']}).", file=sys.stderr)

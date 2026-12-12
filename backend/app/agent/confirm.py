@@ -69,16 +69,17 @@ def _line(expense: dict) -> str:
 
 
 def preview_text(pending: dict) -> str:
-    """The question for an edit or a deletion, from the row in the database. The model has no part in it."""
+    """The question for an edit or a deletion, from the row in the database; the model has no part in it. It asks the
+    user ("بدك …؟"), because the user decides (step 8b)."""
     before = pending["expense"]
     ask = f"رد بـ «اي» للتأكيد أو «لا» للإلغاء، خلال {CONFIRMATION_MINUTES} دقائق."
     if pending["action"] == "delete_expense":
-        return f"بدي احذف هالمصروف:\n{_line(before)}\n{ask}"
+        return f"بدك تحذف هالمصروف؟\n{_line(before)}\n{ask}"
     changes = pending["changes"]
     after = {**before, **{key: value for key, value in changes.items() if key != "date"}}
     if "date" in changes:
         after["expense_date"] = changes["date"]
-    return f"بدي عدّل هالمصروف:\nقبل: {_line(before)}\nبعد: {_line(after)}\n{ask}"
+    return f"بدك تعدّل هالمصروف؟\nقبل: {_line(before)}\nبعد: {_line(after)}\n{ask}"
 
 
 # ---------- answering a pending action ----------

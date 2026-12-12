@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
 
 def test_ollama_bge_m3_has_1024_dimensions():
     settings = get_settings()
-    vector = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model).embed("دفعت 5000 بنزين")
+    vector = OllamaEmbedder.from_settings(settings).embed("دفعت 5000 بنزين")
     assert len(vector) == 1024
 
 

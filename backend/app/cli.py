@@ -38,7 +38,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 
 def _rag(settings: Any, out: TextIO) -> tuple[Any, Any]:
     """Ollama and ChromaDB when both are reachable; otherwise search_expenses reports not_available."""
-    embedder = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    embedder = OllamaEmbedder.from_settings(settings)
     try:
         store = ChromaVectorStore(settings.chroma_host, settings.chroma_port)
         store.heartbeat()

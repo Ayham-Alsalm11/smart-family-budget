@@ -39,6 +39,10 @@ class StubOllama:
     def __init__(self, *_args):
         pass
 
+    @classmethod
+    def from_settings(cls, _settings):
+        return cls()
+
     def warmup(self):
         return {"ok": True, "seconds": 0.0, "dimensions": 8}
 

@@ -295,3 +295,12 @@ def test_prompt_is_filled_and_names_currencies_in_arabic():
     assert "{" not in prompt and "}" not in prompt
     assert "Base currency SYP_NEW (ليرة جديدة)" in prompt and "2026-11-03" in prompt
     assert prompt.count("\n- ") == 3 + 12, "3 corrections at most, plus the 12 rules"
+
+
+def test_prompt_finds_an_expense_to_change_without_a_period():
+    """"امسح مصروف البنزين" once searched last_month unasked and lost a step (step 8b, decision E)."""
+    from datetime import date
+    from app.agent.prompts import build_system_prompt
+    rule = next(line for line in build_system_prompt(date(2026, 11, 4), "SYP_OLD").splitlines()
+                if line.startswith("- Editing or deleting"))
+    assert rule.endswith("No period unless the user names one.")

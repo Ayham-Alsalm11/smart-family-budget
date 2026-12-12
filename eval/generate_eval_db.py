@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = get_settings()
-    embedder = OllamaEmbedder(settings.ollama_base_url, settings.embedding_model)
+    embedder = OllamaEmbedder.from_settings(settings)
     warmup = embedder.warmup()
     if not warmup["ok"]:
         print(f"Stopped before writing anything: Ollama is not ready ({warmup['error']}).", file=sys.stderr)

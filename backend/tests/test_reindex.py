@@ -78,6 +78,10 @@ class DownEmbedder:
     def __init__(self, *_args) -> None:
         pass
 
+    @classmethod
+    def from_settings(cls, _settings) -> "DownEmbedder":
+        return cls()
+
     def warmup(self) -> dict:
         return {"ok": False, "seconds": 0.0, "error": "Ollama is down"}
 
