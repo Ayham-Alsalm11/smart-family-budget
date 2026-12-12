@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.0 · 12 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.1 · 12 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -98,14 +98,24 @@ smart-family-budget/
 │   ├── gp1_build.py           # GP1's database and ChromaDB, with GP1's own code (root venv, from baseline/)
 │   ├── questions.py           # the 10 numeric question types and their references in pandas (§9.1)
 │   ├── scoring.py             # the numeric scorer shared by both systems (§9.3)
-│   ├── run_rq2.py             # the RQ2 runner (§9.4)
+│   ├── run_rq2.py             # the RQ2 runner (§9.4); one or more question files
+│   ├── datasets.py            # the label vocabulary of data/eval/, its checks, loaders and the one-off build (§9.1)
+│   ├── expectations.py        # neutral meanings → expected tool calls, strict and lenient; judging a message (§9.3)
+│   ├── run_rq1.py             # the RQ1 runner: expenses in one step, conversations through run_turn (§9.4)
+│   ├── rq1_summary.py         # the RQ1 summary per source, and McNemar's exact test (§9.3)
+│   ├── README.md              # the official run commands on Windows, and their cost
 │   ├── gp1_answer.py          # GP1's side of RQ2 (root venv, from baseline/)
 │   ├── gp1_http.py            # logs GP1's requests inside its process; used by the two scripts around it
 │   ├── gp1_truncation.py      # one level of the truncation check (root venv, from baseline/)
 │   ├── check_truncation.py    # the truncation check of §3.1
 │   ├── requirements.txt       # pandas, on top of backend/requirements.txt
 │   └── tests/                 # pytest, no Groq
-├── data/eval/                 # evaluation datasets (JSONL) + annotation guidelines
+├── data/eval/                 # evaluation datasets, frozen on 12 December 2026 (§9.1); byte-exact (.gitattributes)
+│   ├── expenses.jsonl  tool_cases.jsonl  numeric_questions.jsonl  pilot_numeric_questions.jsonl
+│   ├── README.md              # labelling guidelines: categories, neutral meanings, generation, review
+│   ├── manifest.json          # items and SHA-256 of each file, the freezing date, the evaluated commit
+│   ├── generation_spec.txt    # the specification the generated items came from
+│   ├── review/                # the student's review sheet of the generated items
 │   └── generated/             # records, databases and ChromaDB of the evaluation (untracked)
 ├── results/<run_id>/          # one run: small JSON and Markdown files only, no databases (tracked)
 ├── docs/                      # this file; GP1 report PDF moved here
@@ -517,20 +527,30 @@ With them the agent has **14 tools**. The schemas are short and loose like the o
 
 ### 9.1 Datasets (`data/eval/`, JSONL, one item per line)
 
-| File | Fields | Target size (Report Part 1, Table 4.4) |
-|---|---|---|
-| `expenses.jsonl` | id, text, expected {amount, currency, category, date}, source, second_check | 300–400, incl. GP1's 160 |
-| `tool_cases.jsonl` | id, turns[], expected_calls[{tool, args}], expected_behavior ∈ {execute, ask, decline}, unclear_type | 150–200, about 50 unclear |
-| `numeric_questions.jsonl` | id, type, question, params, source; the reference is computed when a run starts | ≥ 100 |
-| `pilot_numeric_questions.jsonl` | the same fields, `source` = `pilot` | 10, one of each type; not part of the final set |
-| `correction_sequences.jsonl` | id, steps[{message, expected_call, correction?}] | sequences of up to 50 corrections |
-| `scenario_month.jsonl` | a month of realistic turns run by the student | replaces the family user study |
+**Frozen on 12 December 2026** (step 8c). `data/eval/manifest.json` holds each file's item count and SHA-256 and the
+evaluated commit (`9a708b3`); `eval/tests/test_datasets.py` fails if a file changes. Nothing in an item is edited after
+freezing: a problem found later is a finding, not a fix. The labelling guidelines are `data/eval/README.md`.
 
-- `source` ∈ {`written`, `generated_reviewed`}. Variations suggested by an LLM are allowed only after review by the student (Report Part 1, §4.4). Report Part 1 also says the test set is written by people only: results on `generated_reviewed` items are therefore reported separately, and the final report describes the split.
-- **Pilot questions** (`source` = `pilot`) were written by Claude Code to try the machinery in step 8a. They are never part of the final set, which the student writes in step 7; `eval/questions.py` refuses a pilot question in any file whose name does not start with `pilot_`. Their results say whether the experiment works, not how the systems compare.
+| File | Items and source | Fields | Target (Report Part 1, Table 4.4) |
+|---|---|---|---|
+| `expenses.jsonl` | **260**: GP1's 160 expense sentences from `baseline/evaluation/test_dataset.csv`, unchanged (`GP1-E001`…, `written`), then 100 generated and reviewed (`G-E001`…) | id, text, expected {amount, currency, category, date}, source, second_check; generated items also keep description, features, review (and original_text, review_note) | 300–400, incl. GP1's 160 |
+| `tool_cases.jsonl` | **40 conversations, 55 messages**, generated and reviewed: 30 clear, 10 unclear (3 missing_info, 2 multiple_references, 2 error, 3 beyond_tools) | id, who, setup[{ref, member, amount, currency, category, description, date}], turns[{text, expect}], unclear_type, source | 150–200, about 50 unclear |
+| `numeric_questions.jsonl` | **20**, 2 of each type, generated and reviewed | id, type, question, params, source; the reference is computed when a run starts | ≥ 100 |
+| `pilot_numeric_questions.jsonl` | 10, written by Claude Code in step 8a | the same, `source` = `pilot` | not part of the results |
+| `correction_sequences.jsonl` | not written yet (RQ3, Priority 3) | id, steps[{message, expected_call, correction?}] | sequences of up to 50 corrections |
+| `scenario_month.jsonl` | not written yet | a month of realistic turns run by the student | replaces the family user study |
+
+The sizes are below the targets: they are what one evaluation round fits within the free tier (§9.5), and the student
+may add questions written by hand (`run_rq2.py` takes several files).
+
+- `source` ∈ {`written`, `generated_reviewed`}. Variations suggested by an LLM are allowed only after review by the student (Report Part 1, §4.4). Report Part 1 also says the test set is written by people only, so **every number of every summary is given three times: for all items, for `written` and for `generated_reviewed`** (step 8c, decision B).
+- **Generation:** a language model in a new conversation without memory, on 12 December 2026, from `generation_spec.txt`, which describes the family, the categories and the labels and names neither the tools nor the prompt. **Review:** the student read all 160 generated items, accepted 159, corrected `G-E081` (its first words resembled the prompt's example) and deleted nothing.
+- **Labels are neutral meanings, not tool calls,** so that the data does not depend on the agent's design. A message `expect` is `{"behavior": "execute", "meanings": […]}`, `{"behavior": "ask", "ask_about": amount|category|currency|which_expense|date|other}` or `{"behavior": "decline", "reason": out_of_scope|permission}`. The meanings are `record`, `total`, `breakdown`, `compare`, `find`, `list`, `budget_left`, `set_limit`, `change` (target = a setup ref), `remove`, `confirm`, `cancel` and `advice`. Values: currency `unspecified` (the base currency), `old_pound`, `new_pound`, `dollar`; date `today`, `days_ago:N`, `weekday:<day>` (the latest such day before today); period a keyword of §7.4 or `month:N` (the latest month N not in the future); member `أبو سامر`, `أم سامر` or `self`. `eval/expectations.py` turns the meanings into tool calls (§9.3).
+- **GP1's sentences** name no currency and no date, checked by script: they are `unspecified` and `today`. The one doubtful sentence is `GP1-E108` ("كهربا الشهر الماضي"), which names the month a bill was for. Their categories are GP1's own and sometimes follow other rules than the generation specification: gas and heating diesel under فواتير (`GP1-E037`, `E053`, `E093`, `E123`), car repair under صيانة (`E032`) but car servicing under بنزين ومواصلات (`E147`), phone repair under صيانة (`E106`, while `G-E043` puts it under متفرقات). They stay as they are and are reported as findings. GP1's sentences have no متفرقات item.
+- **Pilot questions** (`source` = `pilot`) were written by Claude Code to try the machinery in step 8a. They are never part of the final set; `eval/questions.py` refuses a pilot question in any file whose name does not start with `pilot_`. Their results say whether the experiment works, not how the systems compare.
 - **The 10 numeric types** (`eval/questions.py`): total of this month; category this month; total of last month; category last month; total of a month given by name or number (its latest occurrence not in the future); difference between this month and last month; remaining budget of a category this month; top category this month and its amount; category over the last 3 months; total of this week. Periods follow §7.4: the week starts on Saturday, and the last 3 months are the current month and the two before it.
-- Test items are fixed before any experiment and checked for overlap with the prompt examples.
-- About 20–30 % of the labels are checked by a second annotator (`second_check`).
+- Test items are fixed before any experiment and checked by `eval/tests/test_datasets.py` for overlap, after normalisation, with the prompt's example, the chat page's examples and the pilot questions. One overlap is accepted: `GP1-E001` ("دفعت 5000 بنزين") is also the chat page's first example (step 9a). That example never reaches the model, and GP1's file is frozen.
+- About 20–30 % of the labels are to be checked by a second annotator (`second_check`); **not done yet**, every item has `second_check: null`.
 
 ### 9.2 Evaluation database (`eval/generate_eval_db.py`)
 
@@ -551,10 +571,11 @@ With them the agent has **14 tools**. The schemas are short and loose like the o
 
 | Metric | Definition |
 |---|---|
-| Tool selection accuracy | Expected tools called, in the expected order |
-| Argument accuracy | Exact match per argument (amount, category, currency, date, expense_id), as ArgEM in AISA-ArabicFC |
-| Task success | All expected calls correct and the final database state correct |
-| Clarification accuracy | Asked when it should, did not ask when it should not (precision / recall) |
+| Tool selection accuracy | Expected tools called, in the expected order; **strict** and **lenient** (below) |
+| Argument accuracy | Exact match per argument (amount, category, currency, date, expense_id), as ArgEM in AISA-ArabicFC, after conversion (below) |
+| Task success | Every message of the conversation right and the final database state correct; strict and lenient |
+| Clarification accuracy | Asked when it should, did not ask when it should not (precision / recall); strict and lenient |
+| Paired comparison of two models | The difference on the same items, with McNemar's exact test (below) |
 | Numeric answer accuracy | The reference number appears in the reply, after normalisation; same scorer for GP1 and the agent, reported as **strict** and **lenient** (below) |
 | Grounding rate | Share of numbers in replies (answers and advice) that appear in tool results |
 | API failure rate | Requests that still failed after retries; **counted as wrong** |
@@ -566,18 +587,51 @@ With them the agent has **14 tools**. The schemas are short and loose like the o
 
 Both are recorded, with all the numbers found and whether the reply had any. A failed item is wrong whatever its text says, because GP1 answers with its raw summary when the API fails, and that summary can hold the right number.
 
+**From meanings to tool calls** (`eval/expectations.py`, step 8c decision E). One table gives, for each neutral meaning, the strict tool (the tool made for it), the lenient tools (any tool that serves the purpose) and the arguments compared:
+
+| Meaning | Strict | Lenient also | Compared |
+|---|---|---|---|
+| record | add_expense | – | amount, currency, category, date |
+| total | get_total | get_breakdown (period, and `by=member` when a member is named) | period, category, member |
+| breakdown | get_breakdown | – | period, by |
+| compare | compare_months | – | the two months (in either order), category |
+| find | search_expenses | list_expenses | period, when the message names one |
+| list | list_expenses | search_expenses | period, category |
+| budget_left | check_budget | get_insights | category, month |
+| set_limit | set_budget | – | category, amount, currency, month (none = every month) |
+| change | edit_expense, ending on its preview | – | expense_id, changes |
+| remove | delete_expense, ending on its preview | – | expense_id |
+| confirm / cancel | the server's confirm_action / cancel_action, without the model | – | – |
+| advice | get_insights | check_budget, compare_months, get_breakdown, get_total, check_savings_goal | – |
+
+- **Strict** tool selection: the message's calls are exactly the strict tools, in the order of the meanings; a search (`list_expenses` or `search_expenses`) before a change or removal is allowed, because that is how the agent finds the id. **Lenient:** each meaning is served in order by one of its tools, and any other call is read-only. Calls the model had to correct (`invalid_args`) are not counted as decisions. A write nobody asked for (add, edit, delete, set_budget, set_savings_goal) that succeeded makes the message wrong at both levels.
+- **Arguments after conversion:** amounts as numbers; a missing or `unspecified` currency is the base currency; a missing date is today; a period is its keyword or the range it equals (`2026-12` = `this_month`); member `self` is "me" or the member's own name, username or id; a target is the id its setup expense received. A field the message does not name must not be sent either (a category on a family total makes it a different total); a search period is compared only when the message names one.
+- **Ask:** strict = `ask_clarification`. For `which_expense`, lenient also accepts a preview of one of the expenses that fit the description (same description as the one the later answer names). *Why, for the committee:* in this design the preview is itself a question to the user (§6.5): "بدك تحذف هالمصروف؟" shows the expense and changes nothing until the user says «اي», so offering one candidate and letting the user refuse is a valid way to ask which one; the strict level still reports how often the agent asked in words.
+- **Decline**, permission: some tool was refused `forbidden`, or no tool at all, and no write succeeded. Out of scope: no tool at all (strict), or read-only tools only (lenient). Only the behaviour is judged, not the wording of the refusal.
+- **Clarification precision and recall:** a message expecting `ask` is a positive; the agent "asked" when the turn ended in `ask_clarification` (strict), or also in a preview of a candidate for `which_expense` (lenient).
+- **McNemar's exact test** compares the two models of RQ1 on the same items (an expense fully right, a conversation succeeded): only the pairs where exactly one model is right count, and under the null hypothesis each goes either way with probability ½, so the two-sided p-value is computed from the binomial distribution, without an extra library (`eval/rq1_summary.py`).
+
 ### 9.4 Experiments
 
 | Question | Setup |
 |---|---|
 | **RQ2** | `numeric_questions` on GP1 (`baseline/`, its own fixed summary) vs the agent; both with `gpt-oss-120b`, on the same evaluation database |
-| **RQ1** | `expenses`, `tool_cases` and `numeric_questions` with the agent on `gpt-oss-120b` vs `gpt-oss-20b`; same prompts, tools and reasoning effort. The question is unchanged from Report Part 1: whether a smaller model of the same family approaches the larger one inside the same agent |
+| **RQ1** | `expenses` and `tool_cases` with the agent on `gpt-oss-120b` vs `gpt-oss-20b`; same prompts, tools and reasoning effort. The question is unchanged from Report Part 1: whether a smaller model of the same family approaches the larger one inside the same agent. `numeric_questions` are answered in RQ2, on `gpt-oss-120b` |
 | **RQ3** | `correction_sequences` with `CORRECTIONS_ENABLED` off vs on; same order; error rate over the sequence |
 | Clarification | Structural only vs structural + sampling (*n* = 3, *n* = 5) |
 
 Every run writes `results/<run_id>/` with its configuration, model, git commit, per-item outputs and the summary. Requests are spaced to respect rate limits.
 
-**Running RQ2** (`eval/run_rq2.py`): for each question the agent answers first, as a new member with memory and corrections off, `AGENT_TODAY` = the database's date, on `gpt-oss-120b` at `low`; GP1 then answers. The run is refused unless the database was generated today, because GP1 uses the real date. It writes `config.json`, `items.jsonl`, `summary.json` and `summary.md`, and `--resume <run_id>` continues from the first missing item. After the daily quota, the database is generated again on the next day and the run resumes; each item keeps its own date, records hash and reference. A run works on its own copy of the databases, in `data/eval/generated/runs/`. If a question makes a system add an expense or a budget, that row is removed and reported, because the references assume the same records for every question.
+**The agent under test is frozen** (step 8c, decision A): it is commit `9a708b3`, version 2.0 with 14 tools. Nothing in it changes because of an item seen in the test data, even one that shows a weakness, such as `G-C20` (a currency that could be dollars or new pounds) or `G-C12` (two expenses that fit the description): those are results and limits. A later change to the agent means running again, and is reported. Every run records the commit in `config.json` and checks that `backend/app` has not changed since `9a708b3`; if it has, `config.json` and the summary carry a clear warning. The official commands, in order, are in `eval/README.md`.
+
+**Running RQ1** (`eval/run_rq1.py`), on `gpt-oss-120b` and `gpt-oss-20b` at `low`, corrections off:
+- **The date is fixed at 2026-12-12**, a Saturday (decision C), and the relative labels are resolved against it (`weekday` is the latest such day before it, `month:N` the latest month N not in the future). This is possible because RQ1 does not run GP1; RQ2 keeps the real date (§9.2).
+- **The family** (decision D): the manager "أبو سامر" and the member "أم سامر", as in §9.2, base currency `SYP_OLD`, a monthly income of 5,000,000 old pounds (the size of the amounts in the data), and `usd_rate` = 120 new pounds per dollar, **a fixed test value, not a market rate**, written as such in `config.json`, so that a dollar expense does not fail on `missing_fields`.
+- **Expenses, one step** (§9.5 item 4): one request per item with the same system prompt and 14 schemas that `run_turn` builds, without memory; the calls are recorded and never run. Right = exactly one `add_expense`, then each argument is compared. `ask_clarification` or any other tool is wrong. A schema rejection by Groq (`tool_use_failed`) is an invalid call, counted apart from API failures; both are wrong.
+- **Conversations,** whole, through `run_turn` as in `scripts/run_scenarios.py`: a new database per conversation with the family and the case's setup expenses (embedded, so that search works), and memory of 10 messages within the conversation only. Each message is judged (§9.3), then the conversation: task success needs every message right and the final database as it should be (added, changed and removed expenses, budgets). A change or removal counts only once a later message confirms it.
+- Each model has its own quota: when one stops at its daily limit, the other goes on, and `--resume` completes what is missing. Options `--part expenses|tool_cases|all`, `--models`, `--limit N` and `--only <ids>` for trials. Output: `results/rq1_<timestamp>/` with `config.json`, `items.jsonl`, `summary.json` and `summary.md`, every number split by source (decision B).
+
+**Running RQ2** (`eval/run_rq2.py`): for each question the agent answers first, as a new member with memory and corrections off, `AGENT_TODAY` = the database's date, on `gpt-oss-120b` at `low`; GP1 then answers. The run is refused unless the database was generated today, because GP1 uses the real date. It writes `config.json`, `items.jsonl`, `summary.json` and `summary.md`, and `--resume <run_id>` continues from the first missing item. After the daily quota, the database is generated again on the next day and the run resumes; each item keeps its own date, records hash and reference. A run works on its own copy of the databases, in `data/eval/generated/runs/`. If a question makes a system add an expense or a budget, that row is removed and reported, because the references assume the same records for every question. From step 8c, `--questions` takes several files (ids may not repeat across them), the questions of a run are kept in `results/<run_id>/questions.jsonl`, and the summary is split by source.
 
 **Running GP1 in RQ2** (`eval/gp1_answer.py`): the runner calls GP1 from inside `baseline/` with the root `venv`, `PYTHONIOENCODING=utf-8`, and the four `BASELINE_*` variables set (paths, model and reasoning effort), one process per question. The key reaches it through its environment and is never printed. Ollama is warmed up first. Each item is wrapped in `try/except`, so a GP1 crash (e.g. A1) is recorded as a failure, as in GP1's own evaluation.
 
@@ -687,6 +741,19 @@ family page (members, invites, roles, income, USD rate), and their API calls in 
 | Priority 4 (if time) | 21 Dec – 1 Jan | Events, forecast, anomalies; results chapter; Seminar 2 slides | Seminar 2 ready |
 | 10 · Deployment and report | 6–15 Jan | Docker Compose (4 services), README, clean-up, final report | `docker compose up` runs everything; report submitted 16–19 Jan |
 
+**Revised plan after the pause (step 8c, 12 December 2026):**
+
+| Step | Dates | Work |
+|---|---|---|
+| 8c | 12 Dec | Evaluation data frozen in the project; meanings → tool calls; the RQ1 runner and summary; RQ2 ready for several question files; a small trial on Groq |
+| RQ2 and RQ1 runs | from 13 Dec | RQ2 on day 1 (one day of `gpt-oss-120b`); RQ1 on both models for about 4 days, resumed daily (`eval/README.md`) |
+| 9b | after the runs start | The rest of the web interface (§10), the goals page first |
+| 9c | then | RQ3 and the remaining Priority 2–3 work, as planned |
+| 10 | 6–15 Jan | Docker Compose, README, clean-up, final report |
+| Seminar 2 | 2 Jan | |
+
+**Sampling clarification (§6.6, Priority 2) is postponed** (step 8c, decision F): whether to build it is decided from the RQ1 results, by D11, because its cost (3–5 extra samples per message) only pays if structural clarification proves weak.
+
 **Fixed dates:** Seminar 2, 2–5 January · reports, 16–19 January · code committee, 23–26 January · final defence, 13–16 February.
 
 ---
@@ -712,6 +779,8 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | GP1's parser on gpt-oss-120b (step 8a) | **`low` is required.** `results/gp1_truncation_20261106_163248/`: 10 sentences, `max_tokens` 200. Default level: 6 cut at 200, 5 valid JSON, reasoning 147.8 on average (max 198), 10,687 tokens. `low`: 0 cut, 10 valid JSON, reasoning 44.6 on average (max 72), largest completion 122, 9,874 tokens. No crash and no 429 at either level. One sentence ("توفير هالشهر 25 ألف") is taken for advice at both levels, so that is not a matter of truncation |
 | RQ2 pilot (step 8a) | **The machinery works, on 10 pilot questions; this is not a result of RQ2.** `results/rq2_20261106_163418/`, 297 expenses, date 2026-11-06, both systems on `gpt-oss-120b` at `low`. **Agent 10 of 10, GP1 4 of 10,** strict and lenient alike, no 429. GP1 is right on the four types that need only the current month (total, category, remaining budget, top category), and wrong on the other six: for last month's total it gave this month's 223,500; for last month's fuel it answered 103,500 (reference 7,500); for July it said zero; for the difference and the week it asked for the data. All the references agree with a separate SQL query on both databases. **Agent:** 2.1 requests a question, 3,529 tokens, 2.33 s without limiter waits (6.5 s of waiting). `get_total` was once rejected with `tool_use_failed` for a `null` category and corrected in the same turn, so `null` still occurs (§7.1). No repair and no year correction was needed. **GP1:** 2 requests a question, 1,727 tokens, 5.73 s. **One GP1 reply was empty at `low` too:** the engine spent all 500 tokens on reasoning (498) on the 3-month bills question, which counts as its one failure. It was a technical failure and not an API error, and GP1 could not have answered that question from its summary anyway. It shows that the engine's 500 can run out, so the final run must report such cases apart. **Tokens:** 52,563 in 41 requests, or 73,124 with the truncation check. The planned 70,000 for the pilot was an overestimate. Remaining requests afterwards: 941 of 1,000. Still no sign of a daily token limit: about 123,000 recorded tokens in the last 24 hours on 120b, and the reported 200,000 stays unconfirmed |
 | Financial assistant and button confirmation on Groq (step 8b) | `gpt-oss-120b` at `low`, date 2026-11-04; `scenarios_20261212_173855.json` (S11–S15), `_174405` (S12 after its fix), `_174419` (S3, S4) and `_175353` (S13, S14 after the average fix); untracked. **58,085 tokens in 27 model calls, every attempt included; no 429, no cut or empty reply**, largest completion 468; 980 requests left at the end. **Prompt size with 14 tools:** the first call of a turn without memory 1,840–1,849 prompt tokens (1,661 in step 6 with 11 tools, so about +185), and 1,924–2,026 with memory. Local estimate (the client's ~3 characters a token): schemas 1,916 → 2,240 and system prompt 805 → 855. **Final result by hand, 14 turns: 14 correct.** S11: `set_savings_goal` (3,000,000, `2027-03-31`), then the 200,000 saving joined the only goal by itself, then `check_savings_goal` answered 200,000 saved and 2,800,000 left, from the result. S12: `forbidden` and a kind refusal, with no question about roles. S13: `get_insights` once, then advice from its numbers, with no repair. S14: the 40-day-old washing-machine repair was found by `search_expenses` and deleted, and «اي» ran it. S15: the button confirmed the edit (5,000 → 6,000) without the model, and "قديش صرفنا هالشهر؟" then went straight to `get_total` (156,500, the reference), with no new preview. S3 and S4 work with the new preview wording. **Found and fixed during the run:** (1) S12 first got `invalid_args` for the member's empty `deadline` before the permission check, and the model asked for a date; manager-only tools now refuse a member before checking arguments. (2) S13 first said food was "53.8 % above the average (13333.33)": the average divided by 3 while the family had spending in 2 of the 3 months (right average 20,000); its first reply also invented "5 % of the income", which the repair removed. The average now divides by the months with spending and is rounded (§7.2), and the rerun gave no false trend. (3) In S14, S3, S4 and S15 the model sends `period: "last_3_months"` to `search_expenses` itself. That is the tool's default (`SEARCH_DEFAULT_PERIOD`), so the search is the same, and the S14 check accepts it rather than adding prompt tokens; `list_expenses` must still send no period |
+| RQ1 trial on Groq (step 8c), a check of the machinery, not a result | `results/rq1_20261212_182541/`: 8 expenses (`GP1-E001`, `E054`, `E107`, `E160`; `G-E001`, `E034`, `E067`, `E100`) and 3 conversations (`G-C03` change then confirm, `G-C28` ask then answer, `G-C07` out of scope) on both models, `low`, date fixed at 2026-12-12. **60,667 tokens** (120b 33,401, 20b 27,266), 31 requests, no 429, no invalid call, no API failure. **Every one of the 22 verdicts was checked by hand and the evaluator was right each time;** no fix was needed. Expenses: 120b 6 of 8 fully right (`GP1-E160` "تمديدات مي" → فواتير instead of صيانة; `G-E001` 80 new pounds recorded as 4,000), 20b 5 of 8 (the same `E160`; `G-E001` asked for the amount; `G-E067` dated today instead of 5 days ago). Conversations: `G-C07` declined without tools by both (120b's reason, "this is for the family manager only", is wrong, but only the behaviour is judged); `G-C28` asked the right question on both, then both filed the electrician under فواتير instead of صيانة; `G-C03` succeeded on 20b (search, preview, «اي»), while 120b asked for the confirmation in its own words instead of calling `edit_expense`, so "اي تمام" reached the model, which **added a new 150,000 expense**: an unexpected write and a wrong final state, both caught. Cost per item: an expense 1,950 tokens (prompt about 1,850) in 1 request; a conversation message 2,350 (20b) to 3,560 (120b) tokens. Waiting for the per-minute limit: about 14 s a request once the first minute is used |
+| Size of the official runs (step 8c estimate) | **RQ2**, 20 questions: about 115,000 tokens and 85 requests on `gpt-oss-120b` (agent about 3,900 a question with 14 tools, from the step 8a pilot plus the larger prompt; GP1 about 1,730), one day. **RQ1**, per model: 260 expenses about 507,000 tokens in 260 requests, 55 conversation messages about 130,000–200,000 in 90–110 requests, **about 640,000–710,000 tokens and 360 requests, about 4 days each** at the planning figure of 200,000 tokens a day (never confirmed, §9.5); the two models run on the same days, each on its own quota. Running time without quota stops: about 2.5 hours in all. The commands are in `eval/README.md` |
 | Cost of the memory (step 6) | First call of a turn: **1,661 prompt tokens without memory; 1,728 with it on 120b and 1,724 on 20b** (6 turns, 2–4 messages), so about 65 tokens; the largest was 1,775. The 1,594 of step 5a2 became 1,661 from the changed prompt rules and schemas. The 600-token ceiling was not reached |
 | Laptop RAM for running `gpt-oss-20b` locally | **Closed (step 8b): 7.7 GB, below the 16 GB needed.** No local run of `gpt-oss-20b`; when the daily quota runs out, the run waits for the next day (§9.5 item 7). For the same reason `bge-m3` is kept loaded for 60 minutes, not forever (§1) |
 | ChromaDB client and server versions | `chromadb` 1.5.7 in `backend/.venv` for client and server (`chroma run --path data\chroma --port 8001`). Heartbeat OK; `expenses` and `corrections` created with cosine distance (metadata and configuration). The server reports API version 1.0.0 |
@@ -724,6 +793,48 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 ---
 
 ## 14. Changes
+
+### Version 2.1 (12 December 2026)
+
+Step 8c: the evaluation data in the project, the RQ1 runner, and the official RQ2 run made ready.
+- **§2:** `eval/datasets.py`, `expectations.py`, `run_rq1.py`, `rq1_summary.py`, `eval/README.md`; the files of
+  `data/eval/`.
+- **§9.1:** the frozen files, their sizes, sources and shapes, the neutral meanings, and the findings on GP1's labels.
+- **§9.3:** strict and lenient tool selection and clarification, the table from meanings to tools, McNemar's test.
+- **§9.4:** the frozen agent and how RQ1 runs; RQ2 with several question files.
+- **§11:** the plan after the pause. **§13:** the trial on Groq and the size of the official runs.
+- **Decisions of the student for this step:**
+  - **A.** The evaluated agent is frozen at `9a708b3` (version 2.0, 14 tools). Nothing changes because of a test item,
+    even one that shows a weakness (`G-C20`, `G-C12`); a later change means running again. Each run records the commit
+    and warns if `backend/app` changed.
+  - **B.** Generated items stay apart from items written by people: every number is given for all, `written` and
+    `generated_reviewed`, because Report Part 1 says the test set is written by people.
+  - **C.** RQ1's date is fixed at 2026-12-12 (a Saturday); relative labels are resolved against it; RQ2 keeps the real
+    date.
+  - **D.** RQ1's family: أبو سامر (manager) and أم سامر (member), base `SYP_OLD`, a fixed test `usd_rate`, memory of 10
+    messages within one conversation, corrections off, `low`.
+  - **E.** Strict and lenient levels, as in RQ2; for `which_expense`, lenient also accepts a preview of a candidate,
+    because the preview is a question to the user (§6.5).
+  - **F.** Sampling clarification is postponed until the RQ1 results (D11).
+- **Decisions taken in step 8c:**
+  - GP1's 160 sentences are labelled `unspecified` and `today` as planned; the script found one doubtful date
+    (`GP1-E108`, "الشهر الماضي"), kept as it is and reported. GP1's category labels are kept even where they differ
+    from the generation specification (gas, diesel, car and phone repairs).
+  - The data folder is byte-exact in git (`.gitattributes`), because the line-ending conversion would change the
+    SHA-256 of the frozen files on another checkout.
+  - The overlap check accepts one item, `GP1-E001`, which is also the chat page's first example; the example never
+    reaches the model. Neither the data nor the web page was changed for it.
+  - RQ1 runs `expenses` and `tool_cases`; the numeric questions belong to RQ2 only.
+  - RQ1's family has a monthly income of 5,000,000 old pounds and `usd_rate` 120.
+  - A field the message does not name must not be sent (a category on a family total is a different total); a search
+    period is compared only when named. In a change, a field repeated with its current value is accepted, and a new
+    description is not judged.
+  - The candidates for `which_expense` are the setup expenses with the same description as the one the later answer
+    names.
+  - Only the behaviour of a refusal is judged, not its wording.
+  - `--limit N` takes half the items from each source, spread over the file; `--only` names items for a trial.
+  - A conversation cut by the daily quota is not written and runs again from its start; its tokens are spent anyway.
+  - RQ2's run keeps its questions in `results/<run_id>/questions.jsonl`, which GP1's side reads and `--resume` reuses.
 
 ### Version 2.0 (12 December 2026)
 
