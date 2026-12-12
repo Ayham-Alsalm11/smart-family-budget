@@ -1,4 +1,4 @@
-"""The ReAct loop with a scripted model: steps, limits, logging and tool rejection (§6.1, §6.2)."""
+"""The ReAct loop with a scripted model: steps, limits, logging, tool rejection (§6.1, §6.2) and advice (§7.2)."""
 import json
 
 import httpx
@@ -287,3 +287,19 @@ def test_pending_action_and_alerts_reach_the_turn(session, member_ctx):
 def test_number_extraction():
     assert extract_numbers("٥٠٠٠ و 5,000 و 1,234,567.5 و 2026-11-04") == {5000, 1234567.5, 2026, 11, 4}
     assert ungrounded_numbers("الحد 80% والمصروف 21.4", ['{"percent_used":80.0,"spent":21.40}']) == []
+
+
+def test_advice_calls_get_insights_then_replies_from_its_numbers(session, manager_ctx):
+    """Step 8b, decisions H and I: one tool for advice, and the tip uses only the numbers it returned."""
+    expenses.add_expense(session, manager_ctx, amount=12000, category=FOOD, expense_date=manager_ctx.today)
+    turn, llm = run(session, manager_ctx, "كيف فينا نوفّر هالشهر؟", [
+        respond(call("get_insights")),
+        respond(content="أكتر شي صرفتو على الأكل: 12,000، يعني 100% من مصروف الشهر. خففوا الأكل برا."),
+    ])
+    assert [(s.tool, s.status) for s in turn.steps] == [("get_insights", "ok")]
+    assert turn.ended_by == "reply" and turn.ungrounded == [] and not turn.repaired
+    assert {"get_insights", "check_savings_goal", "set_savings_goal"} <= {t["function"]["name"] for t in llm.tools}
+    assert "get_insights first" in llm.requests[0][0]["content"]
+    result = json.loads(llm.requests[1][-1]["content"])
+    assert result["data"]["top_categories"][0] == {"category": FOOD, "spent": 12000, "share_percent": 100,
+                                                    "average_3_months": 0}

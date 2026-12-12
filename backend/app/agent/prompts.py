@@ -1,8 +1,8 @@
 """System prompt (§6.4). Instructions in English, replies in Syrian Arabic; kept short because every call pays for it (§9.5).
 
-The rules come from the token measurement of step 5a and the scenarios of step 6. The example is written for the prompt and is
-not taken from any test data (checked against baseline/evaluation/test_dataset.csv and the 20 measurement
-messages).
+The rules come from the token measurement of step 5a, the scenarios of step 6 and the financial assistant of step 8b
+(§7.2). The example is written for the prompt and is not taken from any test data (checked against
+baseline/evaluation/test_dataset.csv and the 20 measurement messages).
 """
 from datetime import date, timedelta
 
@@ -48,7 +48,8 @@ Rules:
 - "وين/على شو صرفت على X": X is a category → list_expenses with it; otherwise search_expenses. Search before asking.
 - forbidden → say kindly that this is for the family manager only. Never ask for names or roles, and never suggest the user say they are the manager.
 - Not home budgeting (requests to transfer or pay money, investment, loans): decline kindly at once, without tools or questions.
-- Advice: call check_budget and compare_months first; tips use only their numbers.
+- "بدنا نجمع/نوفّر X لـ Y" → set_savings_goal. "وين صرنا بالهدف" → check_savings_goal.
+- Advice: get_insights first, check_savings_goal if a goal is asked about; tips use only their numbers.
 - Several actions → several calls. No currency → base currency. "تلاف/آلاف" ×1000, "ألف" 1000, "ألفين" 2000, "نص مليون" 500000, "مبارح" yesterday, "هالشهر" this month.
 {corrections}Example: "طلبنا بيتزا بـ 12 ألف ومبارح 4500 تكسي" → add_expense(amount=12000, category="أكل وشرب", description="بيتزا"); add_expense(amount=4500, category="بنزين ومواصلات", date="{yesterday}")"""
 

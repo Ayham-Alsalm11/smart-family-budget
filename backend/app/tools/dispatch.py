@@ -1,7 +1,7 @@
 """Tool dispatch: validate the model's arguments, call the services, and wrap the outcome (§7).
 
 Every tool returns {"ok": true, "data": …} or {"ok": false, "error": {"code": …, "message": …}}.
-Error codes: invalid_args, missing_fields (+ the field list), forbidden, not_found,
+Error codes: invalid_args, missing_fields (+ the field list), forbidden, not_found, conflict,
 confirmation_required (+ preview and confirmation_id), not_available, error.
 """
 import json
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.context import ToolContext
 from app.db.categories import categories_in_text
-from app.services import budgets, expenses, goals, pending, reports
+from app.services import budgets, expenses, goals, insights, pending, reports
 from app.services.errors import ServiceError
 from app.services.periods import resolve_period
 from app.tools import arguments as A
@@ -207,6 +207,19 @@ def _set_budget(args: A.SetBudget, ctx: ToolContext, deps: ToolDeps) -> dict:
                               currency=args.currency)
 
 
+def _set_savings_goal(args: A.SetSavingsGoal, ctx: ToolContext, deps: ToolDeps) -> dict:
+    return goals.create_goal(deps.session, ctx, name=args.name, target_amount=args.target_amount,
+                             deadline=args.deadline, currency=args.currency)
+
+
+def _check_savings_goal(args: A.CheckSavingsGoal, ctx: ToolContext, deps: ToolDeps) -> dict:
+    return goals.check_goals(deps.session, ctx, args.name)
+
+
+def _get_insights(args: A.GetInsights, ctx: ToolContext, deps: ToolDeps) -> dict:
+    return insights.get_insights(deps.session, ctx, args.month)
+
+
 def _ask_clarification(args: A.AskClarification, ctx: ToolContext, deps: ToolDeps) -> dict:
     return {"question": args.question, "missing_fields": args.missing_fields}
 
@@ -223,6 +236,9 @@ TOOLS: dict[str, tuple[type[A.Arguments], Handler]] = {
     "search_expenses": (A.SearchExpenses, _search_expenses),
     "check_budget": (A.CheckBudget, _check_budget),
     "set_budget": (A.SetBudget, _set_budget),
+    "set_savings_goal": (A.SetSavingsGoal, _set_savings_goal),
+    "check_savings_goal": (A.CheckSavingsGoal, _check_savings_goal),
+    "get_insights": (A.GetInsights, _get_insights),
     "ask_clarification": (A.AskClarification, _ask_clarification),
 }
 assert list(TOOLS) == TOOL_NAMES, "every schema needs a handler, in the same order"

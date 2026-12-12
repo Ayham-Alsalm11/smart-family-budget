@@ -1,4 +1,4 @@
-"""The tools through `dispatch`: arguments, error codes and results (§7.1)."""
+"""The tools through `dispatch`: arguments, error codes and results (§7.1, and §7.2 for the financial assistant)."""
 import json
 from datetime import timedelta
 
@@ -16,12 +16,13 @@ from conftest import TODAY
 FOOD = "أكل وشرب"
 
 
-def run(session, ctx, name, embedder=None, store=None, **arguments):
-    return dispatch(name, arguments, ctx, ToolDeps(session, "رسالة المستخدم", embedder, store))
+def run(session, ctx, tool, /, embedder=None, store=None, **arguments):
+    """Positional-only `tool`, so that a tool argument called `name` (set_savings_goal) reaches the tool."""
+    return dispatch(tool, arguments, ctx, ToolDeps(session, "رسالة المستخدم", embedder, store))
 
 
 def test_schemas():
-    assert len(TOOL_SCHEMAS) == 11 and set(TOOL_NAMES) == set(TOOLS)
+    assert len(TOOL_SCHEMAS) == 14 and set(TOOL_NAMES) == set(TOOLS)
     text = json.dumps(TOOL_SCHEMAS, ensure_ascii=False)
     assert "family_id" not in text and "member_id" not in text
     assert "null" not in text and CATEGORY_NAMES[0] not in text, "no null, and no category enum (§7.1)"
@@ -294,7 +295,7 @@ def test_prompt_is_filled_and_names_currencies_in_arabic():
     prompt = build_system_prompt(date(2026, 11, 4), "SYP_NEW", corrections=["a", "b", "c", "d"])
     assert "{" not in prompt and "}" not in prompt
     assert "Base currency SYP_NEW (ليرة جديدة)" in prompt and "2026-11-03" in prompt
-    assert prompt.count("\n- ") == 3 + 12, "3 corrections at most, plus the 12 rules"
+    assert prompt.count("\n- ") == 3 + 13, "3 corrections at most, plus the 13 rules"
 
 
 def test_prompt_finds_an_expense_to_change_without_a_period():
@@ -304,3 +305,50 @@ def test_prompt_finds_an_expense_to_change_without_a_period():
     rule = next(line for line in build_system_prompt(date(2026, 11, 4), "SYP_OLD").splitlines()
                 if line.startswith("- Editing or deleting"))
     assert rule.endswith("No period unless the user names one.")
+
+
+# ---------- the financial assistant (§7.2, step 8b decision H) ----------
+
+def test_set_savings_goal_for_a_manager_only(session, manager_ctx, member_ctx):
+    args = {"name": "براد", "target_amount": 3000000, "deadline": "2027-03"}
+    refused = run(session, member_ctx, "set_savings_goal", **args)
+    assert refused.code == "forbidden" and refused.log_status == "forbidden"
+    made = run(session, manager_ctx, "set_savings_goal", **args)
+    assert made.ok and (made.data["name"], made.data["deadline"], made.data["target"]) == ("براد", "2027-03-31", 3000000)
+    assert run(session, manager_ctx, "set_savings_goal", **{**args, "name": "البراد "}).ok
+    assert run(session, manager_ctx, "set_savings_goal", **args).code == "conflict"
+
+
+@pytest.mark.parametrize("args, code", [
+    ({"name": "براد", "target_amount": 1000}, "missing_fields"),
+    ({"name": "", "target_amount": 1000, "deadline": "2027-03"}, "invalid_args"),
+    ({"name": "براد", "target_amount": 0, "deadline": "2027-03"}, "invalid_args"),
+    ({"name": "براد", "target_amount": 1000, "deadline": "2026-10"}, "invalid_args"),
+    ({"name": "براد", "target_amount": 1000, "deadline": "soon"}, "invalid_args"),
+    ({"name": "براد", "target_amount": 1000, "deadline": "2027-03", "currency": "EUR"}, "invalid_args"),
+    ({"name": "براد", "target_amount": 1000, "deadline": "2027-03", "family_id": 2}, "invalid_args"),
+])
+def test_set_savings_goal_wrong_arguments(session, manager_ctx, args, code):
+    assert run(session, manager_ctx, "set_savings_goal", **args).code == code
+
+
+def test_check_savings_goal(session, manager_ctx, member_ctx):
+    run(session, manager_ctx, "set_savings_goal", name="براد", target_amount=1000, deadline="2027-03")
+    run(session, member_ctx, "add_expense", amount=200, category="ادخار")
+    (goal,) = run(session, member_ctx, "check_savings_goal").data["goals"]
+    assert (goal["saved"], goal["remaining"], goal["months_left"]) == (200, 800, 5)
+    assert run(session, member_ctx, "check_savings_goal", name="برّاد").data["goals"][0]["id"] == goal["id"]
+    assert run(session, member_ctx, "check_savings_goal", name="سيارة").code == "not_found"
+    assert run(session, member_ctx, "check_savings_goal", name="").code == "invalid_args"
+    assert run(session, member_ctx, "check_savings_goal", goal=1).code == "invalid_args"
+
+
+def test_get_insights(session, member_ctx):
+    expenses.add_expense(session, member_ctx, amount=5000, category=FOOD, expense_date=TODAY)
+    result = run(session, member_ctx, "get_insights")
+    assert result.ok and result.data["month"] == "2026-11"
+    assert result.data["top_categories"][0]["category"] == FOOD
+    assert set(result.data) >= {"budget_alerts", "trend_alerts", "top_categories", "total"}
+    assert run(session, member_ctx, "get_insights", month="last_month").data["month"] == "2026-10"
+    assert run(session, member_ctx, "get_insights", month="2026-13").code == "invalid_args"
+    assert run(session, member_ctx, "get_insights", period="this_month").code == "invalid_args"

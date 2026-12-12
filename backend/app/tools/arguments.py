@@ -1,4 +1,4 @@
-"""Argument models of the 11 core tools (§7.1). The model's arguments are validated here before any service runs."""
+"""Argument models of the 14 tools (§7.1, §7.2). The model's arguments are validated here before any service runs."""
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -87,6 +87,21 @@ class SetBudget(Arguments):
     amount: float = Field(ge=0)
     month: str | None = None
     currency: Currency | None = None
+
+
+class SetSavingsGoal(Arguments):
+    name: str = Field(min_length=1, max_length=100)
+    target_amount: float = Field(gt=0)
+    deadline: str = Field(min_length=7)
+    currency: Currency | None = None
+
+
+class CheckSavingsGoal(Arguments):
+    name: str | None = Field(None, min_length=1)
+
+
+class GetInsights(Arguments):
+    month: str | None = None
 
 
 class AskClarification(Arguments):

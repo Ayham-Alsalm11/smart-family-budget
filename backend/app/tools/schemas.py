@@ -1,4 +1,5 @@
-"""JSON schemas of the 11 core tools (§7.1), as sent to the model.
+"""JSON schemas of the 14 tools, as sent to the model: the 11 core ones (§7.1) and the 3 of the financial assistant
+(§7.2): set_savings_goal, check_savings_goal and get_insights.
 
 Kept short because every call pays for them (§9.5). Groq rejects a call that breaks the schema
 (HTTP 400 tool_use_failed), so the schemas are loose: no category enum (the 12 names are listed once
@@ -72,6 +73,16 @@ TOOL_SCHEMAS = [
         "month": {"type": "string", "description": "YYYY-MM; omit for every month"},
         "currency": _CURRENCY,
     }, ("category", "amount")),
+    _tool("set_savings_goal", "Create a savings goal (managers).", {
+        "name": {"type": "string"}, "target_amount": {"type": "number"},
+        "deadline": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM"}, "currency": _CURRENCY,
+    }, ("name", "target_amount", "deadline")),
+    _tool("check_savings_goal", "Progress of savings goals.", {
+        "name": {"type": "string", "description": "goal name; omit for all"},
+    }),
+    _tool("get_insights", "Budget and trend alerts and top categories of a month.", {
+        "month": {"type": "string", "description": "this_month|last_month|YYYY-MM; omit for this month"},
+    }),
     _tool("ask_clarification", "Ask the user; ends the turn.", {
         "question": {"type": "string"},
         "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "e.g. amount, category"},
