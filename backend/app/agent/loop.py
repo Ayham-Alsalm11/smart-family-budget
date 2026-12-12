@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.agent.confirm import ConfirmationResult, answer_pending, preview_text, waiting_for_an_answer
+from app.agent.confirm import ConfirmationResult, answer_pending, preview_text, record_answer, waiting_for_an_answer
 from app.agent.context import ToolContext
 from app.agent.grounding import correct_years, ungrounded_numbers
 from app.agent.memory import known_expense_ids, linked_source_text, memory_for_model, recent_messages
@@ -119,16 +119,11 @@ def _summary(steps: list[StepRecord]) -> str:
     return "; ".join(parts)
 
 
-def _finish_without_model(session: Session, ctx: ToolContext, done: ConfirmationResult) -> TurnResult:
+def _finish_without_model(session: Session, ctx: ToolContext, message: str, done: ConfirmationResult) -> TurnResult:
+    """A yes or no in chat: written by the same function as the confirm and cancel buttons (§6.5)."""
+    message_id = record_answer(session, ctx, message, done)
     step = StepRecord(0, done.tool, done.arguments, done.status, done.latency_ms, done.result)
-    session.add(ToolLog(
-        message_id=ctx.message_id, family_id=ctx.family_id, member_id=ctx.member_id, step=0, tool_name=done.tool,
-        arguments=done.arguments, result=done.result, status=done.status, latency_ms=done.latency_ms,
-    ))
-    session.add(Message(family_id=ctx.family_id, member_id=ctx.member_id, role="assistant", content=done.reply,
-                        tool_summary=_summary([step]), ended_by=done.ended_by))
-    session.commit()
-    return TurnResult(reply=done.reply, ended_by=done.ended_by, steps=[step], message_id=ctx.message_id)
+    return TurnResult(reply=done.reply, ended_by=done.ended_by, steps=[step], message_id=message_id)
 
 
 def run_turn(
@@ -147,15 +142,14 @@ def run_turn(
     model = model or ctx.model
     family = session.get(Family, ctx.family_id)
     history = recent_messages(session, ctx, options.memory_messages, options.memory_hours)
-    waiting = waiting_for_an_answer(session, ctx)
+    if waiting_for_an_answer(session, ctx):
+        done = answer_pending(session, ctx, message, embedder, vector_store)
+        if done is not None:
+            return _finish_without_model(session, ctx, message, done)
     user_row = Message(family_id=ctx.family_id, member_id=ctx.member_id, role="user", content=message)
     session.add(user_row)
     session.commit()
     ctx = replace(ctx, message_id=user_row.id, model=model)
-    if waiting:
-        done = answer_pending(session, ctx, message, embedder, vector_store)
-        if done is not None:
-            return _finish_without_model(session, ctx, done)
 
     memory = memory_for_model(history, options.memory_max_tokens)
     deps = ToolDeps(session, source_text=linked_source_text(history, message), embedder=embedder,

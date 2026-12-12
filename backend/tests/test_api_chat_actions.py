@@ -1,10 +1,13 @@
-"""Pending actions and POST /chat with a scripted model, without Groq (§6.5, §8)."""
+"""Pending actions and POST /chat with a scripted model, without Groq (§6.5, §8).
+
+Button answers are written into the conversation like «اي» or «لا» in chat (step 8b, decision A)."""
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
 
-from app.db.models import Expense, LlmCall, Member, Message, PendingAction, utcnow
+from app.agent.confirm import REPLY_CANCELLED, waiting_for_an_answer
+from app.db.models import Expense, LlmCall, Member, Message, PendingAction, ToolLog, utcnow
 from app.llm.client import LLMRateLimitError
 
 from api_support import assert_error, ask_to_change, join, make_api, register, spend
@@ -138,6 +141,98 @@ def test_confirmation_id_from_the_model_is_refused(api, llm):
     steps = api.post("/chat", json={"message": "نعم"}, headers=manager.headers).json()["steps"]
     assert steps[0]["status"] == "invalid_args"
     assert expense_row(api, expense) is not None and action_status(api, action) == "pending"
+
+
+# ---------- button answers in the conversation (decision A) ----------
+
+def conversation(api, who):
+    """(role, content, ended_by, tool_summary) of the member's messages, and their tool_log rows."""
+    with api.app.state.session_factory() as session:
+        messages = session.scalars(select(Message).where(Message.member_id == who.id).order_by(Message.id)).all()
+        logs = session.scalars(select(ToolLog).where(ToolLog.member_id == who.id).order_by(ToolLog.id)).all()
+        return ([(m.id, m.role, m.content, m.ended_by, m.tool_summary) for m in messages],
+                [(log.message_id, log.step, log.tool_name, log.status, log.arguments) for log in logs])
+
+
+def test_the_confirm_button_is_written_into_the_conversation(api):
+    manager = register(api, "sami")
+    expense = spend(api, manager, 5000, "بنزين ومواصلات", "تعبئة")
+    action = ask_to_change(api, manager, expense)
+    body = confirm(api, action, manager).json()
+    assert (body["id"], body["status"], body["action"]) == (action, "confirmed", "delete_expense")
+    assert body["expense"]["id"] == expense, "the earlier fields stay"
+    assert body["reply"] == "تم ✅ حذفت: 5,000 ليرة قديمة · بنزين ومواصلات · تعبئة · 2026-11-04"
+    messages, logs = conversation(api, manager)
+    (user_id, *user), assistant = messages[0], messages[1][1:]
+    assert body["message_id"] == user_id and tuple(user) == ("user", "تأكيد", None, None)
+    assert assistant == ("assistant", body["reply"], "confirmed", "confirm_action → ok")
+    assert logs == [(user_id, 0, "confirm_action", "ok", {"action_id": action, "tool": "delete_expense"})]
+
+
+def test_the_cancel_button_is_written_into_the_conversation(api):
+    manager = register(api, "sami")
+    action = ask_to_change(api, manager, spend(api, manager), {"amount": 2000})
+    body = cancel(api, action, manager).json()
+    assert (body["status"], body["action"], body["reply"]) == ("cancelled", "edit_expense", REPLY_CANCELLED)
+    messages, logs = conversation(api, manager)
+    assert [m[1:] for m in messages] == [("user", "إلغاء", None, None),
+                                         ("assistant", REPLY_CANCELLED, "cancelled", "cancel_action → ok")]
+    assert logs == [(body["message_id"], 0, "cancel_action", "ok", {"action_id": action, "tool": "edit_expense"})]
+
+
+def test_after_the_button_the_agent_no_longer_waits_and_the_next_message_reaches_the_model(api, llm):
+    manager = register(api, "sami")
+    expense = spend(api, manager, 5000, "بنزين ومواصلات")
+    llm.responses = [respond(call("delete_expense", expense_id=expense))]
+    asked = api.post("/chat", json={"message": f"امسح #{expense}"}, headers=manager.headers).json()
+    with api.app.state.session_factory() as session:
+        assert waiting_for_an_answer(session, manager.ctx)
+    confirm(api, asked["pending_action"]["confirmation_id"], manager)
+    with api.app.state.session_factory() as session:
+        assert not waiting_for_an_answer(session, manager.ctx)
+
+    llm.responses = [respond(content="ما في مصاريف")]
+    body = api.post("/chat", json={"message": "قديش صرفنا؟"}, headers=manager.headers).json()
+    assert body["reply"] == "ما في مصاريف" and len(llm.requests) == 2
+    memory = llm.requests[1][1:-1]
+    assert [m["role"] for m in memory] == ["user", "assistant", "user", "assistant"]
+    assert memory[2]["content"] == "تأكيد" and "تم ✅" in memory[3]["content"]
+    assert "confirm_action → ok" in memory[3]["content"]
+
+
+@pytest.mark.parametrize("case", ["conflict", "forbidden", "not_found"])
+def test_a_refused_button_writes_nothing(api, case):
+    manager = register(api, "sami")
+    member = join(api, manager, "rana")
+    action = ask_to_change(api, member, spend(api, member))
+    if case == "conflict":
+        cancel(api, action, member)
+    before = conversation(api, member), conversation(api, manager)
+    who, target, status = {"conflict": (member, action, 409), "forbidden": (manager, action, 403),
+                            "not_found": (manager, 9999, 404)}[case]
+    assert_error(confirm(api, target, who), status, case)
+    assert_error(cancel(api, target, who), status, case)
+    assert (conversation(api, member), conversation(api, manager)) == before
+
+
+def test_chat_and_button_write_the_same_rows(api, llm):
+    """«اي» in chat keeps its behaviour; the button differs only in the member's words."""
+    manager = register(api, "sami")
+    rows = []
+    for answer in ("chat", "button"):
+        expense = spend(api, manager, 5000, "بنزين ومواصلات")
+        llm.responses = [respond(call("delete_expense", expense_id=expense))]
+        asked = api.post("/chat", json={"message": f"امسح #{expense}"}, headers=manager.headers).json()
+        if answer == "chat":
+            body = api.post("/chat", json={"message": "اي"}, headers=manager.headers).json()
+            assert [(s["tool"], s["status"]) for s in body["steps"]] == [("confirm_action", "ok")]
+        else:
+            body = confirm(api, asked["pending_action"]["confirmation_id"], manager).json()
+        messages, logs = conversation(api, manager)
+        assert messages[-2][0] == body["message_id"] == logs[-1][0]
+        rows.append(([m[2:] for m in messages[-1:]], [log[1:4] for log in logs[-1:]]))
+    assert rows[0] == rows[1]
+    assert len(llm.requests) == 2, "neither answer called the model"
 
 
 # ---------- chat ----------

@@ -3,6 +3,10 @@
 The server writes the preview, and a short yes or no from the user runs or cancels the action without any model
 call. The rules are fixed and live only here. Anything they do not recognise is an ordinary turn, and the action
 stays pending until it expires, so a doubtful message never changes data.
+
+The confirm and cancel buttons go through the same `answer_action` and `record_answer` as a yes or no in chat, so a
+button answer is written into the conversation too: otherwise the model would still see its own question as the last
+message and ask again (step 8b).
 """
 import json
 import time
@@ -14,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.context import ToolContext
 from app.agent.prompts import CURRENCY_NAMES
-from app.db.models import Message, PendingAction
+from app.db.models import Message, PendingAction, ToolLog
 from app.services.errors import ConflictError, ForbiddenError, NotFoundError, ServiceError
 from app.services.pending import CONFIRMATION_MINUTES, cancel_action, execute_action
 from app.textnorm import normalise
@@ -33,6 +37,9 @@ REPLY_NOT_FOUND = "هالمصروف ما عاد موجود، فما في شي ل
 REPLY_ALREADY_DONE = "هالطلب منفَّذ من قبل، وما عاد في شي لنغيّره."
 REPLY_FORBIDDEN = "ما عاد عندك صلاحية لهالتغيير، وما غيّرت شي."
 REPLY_FAILED = "ما قدرت نفّذ هالتغيير، وما غيّرت شي."
+# What a button press is written as in the conversation: the button's own label.
+BUTTON_CONFIRM = "تأكيد"
+BUTTON_CANCEL = "إلغاء"
 
 
 def classify(message: str) -> str | None:
@@ -107,9 +114,27 @@ def _failure(session: Session, action: PendingAction, exc: ServiceError) -> tupl
     return REPLY_FAILED, "error"
 
 
+def answer_action(session: Session, ctx: ToolContext, action_id: int, confirm: bool, embedder: Any = None,
+                  vector_store: Any = None) -> ConfirmationResult:
+    """Run or cancel one action and word the server's reply. A ServiceError propagates, so that the buttons can
+    answer it with its status code and write nothing."""
+    started = time.perf_counter()
+    if confirm:
+        result = execute_action(session, ctx, action_id, embedder, vector_store)
+        verb = "عدّلت" if result["action"] == "edit_expense" else "حذفت"
+        reply, ended_by, tool = f"تم ✅ {verb}: {_line(result['expense'])}", "confirmed", "confirm_action"
+    else:
+        result = cancel_action(session, ctx, action_id)
+        reply, ended_by, tool = REPLY_CANCELLED, "cancelled", "cancel_action"
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    arguments = {"action_id": action_id, "tool": result["action"]}
+    return ConfirmationResult(reply, ended_by, tool, "ok", arguments, json.loads(dumps(result)), latency_ms)
+
+
 def answer_pending(session: Session, ctx: ToolContext, message: str, embedder: Any = None,
                    vector_store: Any = None) -> ConfirmationResult | None:
-    """Run or cancel the member's pending action when `message` is a clear yes or no; otherwise None."""
+    """Run or cancel the member's pending action when `message` is a clear yes or no; otherwise None.
+    In chat a refusal is still an answer, worded for the user (`confirm_error`)."""
     answer = classify(message)
     if answer is None:
         return None
@@ -121,20 +146,29 @@ def answer_pending(session: Session, ctx: ToolContext, message: str, embedder: A
     if action is None:
         return None
 
-    tool = "confirm_action" if answer == "yes" else "cancel_action"
-    arguments = {"action_id": action.id, "tool": action.tool_name}
     started = time.perf_counter()
     try:
-        if answer == "yes":
-            result = execute_action(session, ctx, action.id, embedder, vector_store)
-            verb = "عدّلت" if result["action"] == "edit_expense" else "حذفت"
-            reply, ended_by = f"تم ✅ {verb}: {_line(result['expense'])}", "confirmed"
-        else:
-            result = cancel_action(session, ctx, action.id)
-            reply, ended_by = REPLY_CANCELLED, "cancelled"
-        status = "ok"
+        return answer_action(session, ctx, action.id, answer == "yes", embedder, vector_store)
     except ServiceError as exc:
         reply, status = _failure(session, action, exc)
-        ended_by, result = "confirm_error", exc.to_dict()
-    latency_ms = int((time.perf_counter() - started) * 1000)
-    return ConfirmationResult(reply, ended_by, tool, status, arguments, json.loads(dumps(result)), latency_ms)
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        return ConfirmationResult(reply, "confirm_error", "confirm_action" if answer == "yes" else "cancel_action",
+                                  status, {"action_id": action.id, "tool": action.tool_name},
+                                  json.loads(dumps(exc.to_dict())), latency_ms)
+
+
+def record_answer(session: Session, ctx: ToolContext, user_text: str, done: ConfirmationResult) -> int:
+    """Write the member's answer, the `tool_log` row (step 0) and the server's reply, for chat and buttons alike.
+    Returns the id of the member's message, which the tool_log row and `message_id` in the reply point to."""
+    user = Message(family_id=ctx.family_id, member_id=ctx.member_id, role="user", content=user_text)
+    session.add(user)
+    session.flush()
+    session.add(ToolLog(
+        message_id=user.id, family_id=ctx.family_id, member_id=ctx.member_id, step=0, tool_name=done.tool,
+        arguments=done.arguments, result=done.result, status=done.status, latency_ms=done.latency_ms,
+    ))
+    # The same form as the loop's tool_summary for a step without expense ids (§6.8).
+    session.add(Message(family_id=ctx.family_id, member_id=ctx.member_id, role="assistant", content=done.reply,
+                        tool_summary=f"{done.tool} → {done.status}", ended_by=done.ended_by))
+    session.commit()
+    return user.id
