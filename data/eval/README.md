@@ -3,7 +3,9 @@
 These files are the test sets of the Family Budget Agent (docs/ARCHITECTURE.md §9.1). They were **frozen on
 12 December 2026** (`manifest.json` holds each file's SHA-256), and are evaluated against the agent of commit
 `9a708b3` (version 2.0, 14 tools). No item may be edited after freezing; a problem found later is reported as a
-finding, not fixed in the data.
+finding, not fixed in the data. The one exception was decided by the student before any official run: **labels
+version 2** (13 December 2026), one category rule for home energy, cars and repairs, which changed six labels and no
+text (below).
 
 | File | Items | Source |
 |---|---|---|
@@ -27,7 +29,7 @@ The names are those of `backend/app/db/categories.py`, taken from GP1. The gener
 | Category | Covers |
 |---|---|
 | أكل وشرب | groceries, bread, vegetables, meat, dairy, restaurants, take-away, coffee and tea for the house |
-| بنزين ومواصلات | fuel, taxi, microbus, bus, car costs such as tyres and car oil, heating diesel, gas cylinders |
+| بنزين ومواصلات | fuel, taxi, microbus, bus, car costs such as tyres and car oil, ~~heating diesel, gas cylinders~~ (replaced by the one rule below) |
 | فواتير | electricity, water, internet, mobile and landline bills, subscriptions |
 | إيجار | rent of the house or flat |
 | صحة | doctor, pharmacy, medicine, lab tests, x-rays, dentist, hospital |
@@ -39,8 +41,40 @@ The names are those of `backend/app/db/categories.py`, taken from GP1. The gener
 | صيانة | home repairs: plumber, electrician, carpenter, painting, installations |
 | متفرقات | anything that fits none of the above |
 
-GP1's 160 sentences keep GP1's own labels, which sometimes follow other rules: gas and heating diesel under فواتير,
-car repair under صيانة. They are kept unchanged, because they are GP1's published test set (§3.1).
+### The one rule for home energy, cars and repairs (labels version 2, 13 December 2026)
+
+The student's own rule, the one behind GP1's sentences, applies to every item and every setup expense:
+
+1. **Home energy → فواتير:** a gas cylinder, heating diesel, fuel or diesel for the generator, the ampere subscription.
+2. **Everything about the car and getting around → بنزين ومواصلات:** the car's fuel, oil, tyres, repairs and servicing.
+3. **Repairs to the home and its devices → صيانة:** plumber, electrician, painter, installations, the phone, home
+   appliances.
+
+**Why:** the student's categories for GP1's sentences were the clearer ones, while the generation specification
+followed the keyword list in GP1's code (`config.py`), which puts gas and diesel under transport. The two sets
+therefore disagreed. **When:** before any official run; the small trial of step 8c (`results/rq1_20261212_182541/`)
+held none of the changed items. `generation_spec.txt` stays as it is, because it is the document the items were really
+generated from: its definition of category 2 ("heating diesel, gas cylinders" under بنزين ومواصلات) is replaced by
+this rule.
+
+Each changed item keeps its old value in `label_change` (field, old, new, rule, date); `eval/datasets.py` holds the same
+list (`LABEL_CHANGES`). No text was changed, only labels.
+
+| Item | Field | Text | Old | New | Rule |
+|---|---|---|---|---|---|
+| GP1-E032 | expected.category | صلّحت السيارة بـ 35000 | صيانة | بنزين ومواصلات | 2 |
+| G-E029 | expected.category | امبارح بالليل اخدت جرة غاز … | بنزين ومواصلات | فواتير | 1 |
+| G-E037 | expected.category | عبينا مازوت للصوبيا … | بنزين ومواصلات | فواتير | 1 |
+| G-E043 | expected.category | … صلحت شاشة الموبايل … | متفرقات | صيانة | 3 |
+| G-C26 | turns[0].expect.meanings[2].category | … وعبيت مازوت بخمسمية الف (heating diesel) | بنزين ومواصلات | فواتير | 1 |
+| G-C34 | setup[ref=a].category | the setup expense "جرة غاز" | بنزين ومواصلات | فواتير | 1 |
+
+Checked and already following the rule (found by a keyword search, then read one by one): gas and diesel under
+فواتير in GP1-E037, E053, E093, E115, E123 and G-E054 (ampere subscription); car costs under بنزين ومواصلات in GP1-E071,
+E114, E132, E142, E147, E153 and G-E049, E056, E078, E087; home and device repairs under صيانة in GP1-E015, E040, E050,
+E059, E068, E079, E090, E097, E106, E120, E129, E139, E150, E160 and G-E008, E023, E039, E051, E066, E080, E091, and in
+the conversations G-C22, G-C28 and G-C37. GP1-E053 ("عبيت مازوت") does not say what the diesel is for; GP1's label
+فواتير fits rule 1 and stays.
 
 ## Expense messages (`expenses.jsonl`)
 
@@ -57,6 +91,8 @@ car repair under صيانة. They are kept unchanged, because they are GP1's pub
 - `second_check`: the second annotator's verdict; `null` for now.
 - Generated items also keep `description`, `features` (`words`, `arabic_digits`, `typo`, `currency`, `date`,
   `small_talk`), `review`, and for the one corrected item `original_text` and `review_note`.
+- `label_change` (only on relabelled items, expenses and conversations alike): a list of {field, old, new, rule,
+  date} from labels version 2.
 - GP1's sentences name no currency and no date, so they are `unspecified` and `today`. This was checked by script
   (`python -m eval.datasets --inspect`); the one doubtful sentence is `GP1-E108` ("كهربا الشهر الماضي"), which names the
   month the bill was for.

@@ -1,13 +1,16 @@
 {
  "frozen_on": "2026-12-12",
  "evaluated_commit": "9a708b30dbdff972f1d7ccb9966eb2244d5107ce",
+ "labels_version": 2,
+ "labels_changed_on": "2026-12-13",
+ "labels_note": "version 2: one category rule for home energy, cars and repairs; each changed item keeps its old value in label_change (README.md)",
  "files": {
   "expenses.jsonl": {
-   "sha256": "e550236ea4b8b1cb48b702952d2cfdcd521f8f7807a386c257c4acba20fb5d3c",
+   "sha256": "a94b71c4cbf0feefbc8fc5c533171047bd5e3ead79efe0c66c87460e268a12c0",
    "items": 260
   },
   "tool_cases.jsonl": {
-   "sha256": "4dff8f80022ca8f2f3ee2329456ab7ae85fefc33fe4e2a52f2d42a428d52e67d",
+   "sha256": "0f1e8b5bae2a8abc9e17c8a79f80da44653b5bd6f9d19762148ed232cfd665a5",
    "items": 40
   },
   "numeric_questions.jsonl": {
@@ -21,7 +24,7 @@
    "sha256": "8b4c2380c09041472c3f076308c13ada124c09f298b9183c4bd24b75b0dcd4d1"
   },
   "README.md": {
-   "sha256": "374f50423ba2c68a4708bb7464fa5ba084e05ed896dcb9e9b8a3bd12470cd5d9"
+   "sha256": "82fd8880fef05ec53dadb22dff9d3f8a00c989e1df8646831b6fc34c8d573c25"
   }
  }
 }

@@ -1,13 +1,14 @@
 """The frozen evaluation datasets (§9.1, step 8c): labels from the known vocabulary, no overlap with what the agent's
-prompt or its developers used, and files that still match manifest.json."""
+prompt or its developers used, files that still match manifest.json, and labels version 2 (one category rule)."""
 from datetime import date
 
 import pytest
 
 from eval import DATA_DIR
 from eval.datasets import (
-    ACCEPTED_OVERLAPS, EVALUATED_COMMIT, EXPENSES, MANIFEST, NUMERIC, TOOL_CASES, case_problems, expense_problems,
-    gp1_expenses, overlaps, question_problems, read_jsonl, resolve_date, resolve_month, sha256,
+    ACCEPTED_OVERLAPS, EVALUATED_COMMIT, EXPENSES, LABEL_CHANGES, LABELS_VERSION, MANIFEST, NUMERIC, TOOL_CASES,
+    _locate, case_problems, expense_problems, gp1_expenses, original_labels, overlaps, question_problems, read_jsonl,
+    relabel, resolve_date, resolve_month, sha256,
 )
 from eval.questions import TYPES, load_questions
 
@@ -18,6 +19,7 @@ def test_every_file_matches_the_manifest():
     import json
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert manifest["evaluated_commit"] == EVALUATED_COMMIT and manifest["frozen_on"] == "2026-12-12"
+    assert manifest["labels_version"] == LABELS_VERSION == 2
     for name, entry in manifest["files"].items():
         assert sha256(DATA_DIR / name) == entry["sha256"], f"{name} changed after freezing"
         if "items" in entry:
@@ -32,7 +34,28 @@ def test_sizes():
 
 
 def test_gp1_sentences_are_taken_unchanged_from_gp1s_own_file():
-    assert read_jsonl(EXPENSES)[:160] == gp1_expenses()
+    """Their texts always; their labels too, once version 2's changes are undone."""
+    assert [original_labels(item) for item in read_jsonl(EXPENSES)[:160]] == gp1_expenses()
+
+
+def test_labels_version_2_is_applied_once_and_recorded():
+    items = {item["id"]: item for path in (EXPENSES, TOOL_CASES) for item in read_jsonl(path)}
+    changed = {item_id for item_id, item in items.items() if "label_change" in item}
+    assert changed == {change[1] for change in LABEL_CHANGES} == {"GP1-E032", "G-E029", "G-E037", "G-E043", "G-C26",
+                                                                   "G-C34"}
+    for _file, item_id, path, old, new, rule in LABEL_CHANGES:
+        node, key = _locate(items[item_id], path)
+        assert node[key] == new
+        assert {"field": path, "old": old, "new": new, "rule": rule, "date": "2026-12-13"} in items[item_id]["label_change"]
+
+
+def test_relabel_refuses_a_value_that_is_not_the_expected_old_one():
+    item = {"id": "X", "expected": {"category": "صحة"}}
+    with pytest.raises(ValueError, match="expected 'صيانة'"):
+        relabel(item, [("expenses.jsonl", "X", "expected.category", "صيانة", "فواتير", 1)])
+    case = {"id": "Y", "setup": [{"ref": "a", "category": "بنزين ومواصلات"}]}
+    relabel(case, [("tool_cases.jsonl", "Y", "setup[ref=a].category", "بنزين ومواصلات", "فواتير", 1)])
+    assert case["setup"][0]["category"] == "فواتير" and original_labels(case)["setup"][0]["category"] == "بنزين ومواصلات"
 
 
 @pytest.mark.parametrize("item", read_jsonl(EXPENSES), ids=lambda item: item["id"])

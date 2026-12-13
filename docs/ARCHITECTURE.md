@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.1 · 12 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.2 · 13 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -531,6 +531,19 @@ With them the agent has **14 tools**. The schemas are short and loose like the o
 evaluated commit (`9a708b3`); `eval/tests/test_datasets.py` fails if a file changes. Nothing in an item is edited after
 freezing: a problem found later is a finding, not a fix. The labelling guidelines are `data/eval/README.md`.
 
+**Labels version 2** (13 December 2026, decided by the student before any official run; the step 8c trial held none
+of the changed items). One category rule, the student's own rule in GP1's sentences, applies to every item and every
+setup expense: **(1)** home energy → فواتير (gas cylinder, heating diesel, generator fuel or diesel, ampere
+subscription); **(2)** everything about the car and getting around → بنزين ومواصلات (fuel, oil, tyres, repairs,
+servicing); **(3)** repairs to the home and its devices → صيانة (plumber, electrician, painter, installations, phone,
+appliances). The generation specification had followed the keyword list in GP1's code, which puts gas and diesel
+under transport, so the two sets disagreed. Six labels changed, and no text: `GP1-E032` (car repair) صيانة →
+بنزين ومواصلات; `G-E029` (gas cylinder) and `G-E037` (diesel for the stove) بنزين ومواصلات → فواتير; `G-E043` (phone
+screen) متفرقات → صيانة; the heating diesel of `G-C26` and the gas-cylinder setup expense of `G-C34` بنزين ومواصلات →
+فواتير. Each changed item keeps its old value in `label_change` (field, old, new, rule, date), and `manifest.json` says
+`labels_version: 2` with the new hashes. `generation_spec.txt` stays as generated; its definition of category 2 is
+replaced by this rule.
+
 | File | Items and source | Fields | Target (Report Part 1, Table 4.4) |
 |---|---|---|---|
 | `expenses.jsonl` | **260**: GP1's 160 expense sentences from `baseline/evaluation/test_dataset.csv`, unchanged (`GP1-E001`…, `written`), then 100 generated and reviewed (`G-E001`…) | id, text, expected {amount, currency, category, date}, source, second_check; generated items also keep description, features, review (and original_text, review_note) | 300–400, incl. GP1's 160 |
@@ -546,7 +559,7 @@ may add questions written by hand (`run_rq2.py` takes several files).
 - `source` ∈ {`written`, `generated_reviewed`}. Variations suggested by an LLM are allowed only after review by the student (Report Part 1, §4.4). Report Part 1 also says the test set is written by people only, so **every number of every summary is given three times: for all items, for `written` and for `generated_reviewed`** (step 8c, decision B).
 - **Generation:** a language model in a new conversation without memory, on 12 December 2026, from `generation_spec.txt`, which describes the family, the categories and the labels and names neither the tools nor the prompt. **Review:** the student read all 160 generated items, accepted 159, corrected `G-E081` (its first words resembled the prompt's example) and deleted nothing.
 - **Labels are neutral meanings, not tool calls,** so that the data does not depend on the agent's design. A message `expect` is `{"behavior": "execute", "meanings": […]}`, `{"behavior": "ask", "ask_about": amount|category|currency|which_expense|date|other}` or `{"behavior": "decline", "reason": out_of_scope|permission}`. The meanings are `record`, `total`, `breakdown`, `compare`, `find`, `list`, `budget_left`, `set_limit`, `change` (target = a setup ref), `remove`, `confirm`, `cancel` and `advice`. Values: currency `unspecified` (the base currency), `old_pound`, `new_pound`, `dollar`; date `today`, `days_ago:N`, `weekday:<day>` (the latest such day before today); period a keyword of §7.4 or `month:N` (the latest month N not in the future); member `أبو سامر`, `أم سامر` or `self`. `eval/expectations.py` turns the meanings into tool calls (§9.3).
-- **GP1's sentences** name no currency and no date, checked by script: they are `unspecified` and `today`. The one doubtful sentence is `GP1-E108` ("كهربا الشهر الماضي"), which names the month a bill was for. Their categories are GP1's own and sometimes follow other rules than the generation specification: gas and heating diesel under فواتير (`GP1-E037`, `E053`, `E093`, `E123`), car repair under صيانة (`E032`) but car servicing under بنزين ومواصلات (`E147`), phone repair under صيانة (`E106`, while `G-E043` puts it under متفرقات). They stay as they are and are reported as findings. GP1's sentences have no متفرقات item.
+- **GP1's sentences** name no currency and no date, checked by script: they are `unspecified` and `today`. The one doubtful sentence is `GP1-E108` ("كهربا الشهر الماضي"), which names the month a bill was for. Their categories are GP1's own; the one that broke the student's rule, `E032` (car repair under صيانة, while `E147` puts car servicing under بنزين ومواصلات), was changed in labels version 2, and `eval/tests/test_datasets.py` still checks every sentence against GP1's file once that change is undone. GP1's sentences have no متفرقات item.
 - **Pilot questions** (`source` = `pilot`) were written by Claude Code to try the machinery in step 8a. They are never part of the final set; `eval/questions.py` refuses a pilot question in any file whose name does not start with `pilot_`. Their results say whether the experiment works, not how the systems compare.
 - **The 10 numeric types** (`eval/questions.py`): total of this month; category this month; total of last month; category last month; total of a month given by name or number (its latest occurrence not in the future); difference between this month and last month; remaining budget of a category this month; top category this month and its amount; category over the last 3 months; total of this week. Periods follow §7.4: the week starts on Saturday, and the last 3 months are the current month and the two before it.
 - Test items are fixed before any experiment and checked by `eval/tests/test_datasets.py` for overlap, after normalisation, with the prompt's example, the chat page's examples and the pilot questions. One overlap is accepted: `GP1-E001` ("دفعت 5000 بنزين") is also the chat page's first example (step 9a). That example never reaches the model, and GP1's file is frozen.
@@ -793,6 +806,22 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 ---
 
 ## 14. Changes
+
+### Version 2.2 (13 December 2026)
+
+Labels version 2, before any official run:
+- **§9.1:** one category rule for home energy (→ فواتير), cars and transport (→ بنزين ومواصلات) and repairs to the
+  home and its devices (→ صيانة), the student's own rule in GP1's sentences, and the six labels it changed. No text
+  changed; neither the agent nor the generation specification changed.
+- **Decision of the student:** apply that rule to every item and setup expense, because the generated items had
+  followed GP1's code keywords instead; keep the old values in the items; leave `generation_spec.txt` as it was.
+- **Decisions taken in this step:**
+  - `label_change` is a list of {field, old, new, rule, date}, so that an item could hold more than one change; the
+    field is a path such as `turns[0].expect.meanings[2].category` or `setup[ref=a].category`.
+  - The same list lives in `eval/datasets.py` (`LABEL_CHANGES`), applied by `python -m eval.datasets --relabel`,
+    which refuses a value that is not the expected old one and refuses to run twice.
+  - `GP1-E053` ("عبيت مازوت", no purpose named) keeps فواتير, which fits rule 1.
+  - The test of GP1's sentences compares them with GP1's file after undoing the label changes.
 
 ### Version 2.1 (12 December 2026)
 

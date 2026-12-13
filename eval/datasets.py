@@ -9,7 +9,8 @@ calls. Relative dates and months are resolved against a fixed day for RQ1 (step 
     backend\\.venv\\Scripts\\python -m eval.datasets --inspect
 
 --build and --manifest were run once, on 12 December 2026 (README.md written in between), and refuse or must not be
-run again on frozen files. --inspect prints the
+run again on frozen files. --relabel applied version 2 of the labels once, on 13 December 2026 (`LABEL_CHANGES`), and
+refuses to run twice; --manifest was then run again. --inspect prints the
 distributions and anything that looks inconsistent, and changes nothing.
 """
 import argparse
@@ -35,6 +36,23 @@ NUMERIC = DATA_DIR / "numeric_questions.jsonl"
 MANIFEST = DATA_DIR / "manifest.json"
 FROZEN_ON = "2026-12-12"
 EVALUATED_COMMIT = "9a708b30dbdff972f1d7ccb9966eb2244d5107ce"  # decision A: the agent of version 2.0, 14 tools
+# Version 2 of the labels (13 December 2026, before any official run): one category rule, the student's own rule in
+# GP1's sentences. 1: home energy → فواتير (gas cylinder, heating diesel, generator fuel, ampere subscription).
+# 2: everything about the car and getting around → بنزين ومواصلات (fuel, oil, tyres, repair, servicing).
+# 3: repairs to the home and its devices → صيانة (plumber, electrician, painter, installations, phone, appliances).
+LABELS_VERSION = 2
+LABELS_CHANGED_ON = "2026-12-13"
+CATEGORY_RULES = {1: "home energy → فواتير", 2: "car and transport → بنزين ومواصلات",
+                  3: "home and device repairs → صيانة"}
+# (file, item id, field path, old, new, rule). Only labels change: never a text.
+LABEL_CHANGES = [
+    ("expenses.jsonl", "GP1-E032", "expected.category", "صيانة", "بنزين ومواصلات", 2),
+    ("expenses.jsonl", "G-E029", "expected.category", "بنزين ومواصلات", "فواتير", 1),
+    ("expenses.jsonl", "G-E037", "expected.category", "بنزين ومواصلات", "فواتير", 1),
+    ("expenses.jsonl", "G-E043", "expected.category", "متفرقات", "صيانة", 3),
+    ("tool_cases.jsonl", "G-C26", "turns[0].expect.meanings[2].category", "بنزين ومواصلات", "فواتير", 1),
+    ("tool_cases.jsonl", "G-C34", "setup[ref=a].category", "بنزين ومواصلات", "فواتير", 1),
+]
 GP1_DATASET = ROOT / "baseline" / "evaluation" / "test_dataset.csv"
 REVIEW_FILE = "review/generated_review_2026-12-12.xlsx"
 
@@ -337,7 +355,10 @@ def write_manifest() -> dict[str, Any]:
         if name.endswith(".jsonl"):
             entry["items"] = len(read_jsonl(path))
         files[name] = entry
-    manifest = {"frozen_on": FROZEN_ON, "evaluated_commit": EVALUATED_COMMIT, "files": files}
+    manifest = {"frozen_on": FROZEN_ON, "evaluated_commit": EVALUATED_COMMIT, "labels_version": LABELS_VERSION,
+                "labels_changed_on": LABELS_CHANGED_ON,
+                "labels_note": "version 2: one category rule for home energy, cars and repairs; each changed item "
+                               "keeps its old value in label_change (README.md)", "files": files}
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     return manifest
 
@@ -354,6 +375,63 @@ def build(source: Path) -> None:
     shutil.copyfile(source / "generation_spec.txt", DATA_DIR / "generation_spec.txt")
     (DATA_DIR / "review").mkdir(exist_ok=True)
     shutil.copyfile(source / "review_2026-12-12.xlsx", DATA_DIR / REVIEW_FILE)
+
+
+# ---------- labels version 2: the one category rule ----------
+
+_PATH_PART = re.compile(r"^(\w+)(?:\[(\d+)\]|\[ref=(\w+)\])?$")
+
+
+def _locate(item: dict[str, Any], path: str) -> tuple[dict[str, Any], str]:
+    """The dict that holds the field named by `path` ("expected.category", "turns[0].expect.meanings[2].category",
+    "setup[ref=a].category"), and the field's key."""
+    node: Any = item
+    *parents, key = path.split(".")
+    for part in parents:
+        name, index, ref = _PATH_PART.match(part).groups()
+        node = node[name]
+        if index is not None:
+            node = node[int(index)]
+        elif ref is not None:
+            node = next(row for row in node if row["ref"] == ref)
+    return node, key
+
+
+def relabel(item: dict[str, Any], changes: list[tuple]) -> dict[str, Any]:
+    """Apply version 2's changes to one item and keep each old value in `label_change`. Refuses a field whose value
+    is not the expected old one, so a change can never be applied twice or to the wrong item."""
+    for _file, _id, path, old, new, rule in changes:
+        node, key = _locate(item, path)
+        if node[key] != old:
+            raise ValueError(f"{item['id']}: {path} is {node[key]!r}, expected {old!r}")
+        node[key] = new
+        item.setdefault("label_change", []).append(
+            {"field": path, "old": old, "new": new, "rule": rule, "date": LABELS_CHANGED_ON})
+    return item
+
+
+def original_labels(item: dict[str, Any]) -> dict[str, Any]:
+    """The item as it was before any label change: for checking it against its source."""
+    original = json.loads(json.dumps(item, ensure_ascii=False))
+    for change in reversed(original.pop("label_change", [])):
+        node, key = _locate(original, change["field"])
+        node[key] = change["old"]
+    return original
+
+
+def apply_label_changes() -> None:
+    """The one-off relabelling of 13 December 2026. Only the changed lines are rewritten; every other line stays
+    byte for byte the same."""
+    for name in ("expenses.jsonl", "tool_cases.jsonl"):
+        path = DATA_DIR / name
+        items = read_jsonl(path)
+        for item in items:
+            mine = [change for change in LABEL_CHANGES if change[0] == name and change[1] == item["id"]]
+            if mine:
+                if "label_change" in item:
+                    raise ValueError(f"{item['id']} was already relabelled")
+                relabel(item, mine)
+        _write_jsonl(path, items)
 
 
 # ---------- inspection (task 8 of step 8c): prints, changes nothing ----------
@@ -428,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build", action="store_true", help="create the frozen files once, from --source")
     parser.add_argument("--source", type=Path, help="the folder with the reviewed files")
+    parser.add_argument("--relabel", action="store_true", help="apply LABEL_CHANGES once (labels version 2)")
     parser.add_argument("--manifest", action="store_true", help="write manifest.json once README.md exists too")
     parser.add_argument("--inspect", action="store_true", help="print distributions and suspicious labels")
     args = parser.parse_args(argv)
@@ -435,6 +514,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.source:
             parser.error("--build needs --source")
         build(args.source)
+    if args.relabel:
+        apply_label_changes()
     if args.manifest:
         print(json.dumps(write_manifest(), ensure_ascii=False, indent=1))
     if args.inspect:
