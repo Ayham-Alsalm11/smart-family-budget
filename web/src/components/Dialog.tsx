@@ -41,8 +41,11 @@ export default function Dialog({ title, onClose, children, role = "dialog" }: Pr
 }
 
 /** The two buttons at the bottom of a dialog. */
-export function DialogButtons({ confirm, onCancel, busy = false, danger = false, submit = false, onConfirm }: {
+export function DialogButtons({
+  confirm, onCancel, busy = false, danger = false, submit = false, onConfirm, cancel = "إلغاء",
+}: {
   confirm: string; onCancel: () => void; busy?: boolean; danger?: boolean; submit?: boolean; onConfirm?: () => void;
+  cancel?: string;
 }) {
   return (
     <div className="mt-4 flex gap-2">
@@ -52,7 +55,7 @@ export function DialogButtons({ confirm, onCancel, busy = false, danger = false,
         {busy ? "لحظة…" : confirm}
       </button>
       <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100">
-        إلغاء
+        {cancel}
       </button>
     </div>
   );
