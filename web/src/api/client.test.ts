@@ -1,13 +1,15 @@
 /**
  * The API client (docs/ARCHITECTURE.md §8, §10): the token on every request, one Arabic message per error, and the
- * /goals functions.
+ * functions of the pages of step 9b.
  */
 import { describe, expect, it, vi } from "vitest";
 
 import { apiError, json, sent, stubFetch } from "../test/http";
 import { getToken, saveToken } from "../auth/session";
 import {
-  API_URL, ApiError, cancelGoal, createGoal, getGoals, getMe, login, MESSAGES, sendMessage, setUnauthorizedHandler,
+  API_URL, ApiError, cancelGoal, changeRole, createGoal, createInvite, deleteExpense, getBudgets, getExpenses, getGoals,
+  getInvites, getMe, getMembers, getSummary, login, MESSAGES, removeMember, revokeInvite, sendMessage, setBudget,
+  setUnauthorizedHandler, updateExpense, updateFamily,
 } from "./client";
 
 async function failure(call: () => Promise<unknown>): Promise<ApiError> {
@@ -128,5 +130,53 @@ describe("savings goals", () => {
     stubFetch(() => apiError(403, "forbidden", "only a manager can create savings goals"));
     const error = await failure(() => createGoal({ name: "رحلة", target_amount: 1000000, deadline: "2027-07" }));
     expect(error.message).toBe(MESSAGES.forbidden);
+  });
+});
+
+describe("the paths of the step 9b pages", () => {
+  it("sends each request to its path, with its method, body and filters", async () => {
+    saveToken("t");
+    const fake = stubFetch(() => json(200, { members: [], invites: [], expenses: [] }));
+    await getSummary("2026-11");
+    await getSummary();
+    await getExpenses({ period: "2026-11", category: "صحة", member: "", limit: 50, offset: 0 });
+    await updateExpense(7, { amount: 6000 });
+    await deleteExpense(7);
+    await getBudgets("2026-12");
+    await setBudget({ category: "صحة", amount: 100000 });
+    await getMembers();
+    await changeRole(3, "manager");
+    await removeMember(3);
+    await createInvite("member");
+    await getInvites();
+    await revokeInvite(9);
+    await updateFamily({ usd_rate: 120 });
+    const calls = fake.mock.calls.map((_, n) => {
+      const { url, init, body } = sent(fake, n);
+      return [init.method ?? "GET", url.replace(API_URL, ""), body];
+    });
+    expect(calls).toEqual([
+      ["GET", "/summary?month=2026-11", undefined],
+      ["GET", "/summary", undefined],
+      ["GET", `/expenses?period=2026-11&category=${encodeURIComponent("صحة")}&limit=50&offset=0`, undefined],
+      ["PATCH", "/expenses/7", { amount: 6000 }],
+      ["DELETE", "/expenses/7", undefined],
+      ["GET", "/budgets?month=2026-12", undefined],
+      ["PUT", "/budgets", { category: "صحة", amount: 100000 }],
+      ["GET", "/members", undefined],
+      ["PUT", "/members/3/role", { role: "manager" }],
+      ["DELETE", "/members/3", undefined],
+      ["POST", "/invites", { role: "member" }],
+      ["GET", "/invites", undefined],
+      ["DELETE", "/invites/9", undefined],
+      ["PUT", "/family", { usd_rate: 120 }],
+    ]);
+  });
+
+  it("a 409 keeps the server's own Arabic text", async () => {
+    saveToken("t");
+    stubFetch(() => apiError(409, "conflict", "لا يمكن إزالة آخر مسؤول نشط في العائلة."));
+    const error = await failure(() => removeMember(1));
+    expect(error.message).toBe("لا يمكن إزالة آخر مسؤول نشط في العائلة.");
   });
 });

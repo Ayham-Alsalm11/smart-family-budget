@@ -138,6 +138,115 @@ export interface NewGoal {
   currency?: Currency;
 }
 
+/** A category of a month against its effective limit (check_budget). `percent_used` is null when the limit is 0. */
+export interface BudgetRow {
+  category: string;
+  spent: number;
+  limit: number;
+  limit_source: BudgetSource;
+  remaining: number;
+  percent_used: number | null;
+  status: "ok" | "warning" | "over";
+}
+
+/** A category spending clearly more than its usual (§7.2): month to date against the earlier months' average. */
+export interface TrendAlert {
+  category: string;
+  spent: number;
+  average: number;
+  change_percent: number;
+}
+
+/** GET /summary: the month's report, its budget alerts, the active goals and the trend alerts (§8). */
+export interface Summary {
+  month: string;
+  income: number;
+  total: number;
+  remaining: number;
+  spent_percent: number | null;
+  categories: BudgetRow[];
+  alerts: BudgetAlert[];
+  currency: Currency;
+  goals: Goal[];
+  trend_alerts: TrendAlert[];
+}
+
+export interface Expense {
+  id: number;
+  member_id: number;
+  category: string;
+  amount: number;
+  currency: Currency;
+  amount_base: number;
+  rate_to_base: number;
+  description: string;
+  expense_date: string;
+  goal_id: number | null;
+  created_by_agent: boolean;
+  embedded: boolean;
+}
+
+/**
+ * The filters GET /expenses understands: `period` is a keyword (this_month …) or YYYY-MM; `start` and `end` a range;
+ * `member` an id, username, name or "me", and a member may only name themselves.
+ */
+export interface ExpenseFilters {
+  period?: string;
+  start?: string;
+  end?: string;
+  category?: string;
+  member?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ExpenseList {
+  period: { start: string; end: string } | null;
+  expenses: Expense[];
+  limit: number;
+  offset: number;
+}
+
+export interface ExpenseChanges {
+  amount?: number;
+  category?: string;
+  currency?: Currency;
+  date?: string;
+  description?: string;
+}
+
+/** Where a limit comes from: this month only, every month, or the income × the category's percentage. */
+export type BudgetSource = "month" | "recurring" | "income_percent";
+
+export interface BudgetsReply {
+  month: string;
+  currency: Currency;
+  budgets: { category: string; limit: number; source: BudgetSource }[];
+}
+
+/** PUT /budgets: without `month` the limit applies to every month. */
+export interface BudgetInput {
+  category: string;
+  amount: number;
+  month?: string;
+  currency?: Currency;
+}
+
+export interface Invite {
+  id: number;
+  code: string;
+  role: Role;
+  created_by: number;
+  expires_at: string;
+}
+
+export interface FamilyChanges {
+  name?: string;
+  monthly_income?: number;
+  base_currency?: Currency;
+  usd_rate?: number;
+}
+
 export interface RegisterFamilyInput {
   family_name: string;
   monthly_income: number;
@@ -174,6 +283,16 @@ const FIELD_NAMES: Record<string, string> = {
   password: "كلمة المرور",
   code: "كود الدعوة",
   message: "الرسالة",
+  amount: "المبلغ",
+  category: "الفئة",
+  currency: "العملة",
+  date: "التاريخ",
+  description: "الوصف",
+  month: "الشهر",
+  target_amount: "المبلغ المستهدف",
+  deadline: "الموعد",
+  usd_rate: "سعر الدولار",
+  role: "الدور",
 };
 
 const ARABIC = /[؀-ۿ]/;
@@ -232,7 +351,7 @@ export function setUnauthorizedHandler(handler: () => void): void {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
 }
 
@@ -304,7 +423,72 @@ export function cancelAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/cancel`, { method: "POST" });
 }
 
-/** Every goal of the family, active ones first. The goals page comes in step 9b. */
+/** `?a=1&b=2` from the values that are set; empty when none is. */
+function query(values: Record<string, string | number | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+export function getSummary(month?: string): Promise<Summary> {
+  return request(`/summary${query({ month })}`);
+}
+
+export function getExpenses(filters: ExpenseFilters = {}): Promise<ExpenseList> {
+  return request(`/expenses${query({ ...filters })}`);
+}
+
+export function updateExpense(id: number, changes: ExpenseChanges): Promise<Expense> {
+  return request(`/expenses/${id}`, { method: "PATCH", body: changes });
+}
+
+export function deleteExpense(id: number): Promise<Expense> {
+  return request(`/expenses/${id}`, { method: "DELETE" });
+}
+
+export function getBudgets(month?: string): Promise<BudgetsReply> {
+  return request(`/budgets${query({ month })}`);
+}
+
+export function setBudget(input: BudgetInput): Promise<{ category: string; month: string | null; monthly_limit: number; currency: Currency }> {
+  return request("/budgets", { method: "PUT", body: input });
+}
+
+export async function getMembers(): Promise<Member[]> {
+  const data = await request<{ members: Member[] }>("/members");
+  return data.members;
+}
+
+export function changeRole(id: number, role: Role): Promise<Member> {
+  return request(`/members/${id}/role`, { method: "PUT", body: { role } });
+}
+
+/** Stops the member: nothing is deleted, and their expenses stay in every total (§5). */
+export function removeMember(id: number): Promise<Member> {
+  return request(`/members/${id}`, { method: "DELETE" });
+}
+
+export function createInvite(role: Role): Promise<Invite> {
+  return request("/invites", { method: "POST", body: { role } });
+}
+
+export async function getInvites(): Promise<Invite[]> {
+  const data = await request<{ invites: Invite[] }>("/invites");
+  return data.invites;
+}
+
+export function revokeInvite(id: number): Promise<{ id: number; revoked: boolean }> {
+  return request(`/invites/${id}`, { method: "DELETE" });
+}
+
+export function updateFamily(changes: FamilyChanges): Promise<Family> {
+  return request("/family", { method: "PUT", body: changes });
+}
+
+/** Every goal of the family, active ones first. */
 export async function getGoals(): Promise<Goal[]> {
   const data = await request<{ goals: Goal[] }>("/goals");
   return data.goals;
