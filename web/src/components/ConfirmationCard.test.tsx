@@ -22,7 +22,7 @@ const EDIT: PendingAction = { ...DELETE, action: "edit_expense", changes: { amou
 describe("confirmation card", () => {
   it("shows the expense and the 10 minutes", () => {
     render(<ConfirmationCard pending={EDIT} />);
-    expect(screen.getByText(/5,000 ليرة سورية قديمة · بنزين ومواصلات/)).toBeInTheDocument();
+    expect(screen.getByText(/5,000 ليرة قديمة · بنزين ومواصلات/)).toBeInTheDocument();
     expect(screen.getByText("المبلغ ← 6,000")).toBeInTheDocument();
     expect(screen.getByText(/ينتهي هذا الطلب خلال 10 دقائق/)).toBeInTheDocument();
   });

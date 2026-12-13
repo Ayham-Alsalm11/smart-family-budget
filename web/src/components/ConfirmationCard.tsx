@@ -6,12 +6,13 @@
  * «لا» in the chat, which stays possible. A card of an earlier message carries its action's `status`: when that is no
  * longer `pending`, the card opens disabled, with its outcome.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   ApiError, cancelAction, confirmAction, MESSAGES, type ActionResult, type ActionStatus, type PendingAction,
 } from "../api/client";
-import { CURRENCY_NAMES, formatAmount } from "./format";
+import DateText from "./DateText";
+import { currencyName, formatAmount } from "./format";
 
 const FIELD_NAMES: Record<string, string> = {
   amount: "المبلغ",
@@ -31,9 +32,10 @@ function conflictMessage(serverMessage: string): string {
   return EXPIRED;
 }
 
-function changeValue(field: string, value: unknown): string {
+function changeValue(field: string, value: unknown): ReactNode {
   if (field === "amount" && typeof value === "number") return formatAmount(value);
-  if (field === "currency" && typeof value === "string") return CURRENCY_NAMES[value as keyof typeof CURRENCY_NAMES] ?? value;
+  if (field === "currency" && typeof value === "string") return currencyName(value);
+  if (field === "date" && typeof value === "string") return <DateText value={value} />;
   return String(value);
 }
 
@@ -83,8 +85,8 @@ export default function ConfirmationCard({ pending, onAnswered }: Props) {
     >
       <p className="font-semibold">{deleting ? "تأكيد حذف المصروف" : "تأكيد تعديل المصروف"}</p>
       <p className="mt-1 text-slate-700">
-        {formatAmount(expense.amount)} {CURRENCY_NAMES[expense.currency] ?? expense.currency} · {expense.category} ·{" "}
-        <span dir="ltr">{expense.expense_date}</span>
+        {formatAmount(expense.amount)} {currencyName(expense.currency)} · {expense.category} ·{" "}
+        <DateText value={expense.expense_date} />
         {expense.description && ` · ${expense.description}`}
       </p>
       {!deleting && pending.changes && (

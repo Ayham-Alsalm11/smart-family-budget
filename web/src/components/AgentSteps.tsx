@@ -1,6 +1,9 @@
 /**
  * The agent-steps panel under a reply (docs/ARCHITECTURE.md §8 `steps[]`, §10), folded by default: each tool call with
  * its status in colour, its time and its arguments. It shows the committee what the agent did to answer.
+ *
+ * The arguments stay left to right as JSON, but in the Arabic font: a monospace font has no Arabic joining forms, so
+ * "بنزين" was shown as separate letters (step 9b, decision G1).
  */
 import { useId, useState } from "react";
 
@@ -40,7 +43,7 @@ export default function AgentSteps({ steps }: { steps: Step[] }) {
                 </span>
                 <span className="text-xs text-slate-500" dir="ltr">{step.latency_ms} ms</span>
               </div>
-              <pre dir="ltr" className="mt-1 overflow-x-auto whitespace-pre-wrap break-all text-left text-xs text-slate-600">
+              <pre dir="ltr" data-font="arabic" className="mt-1 overflow-x-auto whitespace-pre-wrap break-words text-left font-sans text-xs text-slate-600">
                 {JSON.stringify(step.arguments)}
               </pre>
             </div>
