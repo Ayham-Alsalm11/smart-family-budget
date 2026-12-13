@@ -11,6 +11,7 @@ import RequireAuth from "./auth/RequireAuth";
 import AppLayout from "./components/AppLayout";
 import { Loading } from "./components/Page";
 import ChatPage from "./pages/ChatPage";
+import ExpensesPage from "./pages/ExpensesPage";
 import JoinPage from "./pages/JoinPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -33,6 +34,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/dashboard" element={<Suspense fallback={<Loading />}><DashboardPage /></Suspense>} />
         </Route>
       </Route>
