@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.2 · 13 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.3 · 13 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -670,13 +670,13 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 
 ## 10. Web interface (React)
 
-- **Stack:** React + Vite + TypeScript, Tailwind CSS with `dir="rtl"`, React Router and react-markdown; Recharts comes with the dashboard in step 9. Every version is pinned exactly in `web/package.json`, with `package-lock.json` committed.
-- **Pages (the plan):**
+- **Stack:** React + Vite + TypeScript, Tailwind CSS with `dir="rtl"`, React Router, react-markdown, and Recharts 3.11.3 (with its peer react-is 19.3.1) for the dashboard since step 9b. Every version is pinned exactly in `web/package.json`, with `package-lock.json` committed.
+- **Pages** (all built by step 9b):
   - Login / create family / join with code.
   - **Chat** with confirm and cancel buttons and a collapsible **agent steps** panel.
   - **Dashboard:** income, spent, remaining, category bars against limits, alerts, goals.
   - **Expenses** table with filters, edit and delete.
-  - **Budgets** (manager).
+  - **Budgets:** everyone reads, a manager sets.
   - **Goals.**
   - **Family:** members, invites, roles, income, USD rate.
 - **Visibility:** the UI hides what a role cannot do, but the server is the authority (§5).
@@ -733,8 +733,52 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 - `client.ts` has `getGoals`, `createGoal` and `cancelGoal`; the goals page comes in step 9b.
 - **Tests:** 41 Vitest tests.
 
-**Left for step 9:** the dashboard (with Recharts), the expenses table with edit and delete, budgets, goals and the
-family page (members, invites, roles, income, USD rate), and their API calls in `client.ts`.
+**Decisions of step 9b**
+- **A. The chat stays the first page** after login, because it is the heart of the project. The navigation offers
+  المحادثة، لوحة الشهر، المصاريف، الميزانيات، الأهداف, and العائلة to a manager only; what a role cannot do is hidden,
+  and the server stays the authority (§5).
+- **B. The month dashboard** (`GET /summary?month=`): a month picker starting on the server's current month; three
+  cards (income, spent, remaining); the categories against their limits in Recharts bars, teal below 80 %, amber from
+  80 %, red from 100 %, and grey without a percentage for a category with no limit; budget alerts with the same
+  `AlertBar` as the chat, and trend alerts in words ("صرف [الفئة] هالشهر أعلى بـ X% من المعتاد"); the active goals with
+  a progress bar; a friendly empty month.
+- **C. Expenses** (`GET /expenses`, `PATCH`, `DELETE`): filters the path supports (a period or a month, a category,
+  and a member for a manager); an edit in a small form; a deletion confirmed inside the page ("بدك تحذف هالمصروف؟"), never
+  `window.confirm`; a member sees only what the server returns; no adding from the table, on purpose: a line above it
+  says expenses are added in the chat.
+- **D. Budgets** (`GET /budgets`, `PUT /budgets`): everyone sees the effective limits and their source in Arabic
+  ("لهذا الشهر"، "كل شهر"، "نسبة من الدخل"); only a manager changes them.
+- **E. Goals** (`GET`, `POST`, `DELETE /goals`): everyone sees the name, saved, remaining, needed each month, months
+  left, on track or not, reached or not; only a manager creates and cancels; the deadline is YYYY-MM or YYYY-MM-DD, as
+  the server accepts.
+- **F. The family page** (manager only, hidden from a member): members with a role change and a removal confirmed in
+  the page; invites with a role, the code large with a copy button, and the open invites with a revoke; the family
+  settings (`PUT /family`: name, income, base currency, dollar rate). The server's 409 texts are shown as they are.
+- **G. Three fixes from the student's trial:** (1) the JSON of the agent-steps panel stays left to right but uses the
+  Arabic font, because a monospace font has no Arabic joining forms ("ب ن ز ي ن"); (2) every date is YYYY-MM-DD and
+  isolated left to right (`<bdi dir="ltr">`, and Unicode isolates around dates inside the agent's text), because an
+  Arabic line had turned 2026-11-17 into 17-11-2026; (3) one currency name for the whole interface, as the server writes
+  it: "ليرة قديمة"، "ليرة جديدة"، "دولار" (`currencyName` in `format.ts`).
+- **H. Numbers as the server writes them:** Western digits with thousands separators.
+
+**Built in step 9b**
+- **Frame:** the six pages in the navigation by role; the layout loads the profile once and hands it, with a reload,
+  to the pages through the router's outlet context, so no state library is needed. A shared `Page` frame (title,
+  note, loading, refusal) and an in-page `Dialog` for forms and confirmations.
+- **`client.ts`:** `getSummary`, `getExpenses`, `updateExpense`, `deleteExpense`, `getBudgets`, `setBudget`,
+  `getMembers`, `changeRole`, `removeMember`, `createInvite`, `getInvites`, `revokeInvite` and `updateFamily`, with their
+  types, and the Arabic names of their fields for a 422.
+- **Dashboard** (`/dashboard`): as B; the bars are drawn with Recharts and the same numbers are listed beside them, so
+  they can be read without the picture. The page is loaded lazily, so the chat does not carry the chart library
+  (main bundle about 430 kB, dashboard about 420 kB).
+- **Expenses** (`/expenses`): as C; 50 rows at a time with "عرض المزيد"; the member's name, for a manager, comes from
+  `GET /members`; an edit sends only the fields that changed.
+- **Budgets** (`/budgets`) and **Goals** (`/goals`): as D and E; a limit can be set for every month or for the chosen
+  month only, in any of the three currencies; cancelled goals stay listed.
+- **Family** (`/family`): as F; a member who opens the address gets a short note and no request is sent.
+- **Tests:** 76 Vitest tests, with a fake `fetch` that answers by method and path.
+- **No backend change was needed:** every page uses paths that existed. The 12 category names are kept in
+  `web/src/components/categories.ts` for the filters and forms, since no path lists them; the server checks every name.
 
 ---
 
@@ -806,6 +850,32 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 ---
 
 ## 14. Changes
+
+### Version 2.3 (13 December 2026)
+
+Step 9b, the full web interface, while the official RQ2 and RQ1 runs were going on (nothing under `backend/`,
+`eval/`, `data/eval/` or `results/` changed):
+- **§10:** the stack with Recharts, the pages as built, the decisions A–H, and what was built.
+- **Decisions of the student for this step:** A–H of §10.
+- **Decisions taken in step 9b:**
+  - Recharts 3.11.3 (published 29 November 2026), with its peer react-is pinned at 19.3.1, the version of React.
+  - The dashboard is loaded lazily, because Recharts doubled the single bundle and Vite warned about its size.
+  - The month pickers start on the month the server returns, not the browser's date, so `AGENT_TODAY` is respected.
+  - The dashboard lists the categories with spending or a limit set by a manager; the others are counted in one line.
+    A limit of zero has no percentage and a grey bar.
+  - The bars are drawn left to right inside the right-to-left page, with the category names on the right, and the
+    numbers are repeated in a list beside the chart.
+  - Trend alerts use a light blue bar, apart from the amber and red of the budget alerts.
+  - Expenses: the period choices are this month (the default), last month, the last 3 months, this year, a chosen
+    month, or everything; 50 rows at a time.
+  - A budget limit may be 0 (the server accepts it); a goal's deadline is checked against YYYY-MM or YYYY-MM-DD before
+    sending.
+  - Removing a member says it stops the account and keeps their expenses (§5); the dialog's dismiss button is "رجوع"
+    where the action itself is a cancellation, so the two never read the same.
+  - Family settings send only the fields that changed, and the frame reloads the profile after saving.
+  - The profile reaches the pages through the router's outlet context; the 12 category names are copied into the web
+    code, because no path lists them.
+  - Lines of Tailwind classes are left long, as in step 9a; there is no formatter in the project.
 
 ### Version 2.2 (13 December 2026)
 
