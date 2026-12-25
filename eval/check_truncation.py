@@ -35,6 +35,11 @@ def choose_sentences(path: Path = DATASET, count: int = SENTENCES) -> list[dict[
 
 
 def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Totals of one reasoning level: sentences, valid JSON, answers cut at max_tokens, crashes, and token counts.
+
+    Means and maxima of the token counts use only the items that finished (an item that crashed has no finish reason);
+    they are None when no item finished.
+    """
     finished = [item for item in items if item["finish_reason"]]
     return {
         "sentences": len(items),
@@ -49,6 +54,7 @@ def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def markdown(report: dict[str, Any]) -> str:
+    """The report as summary.md: one table of the levels, then one row per sentence with its result at each level."""
     lines = [f"# GP1 truncation check, {report['started']}", "",
              f"Model `{report['model']}`, `max_tokens` 200, {SENTENCES} sentences through `parse_expense` (§3.1).", "",
              "| Level | Valid JSON | Cut at max_tokens | Crashes | Reasoning tokens (mean / max) | Largest completion | Tokens |",
@@ -70,6 +76,11 @@ def markdown(report: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    """Runs the check at each level of LEVELS through GP1's own process (gp1_truncation.py) and writes the report.
+
+    Returns 0, or 1 when the Groq key is missing; stops at the first level whose GP1 process fails and returns its exit
+    code. summary.md is written in every case after the levels were tried.
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     settings = get_settings()

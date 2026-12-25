@@ -24,6 +24,7 @@ PILOT_SOURCE = "pilot"
 
 
 def records_frame(records: dict[str, Any]) -> pd.DataFrame:
+    """The records file's expenses as a pandas frame (date, category, amount), with real dates."""
     frame = pd.DataFrame(records["expenses"], columns=["date", "category", "amount"])
     frame["date"] = pd.to_datetime(frame["date"])
     return frame

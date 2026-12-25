@@ -20,6 +20,9 @@ from src.rag.retriever import FinancialRetriever  # noqa: E402
 
 
 def main() -> int:
+    """Reads the records file named by argv[1], writes family 1 and its expenses with GP1's models, then stores one
+    vector per expense with GP1's retriever. Prints {"expenses", "vectors"} as its last line; returns 0 when they
+    are equal, 1 otherwise. Exits with a message if the family is not id 1 or Ollama is not available to GP1."""
     with open(sys.argv[1], encoding="utf-8") as file:
         records = json.load(file)
 

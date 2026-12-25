@@ -37,6 +37,8 @@ _DOTS_AS_THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 @dataclass(frozen=True)
 class Number:
+    """A number found in a reply: its value, the precision it was written with (`step`), and whether it was a
+    percentage."""
     value: Decimal
     step: Decimal  # the precision it is written with: 1 for "182500", 1000 for "183 ألف", 100000 for "1.2 مليون"
     percent: bool = False
@@ -47,6 +49,7 @@ def _expand_million_and_thousands(match: re.Match) -> str:
 
 
 def _normalised(text: str) -> str:
+    """The text with Arabic digits, dates, list numbers and spoken millions rewritten, ready for _NUMBER."""
     text = _DATES.sub(" ", (text or "").translate(_DIGITS))
     text = _LIST_NUMBER.sub("", text)
     text = _MILLION_AND_THOUSANDS.sub(_expand_million_and_thousands, text)
@@ -56,6 +59,7 @@ def _normalised(text: str) -> str:
 
 
 def extract_numbers(text: str) -> list[Number]:
+    """Every number written in the reply, in order, as Number values with the precision each was written with."""
     numbers = []
     for match in _NUMBER.finditer(_normalised(text)):
         digits, word, percent = match.groups()
@@ -70,6 +74,7 @@ def extract_numbers(text: str) -> list[Number]:
 
 
 def _rounds_to(number: Number, reference: Decimal) -> bool:
+    """True if the reference, rounded half up to the number's precision, equals the number (the lenient rule)."""
     units = (reference / number.step).quantize(Decimal(1), rounding=ROUND_HALF_UP)
     return units * number.step == number.value
 

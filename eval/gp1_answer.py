@@ -21,6 +21,11 @@ DAILY_QUOTA_EXIT = 2
 
 
 def answer(engine: Any, log: gp1_http.RequestLog, question: dict[str, Any], undo: Any = None) -> dict[str, Any]:
+    """Asks GP1 one question and returns the line written for it: the reply, GP1's own reply type, the error if any, the
+    HTTP calls with their timing, and the amounts of any expense GP1 added (removed again by `undo`).
+
+    Never raises: an exception inside GP1 is a failure of the system, recorded in `error`.
+    """
     log.calls.clear()
     started = time.perf_counter()
     reply, kind, error = "", "exception", None
@@ -40,6 +45,8 @@ def answer(engine: Any, log: gp1_http.RequestLog, question: dict[str, Any], undo
 
 
 def _undo_writes(engine: Any, newest_id: int, session_factory: Any, expense_model: Any) -> Any:
+    """A function that deletes every expense newer than `newest_id`, from GP1's database and its Chroma collection,
+    and returns their amounts: a question taken for an expense must not change the records of later ones."""
     def undo() -> list[float]:
         session = session_factory()
         added = session.query(expense_model).filter(expense_model.id > newest_id).all()
@@ -55,6 +62,8 @@ def _undo_writes(engine: Any, newest_id: int, session_factory: Any, expense_mode
 
 
 def main() -> int:
+    """Answers the questions not yet in --out, appending one line each. Returns 0, 1 if Ollama is not ready for GP1,
+    or DAILY_QUOTA_EXIT (2) when the daily quota is reached."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--questions", required=True)
     parser.add_argument("--out", required=True)

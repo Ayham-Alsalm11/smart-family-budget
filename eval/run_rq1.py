@@ -67,12 +67,14 @@ class DailyQuota(Exception):
 
 
 def read_items(path: Path) -> list[dict[str, Any]]:
+    """The lines of an items.jsonl written so far; an empty list if the file does not exist yet."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _daily(error: LLMError) -> bool:
+    """True for a 429 whose retry-after is longer than the client waits: the daily quota, not the minute's limit."""
     return isinstance(error, LLMRateLimitError) and (error.retry_after or 0) > MAX_RETRY_WAIT
 
 
@@ -96,6 +98,7 @@ def agent_check(reference: str = EVALUATED_COMMIT) -> dict[str, Any]:
 
 
 def git_commit() -> str:
+    """The commit checked out now (HEAD), recorded in each run segment."""
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
@@ -124,6 +127,12 @@ def choose(items: list[dict[str, Any]], limit: int | None, only: set[str]) -> li
 # ---------- part 1: one step per expense ----------
 
 def run_expense(item: dict[str, Any], client: Any, model: str) -> dict[str, Any]:
+    """Part 1 for one expense item: one request with the system prompt and the 15 schemas, nothing executed.
+
+    Returns the item's line: the calls, the outcome (ok, no_call, wrong_tool, invalid_call or api_failure), whether
+    exactly one add_expense came back, each argument compared with the labels, tokens, requests and time. Raises
+    DailyQuota at the daily quota, so that the item is not written and is tried again on --resume.
+    """
     messages = [{"role": "system", "content": build_system_prompt(TODAY, BASE_CURRENCY)},
                 {"role": "user", "content": item["text"]}]
     attempts: list[Any] = []
@@ -163,6 +172,7 @@ def run_expense(item: dict[str, Any], client: Any, model: str) -> dict[str, Any]
 # ---------- part 2: whole conversations ----------
 
 def _family(session: Any) -> dict[str, dict[str, Any]]:
+    """Adds the evaluation family of decision D and its two members; returns the family id and each role's member."""
     family = Family(name="عائلة التقييم", monthly_income=INCOME, base_currency=BASE_CURRENCY, usd_rate=USD_RATE)
     session.add(family)
     session.flush()
@@ -187,6 +197,8 @@ def _candidates(case: dict[str, Any], turn_index: int, refs: dict[str, int]) -> 
 
 
 def _actual_state(session: Any, family_id: int, refs: dict[str, int]) -> dict[str, Any]:
+    """What the case's database holds now, in the shape `compare_state` expects: setup rows by ref, added expenses,
+    budgets."""
     session.expire_all()
     names = {c.id: c.name_ar for c in session.scalars(select(Category))}
 
@@ -213,6 +225,12 @@ def turn_options(settings: Any) -> TurnOptions:
 
 
 def run_case(case: dict[str, Any], client: Any, model: str, settings: Any, embedder: Any) -> dict[str, Any]:
+    """Part 2 for one conversation: a new temporary database with the family and the setup expenses, then every turn
+    through run_turn, each judged on its own, and the final database compared with the expected state.
+
+    Returns the case's line (turns with their verdicts, state, task success strict and lenient, tokens, time). Raises
+    DailyQuota when a turn's last request hit the daily quota.
+    """
     options = turn_options(settings)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         engine = make_engine(f"sqlite:///{(Path(folder) / 'case.db').as_posix()}")
@@ -293,6 +311,7 @@ def run_items(work: list[tuple[str, dict[str, Any]]], model_name: str, model: st
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
+    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
     from eval.rq1_summary import summarise, summary_markdown
     summary = summarise(read_items(folder / "items.jsonl"), config)
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -301,6 +320,8 @@ def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0 when every item ran, 1 when the key is missing or
+    Ollama is not ready, and DAILY_QUOTA_EXIT (2) when a model stopped at its quota (continue with --resume)."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

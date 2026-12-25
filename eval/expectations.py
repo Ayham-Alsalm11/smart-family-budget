@@ -75,10 +75,12 @@ class Context:
     family_id: int = 1
 
     def currency(self, label: str | None) -> str:
+        """The currency code of a label; no label or `unspecified` means the family's base currency."""
         code = CURRENCY_LABELS.get(label) if label else None
         return code or self.base_currency
 
     def tool_ctx(self) -> ToolContext:
+        """The ToolContext of the person who asks, so that periods resolve exactly as the agent's tools do."""
         member = self.members[self.who]
         return ToolContext(self.family_id, member["id"], self.who, self.today)
 
@@ -118,6 +120,8 @@ def _month_arg(ctx: Context, value: Any) -> str | None:
 
 
 def _change_ok(ctx: Context, target: str, expected: dict[str, Any], actual: Any) -> bool:
+    """True if an edit_expense `changes` argument does what the meaning asked to the setup expense `target`: every
+    requested field is there with its new value, and any other field repeats its current value."""
     if not isinstance(actual, dict):
         return False
     row = ctx.setup[target]
@@ -195,6 +199,11 @@ def compare_args(meaning: dict[str, Any], tool: str, args: Any, ctx: Context) ->
 
 @dataclass
 class Judgement:
+    """The verdict on one message, strict and lenient (decision E). `as_dict` is what items.jsonl stores.
+
+    `expected` is the behaviour the data asks for; for an `execute` message the tool choice and the arguments
+    (`"<meaning index>.<field>"` → matches) are judged too, and any unrequested successful write fails it.
+    """
     expected: str  # execute | ask | decline
     behavior_ok_strict: bool
     behavior_ok_lenient: bool
@@ -207,21 +216,27 @@ class Judgement:
 
     @property
     def args_ok(self) -> bool:
+        """True when every compared argument matched (also when none was compared)."""
         return all(self.args.values())
 
     @property
     def strict(self) -> bool:
+        """Right under the strict rules: the behaviour, and for execute the exact tools, the arguments and no
+        unrequested write."""
         if self.expected != "execute":
             return self.behavior_ok_strict
         return self.behavior_ok_strict and bool(self.tools_strict) and self.args_ok and not self.unexpected_writes
 
     @property
     def lenient(self) -> bool:
+        """Right under the lenient rules: as `strict`, but any tool that serves each meaning and extra read-only
+        calls are accepted."""
         if self.expected != "execute":
             return self.behavior_ok_lenient
         return self.behavior_ok_lenient and bool(self.tools_lenient) and self.args_ok and not self.unexpected_writes
 
     def as_dict(self) -> dict[str, Any]:
+        """The verdict as a JSON-ready dict, including the derived args_ok, strict and lenient."""
         return {"expected": self.expected, "behavior_ok_strict": self.behavior_ok_strict,
                 "behavior_ok_lenient": self.behavior_ok_lenient, "tools_strict": self.tools_strict,
                 "tools_lenient": self.tools_lenient, "args": self.args, "args_ok": self.args_ok,

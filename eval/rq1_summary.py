@@ -53,6 +53,8 @@ def macro_f1(pairs: list[tuple[str, str | None]]) -> float | None:
 
 
 def expenses_block(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """The expense numbers of one split: the right tool, each argument and all of them, macro-F1 of the categories,
+    invalid calls, API failures, wrong or missing tools, and the costs. Rates are None for an empty split."""
     count = len(items)
     return {
         "items": count,
@@ -68,6 +70,7 @@ def expenses_block(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def by_feature(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Exact accuracy of the generated expense items by feature (and `none` for items without one)."""
     generated = [i for i in items if i["source"] == "generated_reviewed"]
     rows = {}
     for feature in (*FEATURES, "none"):
@@ -92,6 +95,9 @@ def _precision_recall(messages: list[dict[str, Any]], key: str) -> dict[str, Any
 
 
 def cases_block(cases: list[dict[str, Any]]) -> dict[str, Any]:
+    """The conversation numbers of one split: behaviour per expected kind, messages right, tool selection, arguments,
+    unrequested writes, task success, final state, clarification precision and recall, refusals, the share of
+    grounded numbers, API failures and costs. Rates are None when nothing was counted."""
     messages = _messages(cases)
     execute = [m for m in messages if m["expected"] == "execute"]
     fields = [ok for m in execute for ok in m["args"].values()]
@@ -131,6 +137,8 @@ def cases_block(cases: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def by_unclear_type(cases: list[dict[str, Any]]) -> dict[str, Any]:
+    """Task success and messages right per unclear type (none, missing_info, multiple_references, error,
+    beyond_tools)."""
     rows = {}
     for kind in UNCLEAR_TYPES:
         chosen = [c for c in cases if c["unclear_type"] == kind]
@@ -173,6 +181,8 @@ def compare(items: list[dict[str, Any]], models: list[str]) -> dict[str, Any]:
 
 
 def summarise(items: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
+    """summary.json of an RQ1 run: per model the expense and conversation blocks for each split, by feature and by
+    unclear type, then the paired comparison of the first two models. `warning` repeats the agent check of config."""
     models = list(config.get("models", {})) or sorted({i["model"] for i in items})
     summary: dict[str, Any] = {"warning": (config.get("agent_check") or {}).get("warning"), "models": {}}
     for model in models:
@@ -235,6 +245,7 @@ CASE_ROWS = [("Conversations", "conversations"), ("Messages", "messages"),
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
+    """summary.md: the tables a reader needs, from `summarise`'s output and the run's config."""
     lines = [f"# RQ1 run {config['run_id']}", "",
              f"Date fixed at {config['today']}, reasoning `{config['reasoning_effort']}`, models "
              + ", ".join(f"`{name}` = `{model}`" for name, model in config["models"].items()) + ".", ""]

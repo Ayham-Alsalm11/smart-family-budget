@@ -94,10 +94,12 @@ _MONTH_N = re.compile(r"^month:(\d{1,2})$")
 # ---------- loading ----------
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """Every non-empty line of a JSON Lines file, parsed, in order."""
     return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def sha256(path: Path) -> str:
+    """The hex SHA-256 of a file's bytes: the fingerprint manifest.json freezes."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
@@ -156,6 +158,11 @@ def _amount_ok(value: Any) -> bool:
 
 
 def expense_problems(item: dict[str, Any]) -> list[str]:
+    """Checks one item of expenses.jsonl against the label vocabulary.
+
+    Returns the names of the failed checks (`amount`, `category`, `currency`, `date`, `source`, `second_check`,
+    `features`); an empty list means the item is valid.
+    """
     expected = item.get("expected") or {}
     problems = []
     if not _amount_ok(expected.get("amount")):
@@ -176,6 +183,8 @@ def expense_problems(item: dict[str, Any]) -> list[str]:
 
 
 def _meaning_problems(meaning: dict[str, Any], refs: set[str]) -> list[str]:
+    """Checks one meaning of an `execute` turn: its fields, their values, and that a `change` or `remove` targets a
+    ref of the conversation's setup (`refs`). Returns readable problem strings, empty when valid."""
     kind = meaning.get("meaning")
     if kind not in MEANING_FIELDS:
         return [f"unknown meaning {kind!r}"]
@@ -211,6 +220,8 @@ def _meaning_problems(meaning: dict[str, Any], refs: set[str]) -> list[str]:
 
 
 def case_problems(case: dict[str, Any]) -> list[str]:
+    """Checks one conversation of tool_cases.jsonl: the speaker, the unclear type, the source, every setup expense,
+    1–3 turns, and each turn's expectation. Returns readable problem strings, empty when valid."""
     problems = []
     if case.get("who") not in ROLES:
         problems.append("who")
@@ -248,6 +259,7 @@ def case_problems(case: dict[str, Any]) -> list[str]:
 
 
 def question_problems(question: dict[str, Any]) -> list[str]:
+    """Checks one numeric question: a known type, a known source and, if given, a known category."""
     from eval.questions import TYPES  # pandas only where it is needed
     problems = []
     if question.get("type") not in TYPES:
@@ -263,16 +275,19 @@ def question_problems(question: dict[str, Any]) -> list[str]:
 # ---------- overlap with what the agent or its developers have seen ----------
 
 def prompt_example() -> str:
+    """The example sentence of the agent's system prompt, so that no evaluation item can repeat it."""
     from app.agent.prompts import SYSTEM_PROMPT
     return re.search(r'Example: "([^"]+)"', SYSTEM_PROMPT).group(1)
 
 
 def ui_examples() -> list[str]:
+    """The example messages of the chat page (`EXAMPLES` in web/src/pages/ChatPage.tsx), read from its source."""
     source = (ROOT / "web" / "src" / "pages" / "ChatPage.tsx").read_text(encoding="utf-8")
     return re.findall(r'"([^"]+)"', re.search(r"const EXAMPLES = \[([^\]]*)\]", source).group(1))
 
 
 def pilot_questions() -> list[str]:
+    """The 10 pilot questions of step 8a, which no evaluation item may repeat."""
     return [q["question"] for q in read_jsonl(DATA_DIR / "pilot_numeric_questions.jsonl")]
 
 
@@ -354,6 +369,8 @@ DATA_FILES = ("expenses.jsonl", "tool_cases.jsonl", "numeric_questions.jsonl", "
 
 
 def write_manifest() -> dict[str, Any]:
+    """Writes data/eval/manifest.json: the SHA-256 of every file of DATA_FILES (and the item count of each .jsonl),
+    with the freezing dates and the evaluated agents. Returns the manifest written."""
     files = {}
     for name in DATA_FILES:
         path = DATA_DIR / name
@@ -373,6 +390,9 @@ def write_manifest() -> dict[str, Any]:
 
 
 def build(source: Path) -> None:
+    """The one-off build of 12 December 2026: writes expenses.jsonl (GP1's 160 sentences, then the reviewed generated
+    ones) and copies the other reviewed files from `source`. Raises FileExistsError if any frozen file exists
+    already."""
     existing = [name for name in ("expenses.jsonl", "tool_cases.jsonl", "numeric_questions.jsonl", "manifest.json")
                 if (DATA_DIR / name).exists()]
     if existing:
@@ -450,6 +470,7 @@ _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
 def digits_in(text: str) -> list[float]:
+    """Every number written in digits in the text (Arabic digits too), without thousands separators."""
     values = []
     for raw in _NUMBER.findall(text.translate(_ARABIC_DIGITS)):
         cleaned = raw.replace(",", "").replace("٬", "").rstrip(".")
@@ -470,6 +491,8 @@ def amount_mismatch(text: str, amount: float) -> bool:
 
 
 def inspect() -> dict[str, Any]:
+    """The report of --inspect: counts and distributions of every dataset, every failed check, amounts that do not
+    match the digits in the text, currency or date words in GP1's sentences, and overlaps. Changes nothing."""
     expenses, cases, questions = read_jsonl(EXPENSES), read_jsonl(TOOL_CASES), read_jsonl(NUMERIC)
     report: dict[str, Any] = {"counts": {"expenses": len(expenses), "tool_cases": len(cases),
                                          "messages": sum(len(c["turns"]) for c in cases),
@@ -510,6 +533,8 @@ def inspect() -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0; the steps run in the order build, relabel, manifest,
+    inspect."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

@@ -122,6 +122,7 @@ def write_records(records: dict[str, Any], path: Path) -> str:
 
 
 def file_hash(path: Path) -> str:
+    """The hex SHA-256 of a file's bytes."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -178,6 +179,12 @@ def build_gp1(folder: Path) -> dict[str, int]:
 
 
 def generate(today: date, seed_value: int, folder: Path, overwrite: bool, embedder: Any) -> dict[str, Any]:
+    """Builds the whole evaluation database in `folder` for the day `today`: records.json, the GP2 database with its
+    collections, GP1's database, and manifest.json, which it returns.
+
+    Raises FileExistsError if outputs exist and `overwrite` is false, and RuntimeError if the two systems ended up with
+    different numbers of expenses or vectors.
+    """
     existing = [name for name in OUTPUTS if (folder / name).exists()]
     if existing and not overwrite:
         raise FileExistsError(f"{folder} already has {', '.join(existing)}; use --overwrite to replace them")
@@ -200,6 +207,7 @@ def generate(today: date, seed_value: int, folder: Path, overwrite: bool, embedd
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0, or 1 if Ollama is not ready or outputs exist already."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--today", type=date.fromisoformat, default=date.today())
     parser.add_argument("--seed", type=int, default=SEED)

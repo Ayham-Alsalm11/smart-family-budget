@@ -24,6 +24,9 @@ def _number(value: Any) -> float | None:
 
 
 class RequestLog:
+    """Wraps requests.post: records every Groq call (status, timing, usage, finish reason) in `calls`, keeps the last
+    rate-limit headers in `limits`, and sets `daily_quota` on a 429 whose retry-after is longer than a minute's
+    window. `post`, `sleep` and `clock` are injectable for tests."""
     def __init__(self, post: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic) -> None:
         self._post = post or requests.post
         self._sleep = sleep
@@ -36,6 +39,7 @@ class RequestLog:
         self._limit = 8000.0
 
     def install(self) -> None:
+        """Replaces requests.post in this process, so that GP1's own code goes through `post` unchanged."""
         requests.post = self.post
 
     def _pace(self) -> float:
@@ -50,6 +54,8 @@ class RequestLog:
         return wait
 
     def post(self, url: str, **options: Any) -> Any:
+        """The wrapped requests.post. A Groq call waits for the minute's tokens first, then is recorded; any other
+        URL (Ollama) passes straight through. Returns GP1's response untouched and re-raises its exceptions."""
         if GROQ_HOST not in url:
             return self._post(url, **options)
         waited = self._pace()
@@ -64,6 +70,8 @@ class RequestLog:
         return response
 
     def _record(self, response: Any, waited: float, latency_ms: int) -> dict[str, Any]:
+        """One call's record from the response: status, wait and latency, and for a 200 the finish reason, content
+        length and token counts. Also updates the token budget used by `_pace` and the daily-quota flag."""
         headers = response.headers
         self.limits = {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
         remaining, limit = _number(headers.get("x-ratelimit-remaining-tokens")), _number(headers.get("x-ratelimit-limit-tokens"))

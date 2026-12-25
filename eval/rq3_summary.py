@@ -25,6 +25,9 @@ def _errors(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def condition_block(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The numbers of one condition (memory off or on): habit errors before and after the first correction of their
+    kind, neutral errors (harm), corrections, the retrieval counts and the share of retrieved examples of the
+    right kind, amount and date errors, invalid calls, API failures, tokens and time."""
     habit = [r for r in rows if r["kind"] != NEUTRAL]
     neutral = [r for r in rows if r["kind"] == NEUTRAL]
     retrieved_habit = [e for r in habit for e in r["retrieved"]]
@@ -77,6 +80,8 @@ def compare(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def summarise(rows: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
+    """summary.json of an RQ3 run: one block per condition, the paired comparison, and per seed when there are
+    several."""
     seeds = sorted({r["seed"] for r in rows})
     summary: dict[str, Any] = {
         "conditions": {c: condition_block([r for r in rows if r["condition"] == c]) for c in CONDITIONS},
@@ -126,6 +131,7 @@ def _value(fn: Any, block: dict[str, Any]) -> str:
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
+    """summary.md: the condition table and the paired comparison, from `summarise`'s output and the config."""
     blocks = summary["conditions"]
     lines = [f"# RQ3 run {config['run_id']}", "",
              f"`{config['model_id']}` at `{config['reasoning_effort']}`, date fixed at {config['today']}, seeds "

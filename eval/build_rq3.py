@@ -57,6 +57,7 @@ GENERATED_FIELDS = ("id", "text", "kind", "amount", "currency", "date", "descrip
 
 
 class BuildError(Exception):
+    """Raised by `build` when the generated messages fail a check; `main` turns it into a refusal (exit 1)."""
     pass
 
 
@@ -70,12 +71,22 @@ def _forms(word: str) -> set[str]:
 
 
 def _has_habit_word(text: str) -> bool:
+    """True if a word of the text, after normalisation and without its clitics, is a habit word.
+
+    A word list rather than a model, so that the choice of neutral messages is reproducible; a stem of 4 letters or more
+    also matches longer words (مدرس → مدرسين).
+    """
     wanted = {normalise(w) for w in HABIT_WORDS}
     return any(form in wanted or any(form.startswith(w) and len(w) >= 4 for w in wanted)
                for word in normalise(text).split() for form in _forms(word))
 
 
 def generated_problems(item: dict[str, Any]) -> list[str]:
+    """Checks one generated habit message against the vocabulary of expenses.jsonl.
+
+    Returns the names of the failed checks (`missing <field>`, `kind`, `amount`, `currency`, `date`, `text`); an empty
+    list means the item is valid. Dates may go back at most 6 days, as the generation spec asks.
+    """
     problems = [f"missing {name}" for name in GENERATED_FIELDS if name not in item]
     if item.get("kind") not in HABITS:
         problems.append("kind")
@@ -92,6 +103,10 @@ def generated_problems(item: dict[str, Any]) -> list[str]:
 
 
 def habit_line(item: dict[str, Any], split: str) -> dict[str, Any]:
+    """One line of correction_sequences.jsonl for a habit message, in `split` (`dev` or `test`).
+
+    `expected.category` is the family's category of the habit; `common_category` the one the shared rule would give.
+    """
     family, common = HABITS[item["kind"]]
     return {"id": item["id"], "split": split, "kind": item["kind"], "text": item["text"],
             "expected": {"amount": item["amount"], "currency": item["currency"], "category": family,
@@ -101,6 +116,10 @@ def habit_line(item: dict[str, Any], split: str) -> dict[str, Any]:
 
 
 def neutral_line(item: dict[str, Any], split: str) -> dict[str, Any]:
+    """One line of correction_sequences.jsonl for a neutral message of expenses.jsonl, in `split`.
+
+    Its gold label is both the expected and the common category, and `origin` names the file it came from.
+    """
     return {"id": item["id"], "split": split, "kind": NEUTRAL, "text": item["text"], "expected": item["expected"],
             "common_category": item["expected"]["category"], "description": item.get("description", ""),
             "features": item.get("features", []), "source": item["source"], "origin": "expenses.jsonl"}
@@ -124,6 +143,13 @@ def choose_neutral(expenses: list[dict[str, Any]], rng: random.Random, count: in
 def build(generated: list[dict[str, Any]], expenses: list[dict[str, Any]], *, per_kind: int = PER_KIND,
           dev_per_kind: int = DEV_PER_KIND, neutral_test: int = NEUTRAL_TEST, neutral_dev: int = NEUTRAL_DEV,
           seed: int = SEED) -> list[dict[str, Any]]:
+    """Builds every line of correction_sequences.jsonl in memory, without writing anything.
+
+    `generated` are the reviewed habit messages, `expenses` the frozen expenses.jsonl. Per habit, `dev_per_kind`
+    messages go to dev and the rest to test; then `neutral_test` and `neutral_dev` neutral messages are added, all with
+    one `random.Random(seed)`, so the same inputs always give the same lines. Raises BuildError if an item is invalid,
+    an id repeats (or repeats one of expenses.jsonl), or a habit does not have exactly `per_kind` messages.
+    """
     problems = {item.get("id", f"line {n}"): p for n, item in enumerate(generated, 1) if (p := generated_problems(item))}
     if problems:
         raise BuildError(f"invalid generated items: {problems}")
@@ -147,11 +173,13 @@ def build(generated: list[dict[str, Any]], expenses: list[dict[str, Any]], *, pe
 
 
 def write(lines: list[dict[str, Any]], path: Path) -> None:
+    """Writes the lines as JSON Lines to `path`, UTF-8 with LF line ends."""
     text = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
     path.write_bytes(text.encode("utf-8"))  # LF on every system: the file will be frozen by its SHA-256
 
 
 def describe(lines: list[dict[str, Any]]) -> str:
+    """A one-line summary for the console: the count of each split and kind, and the test neutral categories."""
     counts = Counter((line["split"], line["kind"]) for line in lines)
     neutral = Counter(line["expected"]["category"] for line in lines if line["kind"] == NEUTRAL and line["split"] == "test")
     return (f"{len(lines)} lines; " + ", ".join(f"{split}/{kind} {n}" for (split, kind), n in sorted(counts.items()))
@@ -159,6 +187,8 @@ def describe(lines: list[dict[str, Any]]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0 on success, 1 when the input is refused or the output
+    file already exists (the RQ3 data is built once, then frozen)."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

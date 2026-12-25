@@ -16,6 +16,8 @@ DAILY_QUOTA_EXIT = 2
 
 
 def check(parser: Any, log: gp1_http.RequestLog, sentence: str) -> dict[str, Any]:
+    """Parses one sentence with GP1's parser and returns its line: the type and fields GP1 returned, whether the JSON
+    was valid, a crash if any, and the usage of the last request (finish reason, token counts). Never raises."""
     log.calls.clear()
     try:
         result = parser.parse_expense(sentence)
@@ -34,6 +36,8 @@ def check(parser: Any, log: gp1_http.RequestLog, sentence: str) -> dict[str, Any
 
 
 def main() -> int:
+    """Checks each sentence of --sentences, appending one line each to --out. Returns 0, or DAILY_QUOTA_EXIT (2) at
+    the daily quota."""
     arguments = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     arguments.add_argument("--sentences", required=True, help="a JSON list of sentences")
     arguments.add_argument("--out", required=True)

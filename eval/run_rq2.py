@@ -62,10 +62,13 @@ class DailyQuota(Exception):
 
 
 class WrongDay(Exception):
+    """Raised by `load_database` when the generated database is missing or not of today: GP1 always uses the real
+    date."""
     pass
 
 
 def read_items(path: Path) -> list[dict[str, Any]]:
+    """The lines of an items.jsonl written so far; an empty list if the file does not exist yet."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -128,6 +131,7 @@ def _share(part: int, whole: int) -> float | None:
 
 
 def _block(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts and shares of the strict and lenient right answers among `items`."""
     count = len(items)
     return {
         "items": count, "strict": sum(i["strict"] for i in items), "lenient": sum(i["lenient"] for i in items),
@@ -174,6 +178,8 @@ def _system_block(chosen: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
+    """summary.md: accuracy per system and per source, then cost and failures, from `summarise`'s output and the
+    config."""
     rows = [("Items", "items"), ("Strict accuracy", "strict_accuracy"), ("Lenient accuracy", "lenient_accuracy"),
             ("Failures", "failures"), ("API failure rate", "api_failure_rate"),
             ("Replies without a number", "replies_without_a_number"),
@@ -205,6 +211,7 @@ def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
+    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
     summary = summarise(read_items(folder / "items.jsonl"))
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "summary.md").write_text(summary_markdown(config, summary), encoding="utf-8")
@@ -220,6 +227,8 @@ def agent_options(settings: Any) -> TurnOptions:
 
 
 class AgentSystem:
+    """The agent as a system under test: called with a question, it answers it through run_turn as a new member with
+    memory and correction memory off, then removes any expense the question added. Raises DailyQuota at the quota."""
     def __init__(self, session: Any, settings: Settings, client: GroqClient, model: str, embedder: Any, store: Any,
                  today: date) -> None:
         self.session, self.settings, self.client, self.model = session, settings, client, model
@@ -239,6 +248,8 @@ class AgentSystem:
         return added
 
     def __call__(self, question: dict[str, Any]) -> dict[str, Any]:
+        """Answers one question and returns what `build_item` scores: the reply, the error if any, tokens, requests,
+        time, and details (tools, repair, ungrounded numbers, expenses removed again)."""
         # A new member, so that nothing of an earlier question can reach this one, even with memory off (§9.4).
         member = Member(family_id=self.family_id, name="مقيّم", username=f"eval_{secrets.token_hex(6)}", password_hash="!",
                         role="manager")
@@ -273,6 +284,8 @@ class Gp1System:
         self.questions_file, self.out, self.env, self.reserve = questions_file, out, env, reserve
 
     def __call__(self, question: dict[str, Any]) -> dict[str, Any]:
+        """Answers one question with GP1 in its own process (gp1_answer.py --only <id>) and returns the same shape as
+        AgentSystem. Raises DailyQuota at GP1's quota and RuntimeError if the process failed otherwise."""
         self.reserve()
         done = subprocess.run(
             [str(GP1_PYTHON), str(EVAL_DIR / "gp1_answer.py"), "--questions", str(self.questions_file),
@@ -309,6 +322,7 @@ def copy_databases(run_id: str, today: date) -> Path:
 
 
 def git_commit() -> str:
+    """The commit checked out now (HEAD), recorded in config.json."""
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
@@ -322,6 +336,8 @@ def load_all_questions(files: list[Path]) -> list[dict[str, Any]]:
 
 
 def new_config(run_id: str, settings: Settings, questions_files: list[Path], today: date) -> dict[str, Any]:
+    """The config.json of a new run: model, effort, commit, the database's date, the question files and their hashes,
+    both systems' settings."""
     return {
         "run_id": run_id, "model": settings.model_main, "reasoning_effort": EFFORT, "git_commit": git_commit(),
         "date": today.isoformat(),
@@ -335,6 +351,8 @@ def new_config(run_id: str, settings: Settings, questions_files: list[Path], tod
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0 when every pair ran, 1 when refused (wrong day, no key,
+    repeated ids, Ollama not ready), and DAILY_QUOTA_EXIT (2) at the daily quota (generate again, then --resume)."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

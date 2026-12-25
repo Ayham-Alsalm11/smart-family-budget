@@ -46,11 +46,14 @@ SPREAD_SEEDS = range(1, 201)
 
 
 def cosine_distance(a: list[float], b: list[float]) -> float:
+    """1 − cosine similarity of two vectors, the distance the Chroma `corrections` collection uses."""
     dot = sum(x * y for x, y in zip(a, b))
     return 1 - dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
 
 
 def pairs(items: list[dict[str, Any]], vectors: dict[str, list[float]]) -> list[dict[str, Any]]:
+    """Every pair of dev messages except two neutral ones, with whether they are of the same habit and their
+    distance."""
     rows = []
     for a, b in combinations(items, 2):
         if a["kind"] == NEUTRAL and b["kind"] == NEUTRAL:
@@ -61,6 +64,7 @@ def pairs(items: list[dict[str, Any]], vectors: dict[str, list[float]]) -> list[
 
 
 def scores(rows: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    """Precision, recall and F1 of "same habit" when every pair at or under `threshold` counts as retrieved."""
     tp = sum(1 for r in rows if r["same"] and r["distance"] <= threshold)
     fp = sum(1 for r in rows if not r["same"] and r["distance"] <= threshold)
     fn = sum(1 for r in rows if r["same"] and r["distance"] > threshold)
@@ -126,6 +130,9 @@ def choose(table: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def tune(items: list[dict[str, Any]], embedder: Any) -> dict[str, Any]:
+    """Embeds the dev messages and returns the whole result: the distance spreads, the pair tuning (decision F), the
+    replay table for each threshold and with none, its spread over other orders, and the chosen threshold
+    (decision F2). The test split is never embedded."""
     dev = [item for item in items if item["split"] == "dev"]
     vectors = {item["id"]: embedder.embed(item["text"]) for item in dev}
     rows = pairs(dev, vectors)
@@ -152,6 +159,7 @@ def tune(items: list[dict[str, Any]], embedder: Any) -> dict[str, Any]:
 
 
 def summary_markdown(result: dict[str, Any], config: dict[str, Any]) -> str:
+    """summary.md: the distance spreads, the pair tuning, and the replay table with the chosen threshold."""
     best = result["best"]
     lines = [f"# Threshold tuning {config['run_id']}", "",
              f"Dev split of `{config['sequences']}` (sha256 `{config['sequences_sha256'][:12]}`), `{config['embedding_model']}`,"
@@ -185,6 +193,8 @@ def summary_markdown(result: dict[str, Any], config: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None, embedder: Any = None) -> int:
+    """The command line (see the module docstring). Returns 0, or 1 if the sequences file is missing or Ollama is not
+    ready."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

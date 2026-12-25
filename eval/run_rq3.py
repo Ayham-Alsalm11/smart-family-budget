@@ -94,6 +94,8 @@ class State:
 
     def record(self, seed: int, condition: str, kind: str, message: str, wrong: dict[str, Any],
                corrected: dict[str, Any]) -> int:
+        """Records one simulated correction for the sequence (seed, condition) through record_correction, the
+        application's own function, and remembers its habit. Returns the new correction's id."""
         ctx = self.ctx[(seed, condition)]
         row = record_correction(self.session, family_id=ctx.family_id, member_id=ctx.member_id, message=message,
                                 wrong_call=wrong, corrected_call=corrected, embedder=self.embedder,
@@ -112,6 +114,7 @@ def replay(state: State, done: list[dict[str, Any]]) -> None:
 
 
 def _labelled_call(item: dict[str, Any]) -> dict[str, Any]:
+    """A corrected call built from the item's labels, for a step where the model made no single add_expense."""
     expected = item["expected"]
     return {"category": expected["category"], "amount": expected["amount"],
             "currency": CURRENCY_LABELS[expected["currency"]] or BASE_CURRENCY,
@@ -126,6 +129,14 @@ def _model_call(arguments: dict[str, Any]) -> dict[str, Any]:
 
 def run_step(item: dict[str, Any], seed: int, position: int, condition: str, first_of_kind: bool, state: State,
              client: Any, model: str, max_distance: float) -> dict[str, Any]:
+    """One step: with the memory on, the nearest corrections under `max_distance` go into the system prompt; one request
+    with the 15 schemas, nothing executed. The category is compared with the family's, and a wrong one (not an API
+    failure) is corrected through State.record.
+
+    Returns the step's line: calls, outcome, category verdict, whether the shared rule's category was chosen, the other
+    arguments, the retrieved examples with their habit and distance, the correction, tokens and time. Raises DailyQuota
+    at the daily quota, before anything is recorded for the step.
+    """
     ctx = state.ctx[(seed, condition)]
     retrieved = (similar_corrections(state.session, ctx, item["text"], state.embedder, state.store, max_distance)
                  if condition == "on" else [])
@@ -209,6 +220,7 @@ def run_sequences(items: list[dict[str, Any]], config: dict[str, Any], state: St
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
+    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
     from eval.rq3_summary import summarise, summary_markdown
     summary = summarise(read_items(folder / "items.jsonl"), config)
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -228,6 +240,9 @@ def open_state(folder: Path, seeds: list[int], embedder: Any) -> tuple[State, An
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0 when every step ran, 1 when refused (no key, no
+    sequences file, the file changed since the run began, Ollama not ready), and DAILY_QUOTA_EXIT (2) at the daily
+    quota."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
