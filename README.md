@@ -10,3 +10,36 @@ cd baseline
 ```
 
 The architecture is specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Running with Docker
+
+`docker-compose.yml` runs three services: `api` (FastAPI, port 8000), `chroma` (ChromaDB 1.5.7, port 8001) and `web`
+(the React build behind nginx, port 5173). Ollama is not a container: it stays on the host, and the `api` reaches it
+at `host.docker.internal:11434`, so start `ollama serve` with `bge-m3` pulled first. Without Ollama the API still
+works, and search by meaning answers "not available".
+
+```
+copy backend\.env.example backend\.env      (then fill in GROQ_API_KEY and JWT_SECRET)
+docker compose up --build
+```
+
+Then open http://localhost:5173. `http://localhost:8000/health` reports the database, ChromaDB and Ollama.
+
+- `backend/.env` is optional and is read at run time only. It is never copied into an image. Compose sets the
+  database path, the ChromaDB host and the Ollama address itself.
+- The database is `backend/data/fba.db` on the host, mounted into the container. ChromaDB keeps its vectors in the
+  named volume `chroma-data`. That volume starts empty, so to embed the existing expenses run:
+  `docker compose exec api python -m app.rag.reindex`
+- To create the demo family, set `SEED_MANAGER_PASSWORD` and `SEED_MEMBER_PASSWORD` in `backend/.env` and run:
+  `docker compose exec api python -m app.db.seed`
+- The web image is built with `VITE_API_URL=http://localhost:8000`. To use another address, change the build argument
+  in `docker-compose.yml` and also add the page's address to `CORS_ORIGINS`.
+- The memory limits (api 768 MB, chroma 1 GB, web 64 MB) leave room for Ollama on a 7.7 GB laptop.
+
+These files were checked on GitHub Actions (`.github/workflows/ci.yml`), not on the student's laptop, where Docker is
+not installed. On every push to `gp2-agent` or `comments-app`, the workflow:
+
+- runs the tests: backend and eval pytest, then web npm test and build;
+- builds both images;
+- starts `api` and `chroma`;
+- requires `/health` to answer 200 with the database and ChromaDB ok.

@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.6 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.7 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -51,6 +51,40 @@ flowchart LR
 Only `web` and `agent-api` are exposed to the host. Secrets (`GROQ_API_KEY`, `JWT_SECRET`) come from `.env`, never from the UI and never from the repository.
 
 **During development** the services run without Docker: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Every `/api/embed` request, the warm-up included, sends `keep_alive` from `OLLAMA_KEEP_ALIVE` (default `60m`): by default Ollama unloads the model after 5 idle minutes, and the first expense after that took 13.9 s in the student's trial. It is not "forever", because the laptop has 7.7 GB of memory. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
+
+### 1.1 Deployment with Docker (step 10a)
+
+`docker-compose.yml` at the root, `backend/Dockerfile`, `web/Dockerfile` with `web/nginx.conf`, and a `.dockerignore`
+in each folder. **It differs from D4 and the table above in one point: there are three containers, not four.**
+
+| Compose service | Image | Host port | Persistent data |
+|---|---|---|---|
+| `api` | `python:3.12-slim` + `backend/requirements.txt` + `backend/app`; runs as a non-root user; `uvicorn` on 0.0.0.0:8000 | 8000 | `backend/data` mounted at `/app/data` (`fba.db`) |
+| `chroma` | `chromadb/chroma:1.5.7`, the same version as the client | 8001 | named volume `chroma-data` |
+| `web` | built by `node:26-slim` (`npm ci`, `npm run build` with `VITE_API_URL` as a build argument), then served by `nginx:1.29-alpine` | 5173 | none |
+
+- **Ollama stays on the host.** BGE-M3 needs about 1.2 GB and the laptop has 7.7 GB (§13), so the `api` reaches it
+  at `host.docker.internal:11434`. Without it, `/health` reports `degraded` and search by meaning answers
+  `not_available` (A4), as it does during development.
+- **Secrets.** `backend/.env` is an optional `env_file`, read at run time. It is never copied into an image: both
+  `.dockerignore` files leave out `.env`, `.venv`, `node_modules`, `data`, `results`, `__pycache__` and `.git`.
+  Compose sets `DATABASE_URL`, `CHROMA_HOST`/`CHROMA_PORT` and `OLLAMA_BASE_URL` itself, over the values in `.env`,
+  which point at the host.
+- **Memory limits.** `api` 768 MB, `chroma` 1 GB, `web` 64 MB, chosen for the 7.7 GB laptop.
+- **Where it was verified: on GitHub Actions only, not on the laptop**, where Docker is not installed.
+  `.github/workflows/ci.yml` has three jobs and needs no secrets. It runs on every push to `gp2-agent` and
+  `comments-app`:
+  1. `backend`: the pytest suite, without `integration`.
+  2. `web`: `npm ci`, `npm test`, `npm run build`, on Node 26.
+  3. `docker`: `docker compose build api web`, `docker compose up -d api chroma`, then `/health` must answer 200
+     with the database and ChromaDB `ok`.
+
+  First run: all three jobs passed on commit `e0f75357`
+  (https://github.com/Ayham-Alsalm11/smart-family-budget/actions/runs/51820183602).
+- **Not verified by CI:**
+  - the `web` container serving pages (its image is built, not started);
+  - Ollama through `host.docker.internal` (there is no Ollama in CI);
+  - Docker Desktop on Windows.
 
 ---
 
@@ -988,8 +1022,8 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | ChromaDB client and server versions | `chromadb` 1.5.7 in `backend/.venv` for client and server (`chroma run --path data\chroma --port 8001`). Heartbeat OK; `expenses` and `corrections` created with cosine distance (metadata and configuration). The server reports API version 1.0.0 |
 | Ollama with `bge-m3` | Ollama 0.32.3, 1024-dimensional vectors. Warm-up with the model unloaded: 12.2 s; next request 0.5 s. `GET /health`: database, ChromaDB and Ollama `ok` |
 | Node.js and npm | **Installed** (step 9a, 17 November 2026): Node.js 26.13, npm 11.20 |
-| Docker | Not installed; needed before step 10 |
-| Ollama reachable from the `agent-api` container | Open (step 10) |
+| Docker | **Not installed on the laptop.** The images and compose file were verified on GitHub Actions instead (step 10a, §1.1): build, `api` and `chroma` up, `/health` 200 |
+| Ollama reachable from the `agent-api` container | Open. Compose points the `api` at `host.docker.internal:11434`, with `host-gateway` added for Linux, but CI has no Ollama, so this is untested (§1.1) |
 | Correction memory and `convert_currency` on Groq (step 9c) | `gpt-oss-120b` at `low`, date 2026-11-04, `backend/data/measurements/scenarios_20261225_184006.json` and `_184144.json` (untracked). **S16** (the manager): "دفعت 30 الف قهوة مع الشباب بالكافيه" → `add_expense` (ترفيه); "غيّر فئة هالمصروف لأكل وشرب" → `list_expenses`, `edit_expense`, preview; «اي» → confirmed without the model, **one correction recorded**; then, **without the conversation memory**, so that only the correction memory could carry the habit, "قعدنا بكافيه بالشعلان ب 45 الف". **First run: the correction was retrieved (distance 0.354) and in the prompt, and the model still chose ترفيه**, the category of the keyword كافيه. **S17** (the member, the demo family given `usd_rate` 120): "قديش 50 دولار بالليرة الجديدة؟" → the model **asked the user for the exchange rate**. Two prompt changes followed (§6.7, §7.3): the corrections header now says the family's correction wins over the keywords, and a conversion rule says the tool has the rates. **Second run: all 5 checks passed.** S16.4 → `add_expense(45000, أكل وشرب)` with the correction retrieved at 0.354; S17 → `convert_currency(50, USD, SYP_NEW)` and "٦٠٠٠ ليرة جديدة", grounded. In S16.2 the model first sent `search_expenses` with an empty query (`invalid_args`) and recovered with `list_expenses`. **Tokens: 14,627 (first run) + 18,875 (second) = 33,502 in 16 model calls**, no 429, no cut or empty reply, largest completion 114. **Prompt on Groq:** a first call without memory 1,926–1,928 tokens (1,840–1,849 with 14 tools in step 8b), 1,977 with one correction example, 1,997 with memory. **New: Groq now answers `x-ratelimit-limit-requests: 100`** for `gpt-oss-120b` (1,000 until 13 December): after 16 requests `reset-requests` was 3h50m, i.e. about 14.4 minutes a request, so **100 requests a day**. The token limits did not change (8,000 a minute) |
 | Size of the RQ3 run (step 9c estimate) | One order (seed 42): 64 steps × 2 conditions = **128 requests**. A step is one request as in part 1 of RQ1 (1,942 tokens an item), plus about 80 prompt tokens for the 15th tool and the new rule, so about 2,020 with the memory off and about 2,100–2,170 on, with 2–3 examples of about 50 tokens. **About 265,000 tokens on `gpt-oss-120b`.** Tokens are not the limit (723,136 ran in one day on 13 December); **requests are, if the new 100 a day holds: about 2 days**, or 1 day if it goes back to 1,000. A second order (`--seeds 42,7`) doubles it: about 530,000 tokens and 256 requests, about 3 days. The tuning uses Ollama only |
 | RQ3 data and threshold (step 9c, 25 December) | **Frozen and tuned.** The data check found no problem (§9.1); the pair tuning gave 0.4598 with F1 only 0.154, and the replay of the run's retrieval (decision F2) gave **0.54**, at which 8 of 12 dev habit steps reach their habit and a neutral step gets 2.25 examples (§9.4): BGE-M3 barely separates the four habits from each other and from neutral messages. Not yet run on Groq: the RQ3 run is started by the student (`eval/README.md`) |
@@ -1122,6 +1156,22 @@ never reached as a limit: it is not the free tier's real daily limit for these m
 ---
 
 ## 14. Changes
+
+### Version 2.7 (25 December 2026)
+
+Docker and CI (step 10a).
+- **§1.1 (new):** deployment with Docker Compose. There are three containers; Ollama stays on the host, which differs
+  from D4. The section covers images, ports, volumes, secrets, memory limits and the CI workflow. Docker was
+  verified on GitHub Actions, not on the laptop.
+- **§13:** the Docker row (verified on Actions) and the Ollama-from-container row (untested).
+- **Code:** `backend/Dockerfile`, `web/Dockerfile`, `web/nginx.conf`, the two `.dockerignore` files,
+  `docker-compose.yml` and `.github/workflows/ci.yml`. The root `README.md` has a "Running with Docker" section.
+  `backend/app` is unchanged (frozen for the RQ3 run).
+- **Decisions taken:**
+  - nginx serves the web build.
+  - `/health` in CI must also report the database and ChromaDB `ok`, not only answer 200 (it always answers 200).
+  - The CI backend job runs `eval/tests` too, as `pytest.ini` does.
+  - D4 and the §1 table are left as written and recorded for the clean-up of step 10b.
 
 ### Version 2.6 (25 December 2026)
 
