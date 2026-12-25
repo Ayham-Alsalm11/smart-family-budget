@@ -181,5 +181,5 @@ def test_rq1_conversations_run_with_the_memory_off(monkeypatch):
 def test_rq1_expenses_have_no_corrections_in_the_prompt():
     llm = FakeLLM([respond(call("add_expense", amount=50, category="صحة", currency="USD", date="2026-12-11"))])
     run_expense(EXPENSE, llm, "fake")
-    assert "Past corrections" not in llm.requests[0][0]["content"]
+    assert "corrected you before" not in llm.requests[0][0]["content"]
 

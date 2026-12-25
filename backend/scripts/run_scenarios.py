@@ -12,7 +12,10 @@ left for the person reading the results.
 
 A turn is either `text` (a message to the agent) or `button` ("confirm" or "cancel"): the button answers the member's
 pending action through the same two functions as POST /actions/{id}/confirm and /cancel (§6.5, step 8b), without the
-model.
+model. A scenario may set `"corrections": true` to switch the correction memory on for itself whatever the settings say
+(§6.7), and `"family": {"usd_rate": …}` to give the demo family a dollar rate (§7.3); a text turn may set
+`"memory": false` to send it without the conversation memory, so that only the correction memory can carry what an
+earlier turn taught (S16). All three from step 9c.
 
 A short 429 is retried by the client. A retry-after over 60 s (the daily quota), or retries that fail, stop the run
 cleanly: `stopped` in the file says why and where, with the error text and all the headers. --resume continues the same
@@ -24,6 +27,7 @@ import json
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -38,7 +42,7 @@ from app.agent.grounding import extract_numbers
 from app.agent.loop import StepRecord, TurnOptions, TurnResult, run_turn
 from app.agent.memory import memory_for_model, recent_messages
 from app.db import seed
-from app.db.models import Category, Expense, Member, PendingAction, SavingsGoal
+from app.db.models import Category, Correction, Expense, Family, Member, PendingAction, SavingsGoal
 from app.db.session import init_db, make_engine, make_session_factory
 from app.llm.client import MAX_RETRY_WAIT, GroqClient
 from app.rag.embeddings import OllamaEmbedder
@@ -194,6 +198,17 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
         checks.append({"check": f"{expect['goals']} savings goals", "ok": count == expect["goals"]})
     if expect.get("no_ungrounded"):
         checks.append({"check": "no ungrounded numbers in the final reply", "ok": not turn.ungrounded})
+    if "corrections_recorded" in expect:
+        count = session.scalar(select(func.count(Correction.id)).where(Correction.family_id == ctx.family_id))
+        checks.append({"check": f"{expect['corrections_recorded']} corrections recorded",
+                       "ok": count == expect["corrections_recorded"]})
+    if "corrections_used" in expect:
+        checks.append({"check": f"at least {expect['corrections_used']} past corrections in the prompt",
+                       "ok": len(turn.corrections_used) >= expect["corrections_used"]})
+    if "latest_expense_category" in expect:
+        latest = session.scalars(select(Expense).order_by(Expense.id.desc())).first()
+        checks.append({"check": f"the newest expense is in {expect['latest_expense_category']}",
+                       "ok": latest is not None and latest.category.name_ar == expect["latest_expense_category"]})
     return checks
 
 
@@ -213,6 +228,7 @@ def _turn_record(number: int, text: str, turn: TurnResult, memory: list[dict], s
         "tools_offered": len(TOOL_SCHEMAS),
         "memory_messages": len(memory), "repaired": turn.repaired, "first_reply": turn.first_reply,
         "first_ungrounded": turn.first_ungrounded, "ungrounded": turn.ungrounded, "year_corrected": turn.year_corrected,
+        "corrections_used": turn.corrections_used,
         "waited_s": round(sum(c.get("waited_ms", 0) for c in turn.llm_calls) / 1000, 1), "seconds": seconds,
         "pending_action": json.loads(dumps(turn.pending_action)), "error": turn.error, "checks": checks,
         "passed": all(c["ok"] for c in checks), "judgement": None,
@@ -240,6 +256,9 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
     """Fills `result`, which is already in the report, so that a stopped scenario keeps its finished turns."""
     result.update(who=scenario["who"], done=False, turns=[])
     options = TurnOptions.from_settings(settings)
+    if scenario.get("corrections"):
+        options = replace(options, corrections_enabled=True)
+    result["corrections_enabled"] = options.corrections_enabled
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         engine = make_engine(f"sqlite:///{(Path(folder) / 'scenario.db').as_posix()}")
         init_db(engine)
@@ -249,6 +268,11 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
             store = _vector_store()
             result["indexed"] = reindex_missing(session, embedder, store)
             who = session.scalar(select(Member).where(Member.username == scenario["who"]))
+            if "family" in scenario:
+                family = session.get(Family, who.family_id)
+                for name, value in scenario["family"].items():
+                    setattr(family, name, Decimal(str(value)) if name == "usd_rate" else value)
+                session.commit()
             ctx = ToolContext(who.family_id, who.id, who.role, today, model)
             refs = {}
             for item in scenario["setup"]:
@@ -258,8 +282,9 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
             result["refs"] = refs
 
             for number, step in enumerate(scenario["turns"], start=1):
-                memory = memory_for_model(recent_messages(session, ctx, options.memory_messages, options.memory_hours),
-                                          options.memory_max_tokens)
+                turn_options = replace(options, memory_messages=0) if step.get("memory") is False else options
+                memory = memory_for_model(recent_messages(session, ctx, turn_options.memory_messages,
+                                                          turn_options.memory_hours), turn_options.memory_max_tokens)
                 started = time.perf_counter()
                 if "button" in step:
                     text = f"[button: {step['button']}]"
@@ -267,7 +292,7 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
                 else:
                     text = step["text"]
                     turn = run_turn(session, ctx, text, client, model=model, embedder=embedder, vector_store=store,
-                                    max_steps=settings.llm_max_steps, options=options)
+                                    max_steps=settings.llm_max_steps, options=turn_options)
                 seconds = round(time.perf_counter() - started, 1)
                 checks = evaluate(step["expect"], turn, session, refs, ctx)
                 result["turns"].append(_turn_record(number, text, turn, memory, seconds, checks))

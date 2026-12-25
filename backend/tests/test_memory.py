@@ -119,7 +119,7 @@ def test_options_come_from_the_settings():
                                                  corrections_max_distance=0.2))
     assert options == TurnOptions(0, 2, 9, False, False, 0.2)
     # The correction memory is on by default in the application from step 9c (§6.7, decision D).
-    assert TurnOptions.from_settings(Settings(_env_file=None)) == TurnOptions(10, 24, 600, True, True, 0.3)
+    assert TurnOptions.from_settings(Settings(_env_file=None)) == TurnOptions(10, 24, 600, True, True, 0.37)
 
 
 def test_a_turn_remembers_the_turn_before_it(session, member_ctx):

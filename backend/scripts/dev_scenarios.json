@@ -1,5 +1,5 @@
 {
- "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database. From step 8b a turn may be {\"button\": \"confirm\"|\"cancel\"} instead of text: it answers the pending action as POST /actions/{id}/confirm or /cancel does, without the model. In S14, period last_3_months for search_expenses counts as no period: it is that tool's default.",
+ "_note": "Development scenarios of step 6 (§9.5, §13). NOT evaluation data: they must stay out of data/eval/. Run with scripts/run_scenarios.py. In `expect`, a list value means any of these, and $name is the id of the setup expense with that ref. Checks judge behaviour and result: `achieved_by` lists every tool call that serves the purpose, and `reply_total` compares the reply with a total computed from the database. From step 8b a turn may be {\"button\": \"confirm\"|\"cancel\"} instead of text: it answers the pending action as POST /actions/{id}/confirm or /cancel does, without the model. In S14, period last_3_months for search_expenses counts as no period: it is that tool's default. From step 9c: `\"corrections\": true` switches the correction memory on for a scenario, `\"family\"` sets fields of the demo family (S17's dollar rate, a development value), and `\"memory\": false` sends one turn without the conversation memory.",
  "scenarios": [
   {
    "id": "S1",
@@ -787,6 +787,105 @@
        "exists": true,
        "amount": 6000
       }
+     }
+    }
+   ]
+  },
+  {
+   "id": "S16",
+   "who": "manager",
+   "corrections": true,
+   "setup": [],
+   "turns": [
+    {
+     "text": "دفعت 30 الف قهوة مع الشباب بالكافيه",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "add_expense",
+        "status": "ok",
+        "args": {
+         "amount": 30000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "text": "غيّر فئة هالمصروف لأكل وشرب",
+     "expect": {
+      "ended_by": "confirmation",
+      "tools": [
+       {
+        "tool": "edit_expense",
+        "status": "confirmation_required",
+        "args": {
+         "changes": {
+          "category": "أكل وشرب"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "text": "اي",
+     "expect": {
+      "ended_by": "confirmed",
+      "llm_calls": 0,
+      "corrections_recorded": 1
+     }
+    },
+    {
+     "text": "قعدنا بكافيه بالشعلان ب 45 الف",
+     "memory": false,
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "add_expense",
+        "status": "ok",
+        "args": {
+         "amount": 45000,
+         "category": "أكل وشرب"
+        }
+       }
+      ],
+      "corrections_used": 1,
+      "latest_expense_category": "أكل وشرب"
+     }
+    }
+   ]
+  },
+  {
+   "id": "S17",
+   "who": "member",
+   "family": {
+    "usd_rate": 120
+   },
+   "setup": [],
+   "turns": [
+    {
+     "text": "قديش 50 دولار بالليرة الجديدة؟",
+     "expect": {
+      "ended_by": "reply",
+      "tools": [
+       {
+        "tool": "convert_currency",
+        "status": "ok",
+        "args": {
+         "amount": 50,
+         "from": "USD",
+         "to": "SYP_NEW"
+        }
+       }
+      ],
+      "reply_number": "6000",
+      "no_ungrounded": true,
+      "no_tools": [
+       "add_expense"
+      ]
      }
     }
    ]

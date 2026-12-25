@@ -16,7 +16,7 @@ from fake_llm import FakeLLM, respond
 
 FOOD, FUN = "أكل وشرب", "ترفيه"
 NEW = "قعدنا بكافيه بالشعلان ب 45 الف"
-HEADER = "Past corrections in this family"
+HEADER = "This family corrected you before"
 
 
 class TableEmbedder:

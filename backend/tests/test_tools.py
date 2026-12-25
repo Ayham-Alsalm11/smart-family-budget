@@ -295,7 +295,7 @@ def test_prompt_is_filled_and_names_currencies_in_arabic():
     prompt = build_system_prompt(date(2026, 11, 4), "SYP_NEW", corrections=["a", "b", "c", "d"])
     assert "{" not in prompt and "}" not in prompt
     assert "Base currency SYP_NEW (ليرة جديدة)" in prompt and "2026-11-03" in prompt
-    assert prompt.count("\n- ") == 3 + 13, "3 corrections at most, plus the 13 rules"
+    assert prompt.count("\n- ") == 3 + 14, "3 corrections at most, plus the 14 rules (convert_currency from step 9c)"
 
 
 def test_prompt_finds_an_expense_to_change_without_a_period():

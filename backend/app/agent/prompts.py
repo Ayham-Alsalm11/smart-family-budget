@@ -40,7 +40,8 @@ Categories (keywords): {categories}.
 Rules:
 - State only numbers and dates that appear in this turn's tool results: no own math, no invented percentages or years.
 - Infer the category from the keywords; ask only if truly unclear ("دفعت 50 لأبو أحمد"). Ask if the amount is missing.
-- Dollars: add_expense with currency USD; a conversion question → convert_currency. missing_fields usd_rate → the family manager must set the dollar rate first.
+- Dollars: add_expense with currency USD. missing_fields usd_rate → the family manager must set the dollar rate first.
+- Converting between currencies → convert_currency: it has the family's rates, so never ask the user for a rate.
 - Editing or deleting a described expense ("آخر مصروف", "مصروف البنزين"): find its id with list_expenses or search_expenses, take the newest match and call the tool. Do not ask. No period unless the user names one.
 - "خلّي/غيّر/صلّح/عدّل مصروف X" with a new amount or category changes an existing expense: edit_expense, never add_expense.
 - If the user seems to agree to a pending change in a long sentence, ask them to reply «اي» or press the confirm button.
@@ -59,7 +60,10 @@ def build_system_prompt(today: date, base_currency: str, corrections: list[str] 
     `services.corrections.example_line`; none when the memory is off or nothing is close enough."""
     block = ""
     if corrections:
-        block = "Past corrections in this family (follow them):\n" + "\n".join(f"- {c}" for c in corrections[:3]) + "\n"
+        # Step 9c, S16: with "follow them" the model kept the keyword list's category (كافيه → ترفيه) over the
+        # family's own correction, so the block says that it wins.
+        block = ("This family corrected you before. For a similar message use the corrected value, even against the "
+                 "keywords above:\n" + "\n".join(f"- {c}" for c in corrections[:3]) + "\n")
     return SYSTEM_PROMPT.format(
         today=today.isoformat(), weekday=today.strftime("%A"), yesterday=(today - timedelta(days=1)).isoformat(),
         base_currency=f"{base_currency} ({CURRENCY_NAMES[base_currency]})", categories=categories_line(), corrections=block,

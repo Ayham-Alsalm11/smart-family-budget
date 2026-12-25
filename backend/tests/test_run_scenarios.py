@@ -1,5 +1,5 @@
 """scripts/run_scenarios.py with a scripted model, without Groq or Ollama (§9.5, §13), including the button turns and the
-checks added in step 8b (§6.5, §7.2)."""
+checks added in step 8b (§6.5, §7.2), and the options and checks of step 9c (§6.7, §7.3)."""
 import json
 from datetime import timedelta
 from types import SimpleNamespace
@@ -10,6 +10,7 @@ import pytest
 from app.agent.loop import StepRecord, TurnResult
 from app.auth import passwords
 from app.llm.client import GroqClient, LLMRateLimitError
+from app.services import corrections
 from app.services.expenses import add_expense
 from scripts import run_scenarios
 
@@ -289,7 +290,7 @@ def test_an_empty_reply_is_recorded_with_what_it_held(harness):
 
 def test_the_scenario_file_is_loaded_from_the_repository():
     data = json.loads(run_scenarios.SCENARIOS.read_text(encoding="utf-8"))
-    assert [s["id"] for s in data["scenarios"]] == [f"S{n}" for n in range(1, 16)]
+    assert [s["id"] for s in data["scenarios"]] == [f"S{n}" for n in range(1, 18)]
     for item in data["scenarios"]:
         for turn in item["turns"]:
             assert ("text" in turn) != ("button" in turn) and turn.get("button", "confirm") in ("confirm", "cancel")
@@ -362,3 +363,37 @@ def test_goal_checks(session, manager_ctx):
     assert not checks(session, manager_ctx, {"latest_expense_has_goal": True}, turn_with())
     add_expense(session, manager_ctx, amount=10, category="ادخار", goal_id=goal["id"])
     assert checks(session, manager_ctx, {"latest_expense_has_goal": True}, turn_with())
+
+
+# ---------- step 9c: the correction memory, a family's dollar rate, a turn without memory ----------
+
+def test_correction_checks(session, manager_ctx):
+    assert checks(session, manager_ctx, {"corrections_recorded": 0}, turn_with())
+    corrections.record_correction(session, family_id=manager_ctx.family_id, member_id=manager_ctx.member_id,
+                                  message="قهوة", wrong_call={"category": "ترفيه"}, corrected_call={"category": "أكل وشرب"})
+    assert checks(session, manager_ctx, {"corrections_recorded": 1}, turn_with())
+    used = turn_with()
+    assert not checks(session, manager_ctx, {"corrections_used": 1}, used)
+    used.corrections_used = [{"id": 1, "distance": 0.2}]
+    assert checks(session, manager_ctx, {"corrections_used": 1}, used)
+    add_expense(session, manager_ctx, amount=10, category="أكل وشرب")
+    assert checks(session, manager_ctx, {"latest_expense_category": "أكل وشرب"}, turn_with())
+    assert not checks(session, manager_ctx, {"latest_expense_category": "ترفيه"}, turn_with())
+
+
+def test_scenario_options_of_step_9c(harness):
+    harness.folder.parent.parent.joinpath("scenarios.json").write_text(json.dumps({"scenarios": [{
+        "id": "S1", "who": "member", "corrections": True, "family": {"usd_rate": 120}, "setup": [], "turns": [
+            {"text": "قديش 50 دولار بالليرة الجديدة؟", "expect": {"ended_by": "reply", "tools": [
+                {"tool": "convert_currency", "status": "ok", "args": {"amount": 50}}], "reply_number": "6000"}},
+            {"text": "وكمان سؤال", "memory": False, "expect": {"ended_by": "reply"}}]}]}), encoding="utf-8")
+    llm = ScriptedLLM([respond(call("convert_currency", amount=50, **{"from": "USD"}, to="SYP_NEW")),
+                       respond(content="50 دولار = 6,000 ليرة جديدة"), respond(content="تفضل")])
+    assert harness.run(["--models", "main"], llm) == 0
+    _, report = results(harness)
+    scenario = report["runs"]["main"]["scenarios"][0]
+    assert scenario["corrections_enabled"] is True
+    first, second = scenario["turns"]
+    assert first["passed"], first["checks"]
+    assert second["memory_messages"] == 0 and len(llm.requests[-1]) == 2, "only the system prompt and the message"
+
