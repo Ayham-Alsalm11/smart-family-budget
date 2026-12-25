@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.4 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.5 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -382,15 +382,47 @@ Any message between the question and the answer ends the link, because the last 
   - *n* = 3 and *n* = 5 are compared on accuracy and on the number of API calls.
 - **Requests no tool can serve** (e.g. transferring money) are declined with an explanation. This covers the fourth unclear type of *Learning to Ask*.
 
-### 6.7 Correction memory (Priority 3, RQ3)
+### 6.7 Correction memory (Priority 3, RQ3), built in step 9c
 
-- **When a correction is recorded:** an expense with `created_by_agent = true` is changed by an edit, through chat or through the UI.
-- **What is stored:** the original message, the original call, and the corrected call, in `corrections`.
-- **How it is retrieved:**
-  - The message is embedded with BGE-M3 and stored in the Chroma collection `corrections`, with `family_id` in its metadata.
-  - For each new message, the top *k* = 3 corrections of the same family are retrieved by cosine similarity, keeping only those under a cosine-distance threshold tuned on a development set.
-  - They are added to the prompt as examples.
-- The memory can be switched off (`CORRECTIONS_ENABLED=false`), for the controlled RQ3 experiment.
+`services/corrections.py`; the agent of `eval-agent-v1` had none of it (§13.1).
+
+- **When a correction is recorded** (decision B): an expense with `created_by_agent = true` is changed in its
+  category, amount, currency or date, through chat after «اي» (or the confirm button) or through `PATCH /expenses`.
+  Both paths run `services.expenses.update_expense`, which calls `record_edit` once the change is saved, so neither path
+  can forget it. Nothing is recorded for an expense the agent did not create, for a new description alone, for a field
+  set to the value it already had, or for an agent expense without its `source_text` (there is nothing to retrieve it
+  by).
+- **What is stored:** a `corrections` row with the original message (`source_text`, the whole chain after a
+  clarification, §6.6), `wrong_call` (the four fields before the edit), `corrected_call` (after), `family_id` and
+  `member_id`. **`member_id` is the author of the message** (the expense's owner), not the person who edited it, because
+  the privacy rule below is about whose words the message holds. The message is mirrored in the Chroma collection
+  `corrections` (cosine), id = the row's id, metadata `correction_id`, `family_id`, `member_id`, `category` and
+  `wrong_category`. A failed embedding is logged and keeps both the row and the edit; that correction just cannot be
+  retrieved (there is no re-indexing of corrections yet).
+- **One function, `record_correction`,** writes the row and the vector for the edit path and for the RQ3 runner, so the
+  experiment's corrections have exactly the application's shape.
+- **Retrieval** (decision C), on every turn that calls the model when the memory is on: the message is embedded with
+  BGE-M3, the 3 nearest corrections are taken within the caller's scope, and those over `CORRECTIONS_MAX_DISTANCE` are
+  dropped. **A manager sees the family's corrections, a member only their own**, because a message can reveal another
+  member's expense to the model (§5). The scope is the store's `where` filter, checked again on the rows in SQL.
+  Retrieval never raises: with Ollama or ChromaDB down, the turn goes on without examples. It costs one embedding per
+  turn (about 0.5 s with the model loaded). A yes or no to a pending action calls no model and retrieves nothing.
+- **In the prompt,** in the block of §6.4 item 6, one short line per correction, nearest first:
+  `«<message>» → category: <new> (not <old>)` (only the fields that changed; when the wrong call had no such field, as
+  in RQ3 when the model asked instead, only the new category). The header says that the family's correction wins over
+  the keyword list: "This family corrected you before. For a similar message use the corrected value, even against the
+  keywords above:". With the first wording, "Past corrections in this family (follow them)", `gpt-oss-120b` retrieved
+  the right correction in S16 and still followed the keyword كافيه → ترفيه (§13). One example costs about 50 prompt
+  tokens on Groq (1,926 → 1,977 on a first call without memory).
+- **Settings** (decision D): `CORRECTIONS_ENABLED` is **true by default** in the application (settings and
+  `.env.example`), because the memory is a feature for the user. `CORRECTIONS_MAX_DISTANCE` is **0.37 for now, a
+  provisional value**: on 21 sentences invented for development (not evaluation data), BGE-M3 put same-habit pairs from
+  0.317 to 0.598 and the closest pair of two different habits at 0.373, so 0.37 retrieved no wrong pair (4 of the 10
+  right ones). The value tuned on the RQ3 dev split (§9.4) replaces it. `TurnOptions` built by hand keep the memory off;
+  the API, the CLI and the scenarios take the settings through `from_settings`. `TurnResult.corrections_used` lists the
+  ids and distances of the examples a turn received.
+- **The evaluation runners switch it off explicitly:** `run_rq1.turn_options` and `run_rq2.agent_options` set
+  `corrections_enabled=False` whatever the settings say, and tests check both. RQ3 compares off against on (§9.4).
 
 ### 6.8 Conversation memory
 
@@ -474,10 +506,26 @@ With them the agent has **14 tools**. The schemas are short and loose like the o
 
 | Priority | Tool | Purpose |
 |---|---|---|
-| 3 | `convert_currency` (**amount**, **from**, **to**) | Conversion with the family's rates |
+| 3 | `convert_currency` (**amount**, **from**, **to**) | Conversion with the family's rates; **built in step 9c**, below |
 | 4 | `forecast_month` (category) | Moving average of the last 3 months (Report Part 1, Table 4.2) |
 | 4 | `detect_anomalies` (period) | Unusual expenses by z-score within each category |
 | 4 | `upcoming_events` (months_ahead = 1) | Coming events, with spending in the same period last year when history exists |
+
+**`convert_currency`** (step 9c, decision G), the **15th tool**:
+- Arguments: **amount** (> 0), **from** and **to**, each one of `SYP_OLD`, `SYP_NEW`, `USD`; all required, so the
+  schema needs no "omit" text and stays short (375 characters). `from` is a Python keyword: the argument model reads it
+  through an alias.
+- It returns `amount`, `from`, `to`, `converted` (rounded to cents), `rate` (units of `to` per one unit of `from`), and
+  `usd_rate` when a dollar is involved, so that the number in the reply is backed by the result (D3) and the reply can
+  name the rate. The conversion is the one of §4 (`services/currency.convert_for_family`).
+- Dollars without a family `usd_rate` give `missing_fields: usd_rate`, as for an expense. Old ↔ new pounds never need it.
+- Read-only, and open to every member: it uses only the family's rates, which every member's expenses already use.
+- The prompt has one new rule: "Converting between currencies → convert_currency: it has the family's rates, so never
+  ask the user for a rate." Without it, `gpt-oss-120b` asked the user for the exchange rate in S17 (§13).
+- **Sizes** (the client's estimate of about 3 characters a token): schemas 6,714 → 7,089 characters (about 2,238 →
+  2,363 tokens); system prompt 2,461 → 2,574 characters (about 820 → 858), the conversion rule and the longer
+  corrections header included; a whole first request without memory about 3,103 → 3,266. On Groq the first call of a
+  turn without memory went from 1,840–1,849 prompt tokens (step 8b, 14 tools) to 1,926–1,928.
 
 ### 7.4 Periods
 
@@ -550,11 +598,28 @@ replaced by this rule.
 | `tool_cases.jsonl` | **40 conversations, 55 messages**, generated and reviewed: 30 clear, 10 unclear (3 missing_info, 2 multiple_references, 2 error, 3 beyond_tools) | id, who, setup[{ref, member, amount, currency, category, description, date}], turns[{text, expect}], unclear_type, source | 150–200, about 50 unclear |
 | `numeric_questions.jsonl` | **20**, 2 of each type, generated and reviewed | id, type, question, params, source; the reference is computed when a run starts | ≥ 100 |
 | `pilot_numeric_questions.jsonl` | 10, written by Claude Code in step 8a | the same, `source` = `pilot` | not part of the results |
-| `correction_sequences.jsonl` | not written yet (RQ3, Priority 3) | id, steps[{message, expected_call, correction?}] | sequences of up to 50 corrections |
+| `rq3_generated.jsonl` | **to come**: 64 habit messages generated blind (16 per habit) and reviewed by the student (RQ3, decision E) | id, text, kind, amount, currency, date, description, features, source | – |
+| `correction_sequences.jsonl` | **to come**, built by `eval/build_rq3.py` from the two files above and frozen with them: the 64 habit messages and 32 neutral messages of `expenses.jsonl` | id, split (`dev`/`test`), kind (a habit or `neutral`), text, expected {amount, currency, category = the family's, date}, common_category (the shared rule's), description, features, source | 64 test steps; Report Part 1 planned sequences of up to 50 corrections |
 | `scenario_month.jsonl` | not written yet | a month of realistic turns run by the student | replaces the family user study |
 
 The sizes are below the targets: they are what one evaluation round fits within the free tier (§9.5), and the student
 may add questions written by hand (`run_rq2.py` takes several files).
+
+**RQ3 data (step 9c, decision E), to come.** The family of RQ1 has four **hidden habits** that break the shared
+category rule of `data/eval/README.md`, as in CIPHER [6]: a café → أكل وشرب (shared: ترفيه); the school ride → تعليم
+(shared: بنزين ومواصلات); having guests → أكل وشرب (shared: هدايا ومناسبات); tobacco → ترفيه (shared: متفرقات). The
+student sends `rq3_generated.jsonl`; `python -m eval.build_rq3` then writes `correction_sequences.jsonl` once (it refuses
+to overwrite it), with LF line ends, and both are frozen in `manifest.json` in a separate commit, with the tuning
+results. The builder (seed 9):
+- checks every generated item (the fields, a known habit, a positive amount, the currency and date labels of
+  `expenses.jsonl`, unique ids) and that there are 16 of each habit;
+- puts 4 of each habit in **dev** (16, for the threshold only, without any LLM) and 12 in **test** (48);
+- adds 16 **neutral** test messages from the frozen `expenses.jsonl` with their gold label: 4 of أكل وشرب, 4 of ترفيه
+  (to measure harm), 8 of other categories, never one about a café, school, guests or smoking (a word list, after
+  normalisation and the clitics و، ب، ل، ف and the article; it leaves out 18 of the 260 sentences, some only to be
+  safe, such as "باص للشغل");
+- adds 16 **dev** neutral messages, different from the test ones, so that the tuning has pairs of a habit and a neutral
+  message without reading the test set.
 
 - `source` ∈ {`written`, `generated_reviewed`}. Variations suggested by an LLM are allowed only after review by the student (Report Part 1, §4.4). Report Part 1 also says the test set is written by people only, so **every number of every summary is given three times: for all items, for `written` and for `generated_reviewed`** (step 8c, decision B).
 - **Generation:** a language model in a new conversation without memory, on 12 December 2026, from `generation_spec.txt`, which describes the family, the categories and the labels and names neither the tools nor the prompt. **Review:** the student read all 160 generated items, accepted 159, corrected `G-E081` (its first words resembled the prompt's example) and deleted nothing.
@@ -622,6 +687,16 @@ Both are recorded, with all the numbers found and whether the reply had any. A f
 - **Ask:** strict = `ask_clarification`. For `which_expense`, lenient also accepts a preview of one of the expenses that fit the description (same description as the one the later answer names). *Why, for the committee:* in this design the preview is itself a question to the user (§6.5): "بدك تحذف هالمصروف؟" shows the expense and changes nothing until the user says «اي», so offering one candidate and letting the user refuse is a valid way to ask which one; the strict level still reports how often the agent asked in words.
 - **Decline**, permission: some tool was refused `forbidden`, or no tool at all, and no write succeeded. Out of scope: no tool at all (strict), or read-only tools only (lenient). Only the behaviour is judged, not the wording of the refusal.
 - **Clarification precision and recall:** a message expecting `ask` is a positive; the agent "asked" when the turn ended in `ask_clarification` (strict), or also in a preview of a candidate for `which_expense` (lenient).
+- **RQ3 metrics** (step 9c, decision E; `eval/rq3_summary.py`), for each condition, memory off and on:
+  - errors on the habit messages **after the first correction of their kind** (the main measure), and before it;
+  - the number of corrections;
+  - errors on the neutral messages (**harm**), also by source;
+  - **retrieval precision**: the share of examples retrieved for a habit message that come from the same habit, and the
+    number of examples retrieved for neutral messages;
+  - amount and date errors, counted and never corrected; messages without one `add_expense`; invalid calls and API
+    failures; tokens per step;
+  - the paired comparison on the habit messages **after the first appearance of their kind** (the same set in both
+    conditions, unlike "after the first correction"), with McNemar's exact test below.
 - **McNemar's exact test** compares the two models of RQ1 on the same items (an expense fully right, a conversation succeeded): only the pairs where exactly one model is right count, and under the null hypothesis each goes either way with probability ½, so the two-sided p-value is computed from the binomial distribution, without an extra library (`eval/rq1_summary.py`).
 
 ### 9.4 Experiments
@@ -630,7 +705,7 @@ Both are recorded, with all the numbers found and whether the reply had any. A f
 |---|---|
 | **RQ2** | `numeric_questions` on GP1 (`baseline/`, its own fixed summary) vs the agent; both with `gpt-oss-120b`, on the same evaluation database |
 | **RQ1** | `expenses` and `tool_cases` with the agent on `gpt-oss-120b` vs `gpt-oss-20b`; same prompts, tools and reasoning effort. The question is unchanged from Report Part 1: whether a smaller model of the same family approaches the larger one inside the same agent. `numeric_questions` are answered in RQ2, on `gpt-oss-120b` |
-| **RQ3** | `correction_sequences` with `CORRECTIONS_ENABLED` off vs on; same order; error rate over the sequence |
+| **RQ3** | `correction_sequences` (test split) with the correction memory off vs on, on `gpt-oss-120b`; the same order for both; errors on the habit messages after the first correction of their kind (below) |
 | Clarification | Structural only vs structural + sampling (*n* = 3, *n* = 5) |
 
 Every run writes `results/<run_id>/` with its configuration, model, git commit, per-item outputs and the summary. Requests are spaced to respect rate limits.
@@ -645,6 +720,43 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 - Each model has its own quota: when one stops at its daily limit, the other goes on, and `--resume` completes what is missing. Options `--part expenses|tool_cases|all`, `--models`, `--limit N` and `--only <ids>` for trials. Output: `results/rq1_<timestamp>/` with `config.json`, `items.jsonl`, `summary.json` and `summary.md`, every number split by source (decision B).
 
 **Running RQ2** (`eval/run_rq2.py`): for each question the agent answers first, as a new member with memory and corrections off, `AGENT_TODAY` = the database's date, on `gpt-oss-120b` at `low`; GP1 then answers. The run is refused unless the database was generated today, because GP1 uses the real date. It writes `config.json`, `items.jsonl`, `summary.json` and `summary.md`, and `--resume <run_id>` continues from the first missing item. After the daily quota, the database is generated again on the next day and the run resumes; each item keeps its own date, records hash and reference. A run works on its own copy of the databases, in `data/eval/generated/runs/`. If a question makes a system add an expense or a budget, that row is removed and reported, because the references assume the same records for every question. From step 8c, `--questions` takes several files (ids may not repeat across them), the questions of a run are kept in `results/<run_id>/questions.jsonl`, and the summary is split by source.
+
+**Running RQ3** (`eval/run_rq3.py`, step 9c, decision E):
+- **The family of RQ1:** أبو سامر, the manager, writes every message; base `SYP_OLD`, the fixed test `usd_rate`, the
+  date fixed at 2026-12-12. Each sequence (a seed and a condition) has its own family in one database and one
+  ChromaDB, so nothing of one reaches another through the family scope (§5).
+- **Order:** the 64 test steps are shuffled with a fixed seed (42), the same order for off and on. `--seeds 42,7` adds
+  a second order if the quota allows. The two conditions alternate step by step, so a stop leaves them even.
+- **One step:** one request with the system prompt and the 15 schemas, as in part 1 of RQ1; with the memory on, the
+  examples retrieved for the message are in the prompt. Nothing is executed.
+- **Comparison and correction:** the category is compared with the family's category. If it differs, or there is not
+  exactly one `add_expense`, the simulated user corrects it through `record_correction` (§6.7). The corrected call is the
+  model's call with the family's category, or, without an `add_expense`, a call from the item's labels. **Only the
+  category is corrected**; amount and date errors are counted apart. A neutral message the model gets wrong is
+  corrected the same way. An API failure is wrong and corrects nothing, because there is no call to correct; an invalid
+  call (`tool_use_failed`) is corrected from the labels.
+- **Like `run_rq1`:** resumable (`--resume <run_id>` rebuilds the corrections from `items.jsonl`, embedding again
+  without any model call), saved after every step, a clean stop at the daily quota, `--limit N` for a trial. It refuses
+  to start without `correction_sequences.jsonl` and to resume if that file changed. Output `results/rq3_<timestamp>/`:
+  `config.json` (seeds, threshold, k, the file's SHA-256, the family, the commit and `agent_check`), `items.jsonl`,
+  `summary.json`, `summary.md`.
+- **The threshold** (decision F, `eval/tune_corrections.py`, dev split only, no LLM): the dev messages are embedded with
+  BGE-M3; every pair of two messages of the same habit should be retrieved, every pair of two habits or of a habit and
+  a neutral message should not (two neutral messages are left out); the threshold is the pair distance with the highest
+  F1, the smaller on a tie, rounded up to 4 decimals. Output `results/tune_corrections_<timestamp>/`. The value and the
+  dev numbers go into this document when it runs, before RQ3.
+
+**Decisions of the student for step 9c** (B–G):
+- **B.** A correction is recorded when an agent expense changes in category, amount, currency or date, through chat or
+  `PATCH`; it stores the message, the wrong and the corrected call, the family and the member, and a Chroma copy; one
+  service function serves both paths and the RQ3 runner.
+- **C.** The nearest 3 under a distance threshold go into the existing prompt block as one short line each; a manager
+  sees the family's corrections, a member only their own.
+- **D.** `CORRECTIONS_ENABLED` is true by default in the application; RQ1 and RQ2 switch it off explicitly, with tests.
+- **E.** RQ3 on four hidden family habits, 64 generated messages (dev 16, test 48) and 16 neutral ones; one request per
+  step; the simulated user corrects the category only; the metrics of §9.3.
+- **F.** The threshold is tuned on dev only, by the best F1 for "same habit", without any LLM.
+- **G.** `convert_currency` (§7.3).
 
 **Running GP1 in RQ2** (`eval/gp1_answer.py`): the runner calls GP1 from inside `baseline/` with the root `venv`, `PYTHONIOENCODING=utf-8`, and the four `BASELINE_*` variables set (paths, model and reasoning effort), one process per question. The key reaches it through its environment and is never printed. Ollama is warmed up first. Each item is wrapped in `try/except`, so a GP1 crash (e.g. A1) is recorded as a failure, as in GP1's own evaluation.
 
@@ -849,13 +961,16 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Node.js and npm | **Installed** (step 9a, 17 November 2026): Node.js 26.13, npm 11.20 |
 | Docker | Not installed; needed before step 10 |
 | Ollama reachable from the `agent-api` container | Open (step 10) |
+| Correction memory and `convert_currency` on Groq (step 9c) | `gpt-oss-120b` at `low`, date 2026-11-04, `backend/data/measurements/scenarios_20261225_184006.json` and `_184144.json` (untracked). **S16** (the manager): "دفعت 30 الف قهوة مع الشباب بالكافيه" → `add_expense` (ترفيه); "غيّر فئة هالمصروف لأكل وشرب" → `list_expenses`, `edit_expense`, preview; «اي» → confirmed without the model, **one correction recorded**; then, **without the conversation memory**, so that only the correction memory could carry the habit, "قعدنا بكافيه بالشعلان ب 45 الف". **First run: the correction was retrieved (distance 0.354) and in the prompt, and the model still chose ترفيه**, the category of the keyword كافيه. **S17** (the member, the demo family given `usd_rate` 120): "قديش 50 دولار بالليرة الجديدة؟" → the model **asked the user for the exchange rate**. Two prompt changes followed (§6.7, §7.3): the corrections header now says the family's correction wins over the keywords, and a conversion rule says the tool has the rates. **Second run: all 5 checks passed.** S16.4 → `add_expense(45000, أكل وشرب)` with the correction retrieved at 0.354; S17 → `convert_currency(50, USD, SYP_NEW)` and "٦٠٠٠ ليرة جديدة", grounded. In S16.2 the model first sent `search_expenses` with an empty query (`invalid_args`) and recovered with `list_expenses`. **Tokens: 14,627 (first run) + 18,875 (second) = 33,502 in 16 model calls**, no 429, no cut or empty reply, largest completion 114. **Prompt on Groq:** a first call without memory 1,926–1,928 tokens (1,840–1,849 with 14 tools in step 8b), 1,977 with one correction example, 1,997 with memory. **New: Groq now answers `x-ratelimit-limit-requests: 100`** for `gpt-oss-120b` (1,000 until 13 December): after 16 requests `reset-requests` was 3h50m, i.e. about 14.4 minutes a request, so **100 requests a day**. The token limits did not change (8,000 a minute) |
+| Size of the RQ3 run (step 9c estimate) | One order (seed 42): 64 steps × 2 conditions = **128 requests**. A step is one request as in part 1 of RQ1 (1,942 tokens an item), plus about 80 prompt tokens for the 15th tool and the new rule, so about 2,020 with the memory off and about 2,100–2,170 on, with 2–3 examples of about 50 tokens. **About 265,000 tokens on `gpt-oss-120b`.** Tokens are not the limit (723,136 ran in one day on 13 December); **requests are, if the new 100 a day holds: about 2 days**, or 1 day if it goes back to 1,000. A second order (`--seeds 42,7`) doubles it: about 530,000 tokens and 256 requests, about 3 days. The tuning uses Ollama only |
 | *(Priority 4)* Hijri date library | Open |
 
 ### 13.1 Official results of RQ2 and RQ1 (13 December 2026)
 
 **These results belong to the agent tagged `eval-agent-v1` (commit `9a708b3`, version 2.0, 14 tools) and to it
-alone.** Both runs checked that `backend/app` had not changed since that commit (RQ1's `config.json`:
-`backend_app_changed: false`; RQ2 ran at `b947de0f`, and `git diff 9a708b3 b947de0f -- backend/app` is empty). From
+alone.** RQ1 checked itself that `backend/app` had not changed since that commit (`config.json`:
+`backend_app_changed: false`); RQ2's `config.json` has no such field, and was checked in step 9c: it ran at `b947de0f`,
+and `git diff 9a708b3 b947de0f -- backend/app` is empty. From
 step 9c the agent differs from `eval-agent-v1` (the correction memory, `convert_currency`), so these numbers are not
 the numbers of the later agent. The folders are committed unchanged: `results/rq2_20261213_143852/` and
 `results/rq1_20261213_144951/`. The numbers below are those of their `summary.md`, without new rounding.
@@ -977,6 +1092,40 @@ never reached as a limit: it is not the free tier's real daily limit for these m
 ---
 
 ## 14. Changes
+
+### Version 2.5 (25 December 2026)
+
+Step 9c: the correction memory, the RQ3 builder and runner, and `convert_currency`. **From here the agent differs from
+`eval-agent-v1`** (§13.1).
+- **§6.7:** the correction memory as built: when a correction is recorded, what is stored, one function for every
+  path, retrieval with its scope and threshold, the line in the prompt, the settings, and the runners that switch it
+  off.
+- **§7.3:** `convert_currency`, the 15th tool, and the size of the schemas and the prompt before and after.
+- **§9.1:** `rq3_generated.jsonl` and `correction_sequences.jsonl` (to come), the four habits and the builder.
+- **§9.3, §9.4:** the RQ3 metrics; how RQ3 runs; the threshold tuning; the decisions B–G of the student.
+- **§13:** S16 and S17 on Groq, the prompt size, the 100 requests a day, and the size of the RQ3 run; the RQ2 check of
+  §13.1 worded as it was done.
+- **Decisions of the student for this step:** B–G of §9.4.
+- **Decisions taken in step 9c:**
+  - `member_id` of a correction is the author of the message (the expense's owner), not the editor.
+  - An agent expense without `source_text` records no correction; a failed embedding keeps the row and the edit.
+  - Recording does not depend on `CORRECTIONS_ENABLED`; only retrieval does. A `TurnOptions` built by hand has the
+    memory off; the application takes the setting (true).
+  - `CORRECTIONS_MAX_DISTANCE` is 0.37 until the dev tuning, from 21 invented development sentences (§6.7); the first
+    guess, 0.3, would have missed the S16 pair at 0.354.
+  - The corrections header and the conversion rule were reworded after the first Groq run of S16 and S17 (§13).
+  - The line of a correction shows only the fields that changed; without an `add_expense` in RQ3, only the category.
+  - `convert_currency` returns `usd_rate` when a dollar is involved; it is the 15th tool, after `ask_clarification`.
+  - RQ3: the two conditions alternate step by step, each sequence with its own family; an API failure corrects
+    nothing, an invalid call is corrected from the labels, a wrong neutral message is corrected too.
+  - The builder's seed is 9 and the run's default order seed 42; the neutral messages are 4 أكل وشرب, 4 ترفيه and 8
+    others; the dev split has 16 neutral messages of its own for the tuning; the word list for habits is broad on
+    purpose.
+  - The tuning leaves out pairs of two neutral messages, takes the smaller threshold on a tie, and rounds up.
+  - The scenario runner accepts `corrections`, `family` and a turn's `memory: false`, and checks corrections recorded,
+    examples used and the newest expense's category. S16's last turn has no conversation memory, so that only the
+    correction memory can explain the result.
+  - The local `backend/.env` (not in the repository) still says `CORRECTIONS_ENABLED=false`; it was not changed.
 
 ### Version 2.4 (25 December 2026)
 
