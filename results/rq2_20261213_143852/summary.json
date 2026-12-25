@@ -1,0 +1,386 @@
+{
+ "agent": {
+  "items": 20,
+  "strict": 18,
+  "lenient": 18,
+  "strict_accuracy": 0.9,
+  "lenient_accuracy": 0.9,
+  "failures": 0,
+  "api_failure_rate": 0.0,
+  "replies_without_a_number": 1,
+  "mean_seconds": 1.9,
+  "mean_waited_s": 5.41,
+  "requests_per_question": 2.05,
+  "tokens_per_question": 4014,
+  "tokens_total": 80274,
+  "by_type": {
+   "total_this_month": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "category_this_month": {
+    "items": 2,
+    "strict": 1,
+    "lenient": 1,
+    "strict_accuracy": 0.5,
+    "lenient_accuracy": 0.5
+   },
+   "total_last_month": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "category_last_month": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "total_named_month": {
+    "items": 2,
+    "strict": 1,
+    "lenient": 1,
+    "strict_accuracy": 0.5,
+    "lenient_accuracy": 0.5
+   },
+   "difference_this_last": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "budget_remaining": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "top_category": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "category_last_3_months": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "total_this_week": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   }
+  },
+  "by_source": {
+   "written": {
+    "items": 0,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": null,
+    "lenient_accuracy": null,
+    "failures": 0,
+    "api_failure_rate": null,
+    "replies_without_a_number": 0,
+    "mean_seconds": null,
+    "mean_waited_s": null,
+    "requests_per_question": null,
+    "tokens_per_question": null,
+    "tokens_total": 0,
+    "by_type": {}
+   },
+   "generated_reviewed": {
+    "items": 20,
+    "strict": 18,
+    "lenient": 18,
+    "strict_accuracy": 0.9,
+    "lenient_accuracy": 0.9,
+    "failures": 0,
+    "api_failure_rate": 0.0,
+    "replies_without_a_number": 1,
+    "mean_seconds": 1.9,
+    "mean_waited_s": 5.41,
+    "requests_per_question": 2.05,
+    "tokens_per_question": 4014,
+    "tokens_total": 80274,
+    "by_type": {
+     "total_this_month": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "category_this_month": {
+      "items": 2,
+      "strict": 1,
+      "lenient": 1,
+      "strict_accuracy": 0.5,
+      "lenient_accuracy": 0.5
+     },
+     "total_last_month": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "category_last_month": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "total_named_month": {
+      "items": 2,
+      "strict": 1,
+      "lenient": 1,
+      "strict_accuracy": 0.5,
+      "lenient_accuracy": 0.5
+     },
+     "difference_this_last": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "budget_remaining": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "top_category": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "category_last_3_months": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "total_this_week": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     }
+    }
+   }
+  }
+ },
+ "gp1": {
+  "items": 20,
+  "strict": 8,
+  "lenient": 8,
+  "strict_accuracy": 0.4,
+  "lenient_accuracy": 0.4,
+  "failures": 0,
+  "api_failure_rate": 0.0,
+  "replies_without_a_number": 3,
+  "mean_seconds": 5.64,
+  "mean_waited_s": 0.0,
+  "requests_per_question": 2,
+  "tokens_per_question": 1824,
+  "tokens_total": 36472,
+  "by_type": {
+   "total_this_month": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "category_this_month": {
+    "items": 2,
+    "strict": 1,
+    "lenient": 1,
+    "strict_accuracy": 0.5,
+    "lenient_accuracy": 0.5
+   },
+   "total_last_month": {
+    "items": 2,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": 0.0,
+    "lenient_accuracy": 0.0
+   },
+   "category_last_month": {
+    "items": 2,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": 0.0,
+    "lenient_accuracy": 0.0
+   },
+   "total_named_month": {
+    "items": 2,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": 0.0,
+    "lenient_accuracy": 0.0
+   },
+   "difference_this_last": {
+    "items": 2,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": 0.0,
+    "lenient_accuracy": 0.0
+   },
+   "budget_remaining": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "top_category": {
+    "items": 2,
+    "strict": 2,
+    "lenient": 2,
+    "strict_accuracy": 1.0,
+    "lenient_accuracy": 1.0
+   },
+   "category_last_3_months": {
+    "items": 2,
+    "strict": 1,
+    "lenient": 1,
+    "strict_accuracy": 0.5,
+    "lenient_accuracy": 0.5
+   },
+   "total_this_week": {
+    "items": 2,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": 0.0,
+    "lenient_accuracy": 0.0
+   }
+  },
+  "by_source": {
+   "written": {
+    "items": 0,
+    "strict": 0,
+    "lenient": 0,
+    "strict_accuracy": null,
+    "lenient_accuracy": null,
+    "failures": 0,
+    "api_failure_rate": null,
+    "replies_without_a_number": 0,
+    "mean_seconds": null,
+    "mean_waited_s": null,
+    "requests_per_question": null,
+    "tokens_per_question": null,
+    "tokens_total": 0,
+    "by_type": {}
+   },
+   "generated_reviewed": {
+    "items": 20,
+    "strict": 8,
+    "lenient": 8,
+    "strict_accuracy": 0.4,
+    "lenient_accuracy": 0.4,
+    "failures": 0,
+    "api_failure_rate": 0.0,
+    "replies_without_a_number": 3,
+    "mean_seconds": 5.64,
+    "mean_waited_s": 0.0,
+    "requests_per_question": 2,
+    "tokens_per_question": 1824,
+    "tokens_total": 36472,
+    "by_type": {
+     "total_this_month": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "category_this_month": {
+      "items": 2,
+      "strict": 1,
+      "lenient": 1,
+      "strict_accuracy": 0.5,
+      "lenient_accuracy": 0.5
+     },
+     "total_last_month": {
+      "items": 2,
+      "strict": 0,
+      "lenient": 0,
+      "strict_accuracy": 0.0,
+      "lenient_accuracy": 0.0
+     },
+     "category_last_month": {
+      "items": 2,
+      "strict": 0,
+      "lenient": 0,
+      "strict_accuracy": 0.0,
+      "lenient_accuracy": 0.0
+     },
+     "total_named_month": {
+      "items": 2,
+      "strict": 0,
+      "lenient": 0,
+      "strict_accuracy": 0.0,
+      "lenient_accuracy": 0.0
+     },
+     "difference_this_last": {
+      "items": 2,
+      "strict": 0,
+      "lenient": 0,
+      "strict_accuracy": 0.0,
+      "lenient_accuracy": 0.0
+     },
+     "budget_remaining": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "top_category": {
+      "items": 2,
+      "strict": 2,
+      "lenient": 2,
+      "strict_accuracy": 1.0,
+      "lenient_accuracy": 1.0
+     },
+     "category_last_3_months": {
+      "items": 2,
+      "strict": 1,
+      "lenient": 1,
+      "strict_accuracy": 0.5,
+      "lenient_accuracy": 0.5
+     },
+     "total_this_week": {
+      "items": 2,
+      "strict": 0,
+      "lenient": 0,
+      "strict_accuracy": 0.0,
+      "lenient_accuracy": 0.0
+     }
+    }
+   }
+  }
+ }
+}

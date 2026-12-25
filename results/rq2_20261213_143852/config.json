@@ -1,0 +1,43 @@
+{
+ "run_id": "rq2_20261213_143852",
+ "model": "openai/gpt-oss-120b",
+ "reasoning_effort": "low",
+ "git_commit": "b947de0ff72c918b120467416fab67a303c74687",
+ "date": "2026-12-13",
+ "questions_files": [
+  "data/eval/numeric_questions.jsonl"
+ ],
+ "questions_sha256": {
+  "data/eval/numeric_questions.jsonl": "ef310799ac3dcb038d7cc5d998f9725873ebb6d90efdfdfae1d0f878bdb6502d"
+ },
+ "agent": {
+  "memory_messages": 0,
+  "corrections_enabled": false,
+  "max_tokens": 800,
+  "max_steps": 6,
+  "grounding_repair": true
+ },
+ "gp1": {
+  "max_tokens": {
+   "parser": 200,
+   "engine": 500
+  }
+ },
+ "segments": [
+  {
+   "today": "2026-12-13",
+   "records_sha256": "c7b50763e120a09af21ec2d3d121b80aafcfa8d319c01fba9491ba29c88ea823",
+   "seed": 42,
+   "expenses": 303,
+   "git_commit": "b947de0ff72c918b120467416fab67a303c74687"
+  }
+ ],
+ "rate_limits": {
+  "x-ratelimit-limit-requests": "1000",
+  "x-ratelimit-limit-tokens": "8000",
+  "x-ratelimit-remaining-requests": "921",
+  "x-ratelimit-remaining-tokens": "2829",
+  "x-ratelimit-reset-requests": "1h53m45.6s",
+  "x-ratelimit-reset-tokens": "38.782s"
+ }
+}
