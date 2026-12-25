@@ -1,5 +1,7 @@
-"""Shared fixtures (§2): a temporary SQLite database per test, a family with members, and fake RAG services."""
+"""Shared fixtures (§2): a temporary SQLite database per test, a family with members, and fake RAG services, among
+them a store with real cosine distances and the scope filter, for the correction memory (§6.7)."""
 import hashlib
+import math
 from datetime import date
 from decimal import Decimal
 
@@ -10,6 +12,7 @@ from app.db.models import Family, Member
 from app.db.seed import seed_categories
 from app.db.session import init_db, make_engine, make_session_factory
 from app.rag.embeddings import EmbeddingError
+from app.rag.vector_store import scope_filter
 
 TODAY = date(2026, 11, 4)  # a Wednesday
 
@@ -112,6 +115,29 @@ class FakeVectorStore:
 
     def heartbeat(self) -> int:
         return 1
+
+
+def _matches(metadata: dict, where: dict) -> bool:
+    if "$and" in where:
+        return all(_matches(metadata, part) for part in where["$and"])
+    return all(metadata.get(key) == value for key, value in where.items())
+
+
+class CosineStore(FakeVectorStore):
+    """Like ChromaDB for the queries that matter here: the caller's scope (§5), then the nearest by cosine distance."""
+
+    def query(self, collection, ctx, embedding, n_results=5, where=None) -> list[dict]:
+        self.queries.append({"collection": collection, "ctx": ctx, "where": where})
+        scope = scope_filter(ctx)
+        hits = []
+        for (name, item_id), item in self.items.items():
+            if name != collection or not _matches(item["metadata"], scope):
+                continue
+            other = item["embedding"]
+            cosine = sum(a * b for a, b in zip(embedding, other)) / (math.hypot(*embedding) * math.hypot(*other))
+            hits.append({"id": item_id, "document": item["document"], "metadata": item["metadata"],
+                         "distance": 1 - cosine})
+        return sorted(hits, key=lambda h: h["distance"])[:n_results]
 
 
 @pytest.fixture

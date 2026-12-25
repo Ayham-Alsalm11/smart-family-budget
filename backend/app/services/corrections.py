@@ -102,10 +102,12 @@ class Retrieved:
 
 
 def example_line(correction: Correction) -> str:
-    """One short line per correction, to keep the prompt cheap (§9.5): «message» → the corrected fields (not the old)."""
+    """One short line per correction, to keep the prompt cheap (§9.5): «message» → the corrected fields (not the old).
+    A wrong call without the field (in RQ3, the model asked or called another tool) shows the category alone."""
     wrong, right = correction.wrong_call, correction.corrected_call
-    fields = changed_fields(wrong, right) or ["category"]
-    parts = [f"{name}: {right.get(name)} (not {wrong.get(name)})" for name in fields]
+    fields = [name for name in DECISIVE_FIELDS if name in wrong and wrong[name] != right.get(name)] or ["category"]
+    parts = [f"{name}: {right.get(name)}" + (f" (not {wrong[name]})" if wrong.get(name) is not None else "")
+             for name in fields]
     return f"«{correction.message}» → {', '.join(parts)}"
 
 

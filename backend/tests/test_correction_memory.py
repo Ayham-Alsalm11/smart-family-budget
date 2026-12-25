@@ -8,11 +8,10 @@ import pytest
 
 from app.agent.loop import TurnOptions, run_turn
 from app.agent.prompts import build_system_prompt
-from app.rag.vector_store import scope_filter
 from app.services import corrections
 from app.settings import Settings
 
-from conftest import TODAY, FakeEmbedder, FakeVectorStore, ctx_for, make_family, make_member
+from conftest import TODAY, CosineStore, FakeEmbedder, FakeVectorStore, ctx_for, make_family, make_member
 from fake_llm import FakeLLM, respond
 
 FOOD, FUN = "أكل وشرب", "ترفيه"
@@ -31,35 +30,6 @@ class TableEmbedder:
         self.calls.append(text)
         angle = math.radians(self.angles.get(text, 90.0))
         return [math.cos(angle), math.sin(angle)]
-
-
-def _matches(metadata: dict, where: dict) -> bool:
-    if "$and" in where:
-        return all(_matches(metadata, part) for part in where["$and"])
-    return all(metadata.get(key) == value for key, value in where.items())
-
-
-class CosineStore:
-    def __init__(self) -> None:
-        self.items: dict[tuple[str, str], dict] = {}
-
-    def upsert(self, collection, item_id, embedding, document, metadata) -> None:
-        self.items[(collection, item_id)] = {"embedding": embedding, "document": document, "metadata": metadata}
-
-    def delete(self, collection, item_id) -> None:
-        self.items.pop((collection, item_id), None)
-
-    def query(self, collection, ctx, embedding, n_results=5, where=None) -> list[dict]:
-        scope = scope_filter(ctx)
-        hits = []
-        for (name, item_id), item in self.items.items():
-            if name != collection or not _matches(item["metadata"], scope):
-                continue
-            other = item["embedding"]
-            cosine = sum(a * b for a, b in zip(embedding, other)) / (math.hypot(*embedding) * math.hypot(*other))
-            hits.append({"id": item_id, "document": item["document"], "metadata": item["metadata"],
-                         "distance": 1 - cosine})
-        return sorted(hits, key=lambda h: h["distance"])[:n_results]
 
 
 def angle_for(distance: float) -> float:
@@ -170,6 +140,11 @@ def test_one_short_line_per_correction(session, manager_ctx):
         wrong_call={"category": "بنزين ومواصلات", "amount": 5, "date": "2026-11-04"},
         corrected_call={"category": "بنزين ومواصلات", "amount": 5000, "date": "2026-11-03"})
     assert corrections.example_line(two) == "«سرفيس 5» → amount: 5000 (not 5), date: 2026-11-03 (not 2026-11-04)"
+    asked = corrections.record_correction(
+        session, family_id=manager_ctx.family_id, member_id=manager_ctx.member_id, message="دخان 15 الف",
+        wrong_call={"tool": "ask_clarification"},
+        corrected_call={"category": FUN, "amount": 15000, "currency": "SYP_OLD", "date": "2026-11-04"})
+    assert corrections.example_line(asked) == f"«دخان 15 الف» → category: {FUN}"
 
 
 def test_the_application_has_the_memory_on_by_default():
