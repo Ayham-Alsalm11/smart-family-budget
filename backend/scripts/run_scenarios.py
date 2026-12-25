@@ -65,6 +65,7 @@ class CachedEmbedder:
         self.vectors: dict[str, list[float]] = {}
 
     def embed(self, text: str) -> list[float]:
+        """The vector of `text`, from Ollama the first time and from memory afterwards."""
         if text not in self.vectors:
             self.vectors[text] = self.embedder.embed(text)
         return self.vectors[text]
@@ -79,12 +80,14 @@ class RateLimited(Exception):
 
 
 def _stop_details(scenario: dict, number: int, call: dict) -> dict:
+    """Why a turn's last call stopped the run (the daily quota or failed retries), with where and the error text."""
     daily = call["retry_after"] is not None and call["retry_after"] > MAX_RETRY_WAIT
     return {"reason": "daily_quota" if daily else "retries_failed", "scenario": scenario["id"], "turn": number,
             "retry_after": call["retry_after"], "error": call["error"]}
 
 
 def _vector_store() -> ChromaVectorStore:
+    """An in-process ChromaDB with empty collections, new for each scenario."""
     client = chromadb.EphemeralClient()
     for name in COLLECTIONS:
         try:
@@ -97,6 +100,8 @@ def _vector_store() -> ChromaVectorStore:
 
 
 def _matches(expected: Any, actual: Any, refs: dict[str, int]) -> bool:
+    """True if `actual` fits `expected` from dev_scenarios.json: dicts match key by key, a list means any of its
+    options, and "$ref" stands for the id of a setup expense."""
     if isinstance(expected, dict):
         return isinstance(actual, dict) and all(_matches(v, actual.get(k), refs) for k, v in expected.items())
     if isinstance(expected, list):
@@ -107,6 +112,7 @@ def _matches(expected: Any, actual: Any, refs: dict[str, int]) -> bool:
 
 
 def _check_expense(session: Any, wanted: dict, refs: dict[str, int]) -> bool:
+    """True if the setup expense `ref` exists (or not) as expected, and has the expected amount if one is given."""
     session.expire_all()
     row = session.get(Expense, refs[wanted["ref"]])
     if (row is not None) != wanted["exists"]:
@@ -115,6 +121,7 @@ def _check_expense(session: Any, wanted: dict, refs: dict[str, int]) -> bool:
 
 
 def _used(steps: list, wanted: dict, refs: dict[str, int]) -> bool:
+    """True if some step called the expected tool with the expected status and matching arguments."""
     return any(s.tool == wanted["tool"] and s.status == wanted["status"] and _matches(wanted["args"], s.arguments, refs)
                for s in steps)
 
@@ -130,6 +137,7 @@ def _reference_total(session: Any, ctx: ToolContext, wanted: dict) -> Decimal:
 
 
 def _in_reply(value: Decimal, reply: str) -> bool:
+    """True if the value appears among the numbers written in the reply."""
     return value in {number.normalize() for number in extract_numbers(reply)}
 
 
@@ -213,6 +221,8 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
 
 
 def _turn_record(number: int, text: str, turn: TurnResult, memory: list[dict], seconds: float, checks: list[dict]) -> dict:
+    """The saved record of one turn: reply, tools, model calls and tokens, memory size, repair, ungrounded numbers,
+    corrections used, pending action, the checks and whether all passed; `judgement` is left for a person."""
     return {
         "turn": number, "text": text, "reply": turn.reply, "ended_by": turn.ended_by,
         "tools": [{"tool": s.tool, "arguments": s.arguments, "status": s.status} for s in turn.steps],
@@ -310,6 +320,8 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
 
 
 def _summary(run: dict) -> dict:
+    """Totals of a run for the report: turns, calls, tokens (abandoned turns apart), waits, retries, repairs, checks
+    passed."""
     turns = [t for s in run["scenarios"] for t in s["turns"]]
     abandoned = [t for s in run.get("abandoned", []) for t in s["turns"]]
     calls = [c for t in turns + abandoned for c in t["calls"]]
@@ -335,6 +347,8 @@ def _summary(run: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line (see the module docstring). Returns 0 when every scenario finished, 1 when Ollama is not
+    ready, and 2 when a 429 stopped the run (continue with --resume)."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()

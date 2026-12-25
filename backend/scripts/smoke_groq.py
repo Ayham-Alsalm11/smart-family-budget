@@ -37,15 +37,20 @@ ADD_EXPENSE_TOOL = {
 
 
 def find_llama_8b(model_ids: list[str]) -> str | None:
+    """The first listed model id that names Llama 3.1 8B, or None (step 4b found none)."""
     candidates = sorted(m for m in model_ids if "llama-3.1-8b" in m.lower())
     return candidates[0] if candidates else None
 
 
 def rate_limits(response: httpx.Response) -> dict:
+    """The rate-limit headers of a Groq response (x-ratelimit-* and retry-after)."""
     return {k: v for k, v in response.headers.items() if k.startswith("x-ratelimit") or k == "retry-after"}
 
 
 def try_tool_call(client: httpx.Client, model: str, reasoning_effort: str | None = None) -> dict:
+    """Sends the test message with the one add_expense tool to `model`, at `reasoning_effort` (None = Groq's
+    default). Returns the status, latency, token usage, rate limits and the tool call with whether its arguments
+    are valid JSON; on an HTTP error, the first 300 characters of the body instead."""
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": MESSAGE}],
@@ -87,6 +92,8 @@ def try_tool_call(client: httpx.Client, model: str, reasoning_effort: str | None
 
 
 def main() -> int:
+    """Lists the models, then tries both models at both reasoning levels. Returns 0 when both gave a valid tool call
+    at the default level, 1 otherwise or without a key; raises httpx.HTTPStatusError if the model list fails."""
     settings = get_settings()
     if not settings.groq_key_present:
         print("GROQ_API_KEY is not set in backend/.env.", file=sys.stderr)

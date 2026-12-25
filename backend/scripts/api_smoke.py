@@ -50,15 +50,18 @@ class Stop(Exception):
 
 
 class Run:
+    """The state of one smoke run: the API test client, and the report, saved to `path` after every step."""
     def __init__(self, api: TestClient, path: Path, report: dict) -> None:
         self.api = api
         self.path = path
         self.report = report
 
     def save(self) -> None:
+        """Writes the report to its JSON file (UTF-8, readable indentation)."""
         self.path.write_text(json.dumps(self.report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
     def record(self, step: dict) -> dict:
+        """Appends a step to the report, saves it, and prints one line saying whether it went as expected."""
         self.report["steps"].append(step)
         self.save()
         mark = "OK " if step.get("as_expected") else "NOT AS EXPECTED"
@@ -66,6 +69,8 @@ class Run:
         return step
 
     def _logs(self, message_id: int) -> tuple[list[dict], list[dict], list[str]]:
+        """The model calls, the tool results and the ungrounded numbers logged for one chat message, read from the
+        database."""
         with self.api.app.state.session_factory() as session:
             calls = session.scalars(select(LlmCall).where(LlmCall.message_id == message_id).order_by(LlmCall.id)).all()
             tools = session.scalars(select(ToolLog).where(ToolLog.message_id == message_id).order_by(ToolLog.id)).all()
@@ -78,6 +83,9 @@ class Run:
         return llm, results, ungrounded
 
     def chat(self, n: int, who: str, headers: dict, text: str) -> dict:
+        """Sends `text` to POST /chat as `who` and returns the step: the reply, the tools and their results, the
+        model calls and tokens, alerts and any pending action. Raises Stop after recording the step if its last
+        call was rate-limited."""
         started = time.perf_counter()
         response = self.api.post("/chat", json={"message": text}, headers=headers)
         seconds = round(time.perf_counter() - started, 1)
@@ -110,6 +118,8 @@ def _added(step: dict) -> dict | None:
 
 
 def scenario(run: Run, password: str) -> None:
+    """The 8 steps of the API scenario in order (register, invite, join, chat, permissions, confirmation), each
+    recorded."""
     api = run.api
     response = api.post("/auth/register-family", json={
         "family_name": "عائلة التجربة", "monthly_income": 500000, "base_currency": "SYP_OLD", "name": MANAGER_NAME,
@@ -227,6 +237,8 @@ def _vector_store() -> ChromaVectorStore:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs the scenario then the cache probe on a temporary database. Returns 0 when every step went as expected, 1
+    when one did not, and 2 when a 429 or an API error stopped the run."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()

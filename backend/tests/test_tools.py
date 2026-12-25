@@ -1,4 +1,5 @@
-"""The tools through `dispatch`: arguments, error codes and results (§7.1, and §7.2 for the financial assistant)."""
+"""The tools through `dispatch`: arguments, error codes and results (§7.1, and §7.2 for the financial assistant), and
+the 15 schemas with the prompt's rules (§6.4, §7.3); convert_currency itself is in test_convert_currency.py."""
 import json
 from datetime import timedelta
 

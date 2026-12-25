@@ -68,6 +68,7 @@ def _save(path: Path, report: dict) -> None:
 
 
 def _fresh_database(folder: Path, name: str, today: date):
+    """A new SQLite file in `folder` with the categories and a demo family dated `today`; returns (engine, session)."""
     path = folder / f"{name}.db"
     engine = make_engine(f"sqlite:///{path.as_posix()}")
     init_db(engine)
@@ -78,6 +79,8 @@ def _fresh_database(folder: Path, name: str, today: date):
 
 
 def _fresh_vector_store(embedder: OllamaEmbedder, session) -> tuple[ChromaVectorStore | None, int]:
+    """An in-process ChromaDB with empty collections, filled from the database's expenses. Returns (store, vectors
+    indexed), or (None, 0) when Ollama is not available, so the phase runs without search by meaning."""
     if not embedder.status()["ok"]:
         return None, 0
     client = chromadb.EphemeralClient()
@@ -106,6 +109,8 @@ def _schema_size(client: GroqClient, model: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs each phase (model and reasoning level) on its own fresh database, message by message, and saves the
+    report after each one. Returns 0, or 2 when a 429 or an API error stopped the run."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
