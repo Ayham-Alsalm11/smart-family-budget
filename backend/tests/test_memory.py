@@ -115,9 +115,11 @@ def test_memory_can_be_switched_off(session, member_ctx):
 
 def test_options_come_from_the_settings():
     options = TurnOptions.from_settings(Settings(_env_file=None, memory_messages=0, memory_hours=2, memory_max_tokens=9,
-                                                 grounding_repair=False))
-    assert options == TurnOptions(0, 2, 9, False)
-    assert TurnOptions.from_settings(Settings(_env_file=None)) == TurnOptions(10, 24, 600, True)
+                                                 grounding_repair=False, corrections_enabled=False,
+                                                 corrections_max_distance=0.2))
+    assert options == TurnOptions(0, 2, 9, False, False, 0.2)
+    # The correction memory is on by default in the application from step 9c (§6.7, decision D).
+    assert TurnOptions.from_settings(Settings(_env_file=None)) == TurnOptions(10, 24, 600, True, True, 0.3)
 
 
 def test_a_turn_remembers_the_turn_before_it(session, member_ctx):

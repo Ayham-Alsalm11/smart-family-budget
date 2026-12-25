@@ -6,7 +6,7 @@ import pytest
 
 from eval import run_rq1
 from eval.datasets import EXPENSES, TOOL_CASES, read_jsonl
-from eval.run_rq1 import DailyQuota, choose, run_case, run_expense, run_items
+from eval.run_rq1 import DailyQuota, choose, run_case, run_expense, run_items, turn_options
 
 from app.llm.client import LLMRateLimitError, LLMServerError, LLMToolValidationError
 
@@ -152,3 +152,33 @@ def test_agent_check_reports_a_changed_backend(monkeypatch):
     assert "not of the frozen agent" in check["warning"]
     outputs = iter(["", ""])
     assert run_rq1.agent_check()["warning"] is None
+
+
+# ---------- the correction memory stays off (step 9c, decision D) ----------
+
+def test_rq1_switches_the_correction_memory_off_explicitly():
+    """The application's default is on from step 9c; RQ1's conversations must not get it."""
+    settings = SimpleNamespace(**vars(SETTINGS), corrections_enabled=True, corrections_max_distance=0.9)
+    options = turn_options(settings)
+    assert options.corrections_enabled is False and options.memory_messages == 10
+
+
+def test_rq1_conversations_run_with_the_memory_off(monkeypatch):
+    seen = []
+    real = run_rq1.run_turn
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["options"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(run_rq1, "run_turn", spy)
+    monkeypatch.setattr(run_rq1, "_vector_store", lambda: None)
+    run_case(cases()["G-C07"], FakeLLM([respond(content="عذراً، هالشي برا شغلي.")] * 3), "fake", SETTINGS, Embedder())
+    assert seen and all(options.corrections_enabled is False for options in seen)
+
+
+def test_rq1_expenses_have_no_corrections_in_the_prompt():
+    llm = FakeLLM([respond(call("add_expense", amount=50, category="صحة", currency="USD", date="2026-12-11"))])
+    run_expense(EXPENSE, llm, "fake")
+    assert "Past corrections" not in llm.requests[0][0]["content"]
+

@@ -4,8 +4,9 @@ One turn = at most `max_steps` LLM steps. Tool calls of one step run in order; i
 executed and their error goes back to the model; `ask_clarification` and `confirmation_required` end the
 turn. An empty reply is retried once. A year the model got wrong is corrected in code before the numbers are checked
 (§6.9). Every LLM attempt goes to `llm_calls`, every tool call to `tool_log`, and the user message and the reply to
-`messages`. Earlier turns reach the model through `agent/memory.py` (§6.8). A yes or no to a pending action
-never reaches the model at all (§6.5, `agent/confirm.py`).
+`messages`. Earlier turns reach the model through `agent/memory.py` (§6.8), and similar past corrections of the
+family through `services/corrections.py` when the memory is on (§6.7). A yes or no to a pending action never reaches
+the model at all (§6.5, `agent/confirm.py`).
 """
 import json
 import re
@@ -22,6 +23,7 @@ from app.agent.memory import known_expense_ids, linked_source_text, memory_for_m
 from app.agent.prompts import build_system_prompt
 from app.db.models import Family, LlmCall, Message, ToolLog
 from app.llm.client import Attempt, LLMError, LLMToolValidationError, LLMTruncatedError, Usage
+from app.services.corrections import similar_corrections
 from app.tools.dispatch import ToolDeps, dispatch
 from app.tools.schemas import TOOL_SCHEMAS
 
@@ -45,11 +47,15 @@ class TurnOptions:
     memory_hours: int = 24
     memory_max_tokens: int = 600
     grounding_repair: bool = True
+    # Off unless asked for: a TurnOptions built in a test or script must not reach ChromaDB by surprise. The API and
+    # the CLI take the setting (on by default) through from_settings.
+    corrections_enabled: bool = False
+    corrections_max_distance: float = 0.3
 
     @classmethod
     def from_settings(cls, settings: Any) -> "TurnOptions":
         return cls(settings.memory_messages, settings.memory_hours, settings.memory_max_tokens,
-                   settings.grounding_repair)
+                   settings.grounding_repair, settings.corrections_enabled, settings.corrections_max_distance)
 
 
 def _rejection(error: LLMToolValidationError) -> tuple[str, str]:
@@ -89,6 +95,7 @@ class TurnResult:
     first_reply: str | None = None  # the reply before the repair
     first_ungrounded: list[str] = field(default_factory=list)
     year_corrected: list[dict] = field(default_factory=list)  # dates fixed in code (§6.9), each {"from", "to"}
+    corrections_used: list[dict] = field(default_factory=list)  # retrieved past corrections (§6.7), {"id", "distance"}
     message_id: int | None = None
     error: str | None = None
 
@@ -139,6 +146,8 @@ def run_turn(
     corrections: list[str] | None = None,
     options: TurnOptions = TurnOptions(),
 ) -> TurnResult:
+    """`corrections` gives the example lines directly (tests); otherwise, with `options.corrections_enabled`, they are
+    retrieved for this message within the caller's scope (§6.7)."""
     model = model or ctx.model
     family = session.get(Family, ctx.family_id)
     history = recent_messages(session, ctx, options.memory_messages, options.memory_hours)
@@ -155,14 +164,19 @@ def run_turn(
     deps = ToolDeps(session, source_text=linked_source_text(history, message), embedder=embedder,
                     vector_store=vector_store, known_expense_ids=known_expense_ids(history, memory, message))
 
+    turn = TurnResult(reply="", ended_by="", message_id=user_row.id)
+    if corrections is None and options.corrections_enabled:
+        retrieved = similar_corrections(session, ctx, message, embedder, vector_store,
+                                        options.corrections_max_distance)
+        corrections = [r.line for r in retrieved]
+        turn.corrections_used = [{"id": r.correction.id, "distance": round(r.distance, 3)} for r in retrieved]
     messages: list[dict] = [
         {"role": "system", "content": build_system_prompt(ctx.today, family.base_currency, corrections)},
         *memory,
         {"role": "user", "content": message},
     ]
-    turn = TurnResult(reply="", ended_by="", message_id=user_row.id)
     tool_texts: list[str] = []
-    corrections = 0
+    tool_corrections = 0
 
     for step in range(1, max_steps + 1):
         turn.llm_steps = step
@@ -192,10 +206,10 @@ def run_turn(
                 status="invalid_args", model=model,
             ))
             turn.steps.append(StepRecord(step, tool, {"rejected_by_provider": reason}, "invalid_args", 0, result))
-            if corrections >= MAX_TOOL_CORRECTIONS:
+            if tool_corrections >= MAX_TOOL_CORRECTIONS:
                 turn.reply, turn.ended_by, turn.error = REPLY_TOOL_REJECTED, "tool_rejected", f"{exc.kind}: {reason}"
                 break
-            corrections += 1
+            tool_corrections += 1
             messages.append({"role": "user", "content": f"Your last tool call was rejected: {reason}. "
                                                         "Fix the arguments or omit optional ones."})
             continue

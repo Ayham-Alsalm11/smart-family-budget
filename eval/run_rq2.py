@@ -28,6 +28,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from statistics import mean
@@ -212,6 +213,12 @@ def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
 
 # ---------- the two systems ----------
 
+def agent_options(settings: Any) -> TurnOptions:
+    """Memory and the correction memory off for every question (§9.4), the latter said here explicitly so that the
+    application's default (on, from step 9c) can never reach RQ2."""
+    return replace(TurnOptions.from_settings(settings), memory_messages=0, corrections_enabled=False)
+
+
 class AgentSystem:
     def __init__(self, session: Any, settings: Settings, client: GroqClient, model: str, embedder: Any, store: Any,
                  today: date) -> None:
@@ -241,7 +248,7 @@ class AgentSystem:
         started = time.perf_counter()
         turn = run_turn(self.session, ctx, question["question"], self.client, model=self.model, embedder=self.embedder,
                         vector_store=self.store, max_steps=self.settings.llm_max_steps,
-                        options=TurnOptions.from_settings(self.settings))
+                        options=agent_options(self.settings))
         seconds = time.perf_counter() - started
         last = turn.llm_calls[-1] if turn.llm_calls else None
         if last and last["status"] == "rate_limited" and (last["retry_after"] or 0) > MAX_RETRY_WAIT:

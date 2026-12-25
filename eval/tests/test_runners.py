@@ -9,13 +9,15 @@ import pytest
 from eval import EVAL_DIR
 from eval.check_truncation import choose_sentences, summarise
 from eval.generate_eval_db import write_records
-from eval.run_rq2 import (DailyQuota, WrongDay, build_item, load_database, read_items, run_items, summarise as summarise_rq2,
-                          summary_markdown)
+from eval.run_rq2 import (DailyQuota, WrongDay, agent_options, build_item, load_database, read_items, run_items,
+                          summarise as summarise_rq2, summary_markdown)
 
 sys.path.insert(0, str(EVAL_DIR))  # gp1_answer.py imports gp1_http as a script does
 
 import gp1_answer  # noqa: E402
 import gp1_http  # noqa: E402
+
+from app.settings import Settings  # noqa: E402
 
 TODAY = date(2026, 11, 6)
 RECORDS = {
@@ -261,3 +263,10 @@ def test_rq2_summary_is_split_by_source(tmp_path):
     text = summary_markdown(config, summary)
     assert "Agent, written | GP1, written | Agent, generated_reviewed" in text
     assert "| Strict accuracy | 0.5 | 0.5 | 1.0 | 1.0 | 0.0 | 0.0 |" in text
+
+
+def test_rq2_switches_the_correction_memory_off_explicitly():
+    """The application's default is on from step 9c (decision D); RQ2's agent must not get it, nor memory."""
+    options = agent_options(Settings(_env_file=None, corrections_enabled=True, memory_messages=10))
+    assert options.corrections_enabled is False and options.memory_messages == 0
+

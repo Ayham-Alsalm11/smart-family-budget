@@ -197,9 +197,16 @@ def _actual_state(session: Any, family_id: int, refs: dict[str, int]) -> dict[st
     return {"setup": setup, "added": added, "budgets": budgets}
 
 
+def turn_options(settings: Any) -> TurnOptions:
+    """Decision D: memory within the conversation, and the correction memory off, said here explicitly so that the
+    application's default (on, from step 9c) can never reach RQ1."""
+    return TurnOptions(memory_messages=MEMORY_MESSAGES, memory_hours=settings.memory_hours,
+                       memory_max_tokens=settings.memory_max_tokens, grounding_repair=settings.grounding_repair,
+                       corrections_enabled=False)
+
+
 def run_case(case: dict[str, Any], client: Any, model: str, settings: Any, embedder: Any) -> dict[str, Any]:
-    options = TurnOptions(memory_messages=MEMORY_MESSAGES, memory_hours=settings.memory_hours,
-                          memory_max_tokens=settings.memory_max_tokens, grounding_repair=settings.grounding_repair)
+    options = turn_options(settings)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         engine = make_engine(f"sqlite:///{(Path(folder) / 'case.db').as_posix()}")
         init_db(engine)

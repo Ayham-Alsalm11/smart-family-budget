@@ -48,7 +48,10 @@ class Settings(BaseSettings):
     agent_today: date | None = None
     week_start: Weekday = "saturday"
     trend_threshold: float = 0.3
-    corrections_enabled: bool = False
+    corrections_enabled: bool = True  # the correction memory (§6.7); the evaluation runners switch it off themselves
+    # Cosine distance under which a past correction is retrieved (§6.7). Provisional until it is tuned on the RQ3 dev
+    # split with eval/tune_corrections.py.
+    corrections_max_distance: float = 0.3
     grounding_repair: bool = True  # one repair attempt when a reply has ungrounded numbers (§6.9)
     seed_manager_password: SecretStr | None = None
     seed_member_password: SecretStr | None = None

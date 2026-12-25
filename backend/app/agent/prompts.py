@@ -55,7 +55,8 @@ Rules:
 
 
 def build_system_prompt(today: date, base_currency: str, corrections: list[str] | None = None) -> str:
-    """`corrections`: up to 3 retrieved past corrections (§6.7), filled from step 9; empty until then."""
+    """`corrections`: up to 3 short lines of retrieved past corrections (§6.7), one per correction, from
+    `services.corrections.example_line`; none when the memory is off or nothing is close enough."""
     block = ""
     if corrections:
         block = "Past corrections in this family (follow them):\n" + "\n".join(f"- {c}" for c in corrections[:3]) + "\n"
