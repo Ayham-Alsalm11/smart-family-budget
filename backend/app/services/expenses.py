@@ -1,6 +1,8 @@
 """Expenses: add, get, list, update, delete, with the permission rules of §5.
 
 Confirmation of edits and deletions (§6.5) is not handled here: `services/pending.py` runs on top of these.
+An edit of an expense the agent created is recorded as a correction (§6.7) by `services/corrections.py`, from
+`update_expense`, the one function both the confirmed chat edit and PATCH go through.
 Which savings goal a new expense goes to is decided in `services/goals.py` (§7.2); this module only checks it.
 The embedder and the vector store are passed in (dependency injection); when embedding fails
 the expense is still recorded, with `embedded_at` left empty for `reindex_missing`.
@@ -15,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.agent.context import ToolContext
 from app.db.categories import CATEGORY_NAMES, SAVINGS_CATEGORY
 from app.db.models import Category, Expense, Family, Member, SavingsGoal, utcnow
+from app.services import corrections
 from app.services.currency import parse_amount, to_base, to_money, validate_currency
 from app.services.errors import ForbiddenError, MissingFieldsError, NotFoundError, ValidationError
 from app.services.periods import Period, parse_date, resolve_period
@@ -272,7 +275,8 @@ def update_expense(
     embedder: Embedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> dict:
-    """Only EDITABLE_FIELDS may change. Changing the amount keeps the stored rate; changing the currency uses today's."""
+    """Only EDITABLE_FIELDS may change. Changing the amount keeps the stored rate; changing the currency uses today's.
+    A decisive change to an expense the agent created is recorded as a correction (§6.7)."""
     if not changes:
         raise ValidationError("no changes given")
     unknown = sorted(set(changes) - EDITABLE_FIELDS)
@@ -280,6 +284,7 @@ def update_expense(
         raise ValidationError(f"these fields cannot be changed: {', '.join(unknown)}")
     expense = _load_expense(session, ctx, expense_id)
     family = get_family(session, ctx)
+    before = corrections.call_values(expense.category.name_ar, expense.amount, expense.currency, expense.expense_date)
 
     if "category" in changes:
         expense.category = get_category(session, changes["category"])
@@ -300,6 +305,7 @@ def update_expense(
     expense.embedded_at = None
     session.commit()
 
+    corrections.record_edit(session, expense, before, embedder, vector_store)
     if embedder is not None and vector_store is not None:
         index_expense(session, expense, embedder, vector_store)
     return expense_to_dict(expense)
