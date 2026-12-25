@@ -1,0 +1,368 @@
+{
+ "config": {
+  "run_id": "tune_corrections_20261225_192306",
+  "sequences": "correction_sequences.jsonl",
+  "sequences_sha256": "f99a0cf5d147a0804f74c5ffaf0e0f660deb48acca7bb7f63160a95686cc18e7",
+  "embedding_model": "bge-m3",
+  "distance": "cosine (1 - cosine similarity)"
+ },
+ "dev_messages": {
+  "cafe": 4,
+  "guests": 4,
+  "neutral": 16,
+  "school_ride": 4,
+  "tobacco": 4
+ },
+ "same_habit": {
+  "pairs": 24,
+  "min": 0.3324,
+  "median": 0.4902,
+  "max": 0.6072
+ },
+ "two_habits": {
+  "pairs": 96,
+  "min": 0.3857,
+  "median": 0.5275,
+  "max": 0.7001
+ },
+ "habit_and_neutral": {
+  "pairs": 256,
+  "min": 0.2934,
+  "median": 0.5131,
+  "max": 0.6782
+ },
+ "best": {
+  "threshold": 0.4598,
+  "tp": 9,
+  "fp": 84,
+  "fn": 15,
+  "precision": 0.097,
+  "recall": 0.375,
+  "f1": 0.1538,
+  "exact": 0.45977882856109
+ },
+ "at_round_values": [
+  {
+   "threshold": 0.15,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.2,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.25,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.3,
+   "tp": 0,
+   "fp": 1,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.35,
+   "tp": 1,
+   "fp": 4,
+   "fn": 23,
+   "precision": 0.2,
+   "recall": 0.042,
+   "f1": 0.069
+  },
+  {
+   "threshold": 0.4,
+   "tp": 2,
+   "fp": 19,
+   "fn": 22,
+   "precision": 0.095,
+   "recall": 0.083,
+   "f1": 0.0889
+  },
+  {
+   "threshold": 0.45,
+   "tp": 6,
+   "fp": 76,
+   "fn": 18,
+   "precision": 0.073,
+   "recall": 0.25,
+   "f1": 0.1132
+  },
+  {
+   "threshold": 0.5,
+   "tp": 14,
+   "fp": 153,
+   "fn": 10,
+   "precision": 0.084,
+   "recall": 0.583,
+   "f1": 0.1466
+  }
+ ],
+ "replay": {
+  "seed": 42,
+  "k": 3,
+  "order": [
+   "R-E38",
+   "GP1-E037",
+   "GP1-E081",
+   "GP1-E158",
+   "R-E35",
+   "GP1-E088",
+   "R-E25",
+   "GP1-E043",
+   "R-E14",
+   "GP1-E116",
+   "R-E03",
+   "GP1-E070",
+   "R-E40",
+   "GP1-E149",
+   "R-E34",
+   "R-E20",
+   "R-E51",
+   "G-E018",
+   "GP1-E148",
+   "R-E07",
+   "G-E065",
+   "R-E06",
+   "R-E24",
+   "G-E070",
+   "R-E45",
+   "G-E091",
+   "R-E39",
+   "R-E63",
+   "GP1-E069",
+   "R-E32",
+   "G-E014",
+   "GP1-E060"
+  ],
+  "table": [
+   {
+    "threshold": 0.4,
+    "eligible": 12,
+    "reached": 2,
+    "reach_rate": 0.1667,
+    "neutral_mean": 0.188,
+    "neutral_with_any": 2,
+    "neutral_steps": 16,
+    "other_habit_mean": 0.25
+   },
+   {
+    "threshold": 0.42,
+    "eligible": 12,
+    "reached": 3,
+    "reach_rate": 0.25,
+    "neutral_mean": 0.312,
+    "neutral_with_any": 4,
+    "neutral_steps": 16,
+    "other_habit_mean": 0.688
+   },
+   {
+    "threshold": 0.44,
+    "eligible": 12,
+    "reached": 4,
+    "reach_rate": 0.3333,
+    "neutral_mean": 0.75,
+    "neutral_with_any": 7,
+    "neutral_steps": 16,
+    "other_habit_mean": 0.938
+   },
+   {
+    "threshold": 0.46,
+    "eligible": 12,
+    "reached": 6,
+    "reach_rate": 0.5,
+    "neutral_mean": 1.062,
+    "neutral_with_any": 9,
+    "neutral_steps": 16,
+    "other_habit_mean": 1
+   },
+   {
+    "threshold": 0.48,
+    "eligible": 12,
+    "reached": 6,
+    "reach_rate": 0.5,
+    "neutral_mean": 1.625,
+    "neutral_with_any": 13,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.25
+   },
+   {
+    "threshold": 0.5,
+    "eligible": 12,
+    "reached": 7,
+    "reach_rate": 0.5833,
+    "neutral_mean": 1.938,
+    "neutral_with_any": 14,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.5
+   },
+   {
+    "threshold": 0.52,
+    "eligible": 12,
+    "reached": 7,
+    "reach_rate": 0.5833,
+    "neutral_mean": 2.062,
+    "neutral_with_any": 14,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.562
+   },
+   {
+    "threshold": 0.54,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.25,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.625
+   },
+   {
+    "threshold": 0.56,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.312,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.812
+   },
+   {
+    "threshold": 0.58,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.375,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.875
+   },
+   {
+    "threshold": 0.6,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.562,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.875
+   },
+   {
+    "threshold": 0.62,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.562,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 1.938
+   },
+   {
+    "threshold": null,
+    "eligible": 12,
+    "reached": 8,
+    "reach_rate": 0.6667,
+    "neutral_mean": 2.562,
+    "neutral_with_any": 16,
+    "neutral_steps": 16,
+    "other_habit_mean": 2.062
+   }
+  ],
+  "spread_over_orders": {
+   "seeds": "1-200",
+   "table": [
+    {
+     "threshold": 0.4,
+     "reach_rate_mean": 0.1667,
+     "neutral_mean": 0.426
+    },
+    {
+     "threshold": 0.42,
+     "reach_rate_mean": 0.225,
+     "neutral_mean": 0.593
+    },
+    {
+     "threshold": 0.44,
+     "reach_rate_mean": 0.2587,
+     "neutral_mean": 0.954
+    },
+    {
+     "threshold": 0.46,
+     "reach_rate_mean": 0.4771,
+     "neutral_mean": 1.217
+    },
+    {
+     "threshold": 0.48,
+     "reach_rate_mean": 0.4904,
+     "neutral_mean": 1.607
+    },
+    {
+     "threshold": 0.5,
+     "reach_rate_mean": 0.5633,
+     "neutral_mean": 1.951
+    },
+    {
+     "threshold": 0.52,
+     "reach_rate_mean": 0.5708,
+     "neutral_mean": 2.135
+    },
+    {
+     "threshold": 0.54,
+     "reach_rate_mean": 0.6208,
+     "neutral_mean": 2.336
+    },
+    {
+     "threshold": 0.56,
+     "reach_rate_mean": 0.6433,
+     "neutral_mean": 2.47
+    },
+    {
+     "threshold": 0.58,
+     "reach_rate_mean": 0.6596,
+     "neutral_mean": 2.537
+    },
+    {
+     "threshold": 0.6,
+     "reach_rate_mean": 0.6904,
+     "neutral_mean": 2.61
+    },
+    {
+     "threshold": 0.62,
+     "reach_rate_mean": 0.6963,
+     "neutral_mean": 2.631
+    },
+    {
+     "threshold": null,
+     "reach_rate_mean": 0.6963,
+     "neutral_mean": 2.669
+    }
+   ]
+  }
+ },
+ "chosen": {
+  "threshold": 0.54,
+  "eligible": 12,
+  "reached": 8,
+  "reach_rate": 0.6667,
+  "neutral_mean": 2.25,
+  "neutral_with_any": 16,
+  "neutral_steps": 16,
+  "other_habit_mean": 1.625
+ }
+}

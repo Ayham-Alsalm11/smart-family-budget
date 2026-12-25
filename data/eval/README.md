@@ -189,8 +189,11 @@ bought for the guests, so a model may choose أكل وشرب for them without an
 Each line of `correction_sequences.jsonl` has `id`, `split`, `kind` (a habit or `neutral`), `text`, `expected`
 {amount, currency, category = the family's, date}, `common_category`, `description`, `features` and `source`.
 
-**Threshold.** The dev tuning (`results/tune_corrections_20261225_185814/`) gave 0.4598 (F1 0.154, precision 0.097,
-recall 0.375): BGE-M3 separates the habits poorly, which RQ3 reports as it is.
+**Threshold.** Tuned on dev only, without any language model. Pairs of messages gave 0.4598 (F1 0.154,
+`results/tune_corrections_20261225_185814/`); the value used, 0.54, comes from a replay of the run's retrieval in the
+run's order (`results/tune_corrections_20261225_192306/`): 8 of 12 habit steps reached a correction of their habit,
+and a neutral step received 2.25 corrections on average. BGE-M3 separates the habits poorly, which RQ3 reports as it
+is.
 
 ## Second annotator
 

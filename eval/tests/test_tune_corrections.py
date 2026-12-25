@@ -1,12 +1,13 @@
-"""Tuning the correction distance threshold on the RQ3 dev split (§6.7, step 9c decision F), on a made-up file and a
-fixed embedder: no Ollama, no real data."""
+"""Tuning the correction distance threshold on the RQ3 dev split (§6.7, step 9c decisions F and F2), on a made-up file
+and a fixed embedder: no Ollama, no real data."""
 import json
 import math
 
 import pytest
 
 from eval import tune_corrections
-from eval.tune_corrections import best_threshold, cosine_distance, pairs, scores, tune
+from eval.tune_corrections import (REPLAY_THRESHOLDS, best_threshold, choose, cosine_distance, pairs, replay,
+                                   replay_order, scores, tune)
 
 KINDS = ("cafe", "school_ride", "guests", "tobacco")
 
@@ -83,8 +84,48 @@ def test_main_writes_the_summary(tmp_path):
     [folder] = [p for p in tmp_path.iterdir() if p.is_dir()]
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     assert summary["best"]["f1"] == 1.0 and summary["config"]["distance"].startswith("cosine")
-    assert "Best threshold" in (folder / "summary.md").read_text(encoding="utf-8")
+    text = (folder / "summary.md").read_text(encoding="utf-8")
+    assert "Best threshold" in text and "Chosen threshold" in text and "| none |" in text
 
 
 def test_main_refuses_without_the_file(tmp_path):
     assert tune_corrections.main(["--sequences", str(tmp_path / "missing.jsonl")], embedder=object()) == 1
+
+
+# ---------- decision F2: a replay of the run's retrieval ----------
+
+def test_the_replay_grid_and_order():
+    assert REPLAY_THRESHOLDS[0] == 0.4 and REPLAY_THRESHOLDS[-1] == 0.62 and len(REPLAY_THRESHOLDS) == 12
+    rows, _ = items()
+    dev = [r for r in rows if r["split"] == "dev"]
+    assert replay_order(dev, 42) == replay_order(list(reversed(dev)), 42), "the order depends on the seed only"
+
+
+def test_the_replay_counts_only_earlier_corrections_and_keeps_the_nearest_three():
+    vectors = {"c1": [1, 0], "c2": [1, 0.05], "g1": [0.9, 0.44], "n1": [1, 0.02], "c3": [1, 0.03]}
+    order = [{"id": i, "kind": k} for i, k in
+             (("c1", "cafe"), ("n1", "neutral"), ("g1", "guests"), ("c2", "cafe"), ("c3", "cafe"))]
+    row = replay(order, vectors, None)
+    # c1 has nothing before it; c2 and c3 each have an earlier cafe correction among their nearest 3.
+    assert (row["eligible"], row["reached"]) == (2, 2)
+    assert row["neutral_mean"] == 1 and row["neutral_with_any"] == 1, "n1 saw only c1; a neutral step stores nothing"
+    tight = replay(order, vectors, 0.002)  # c1–c2 is 0.00125 apart
+    assert (tight["reached"], tight["neutral_mean"]) == (2, 1)
+    none_kept = replay(order, vectors, 0.0)
+    assert (none_kept["reached"], none_kept["neutral_mean"]) == (0, 0)
+
+
+def test_the_choice_is_the_smallest_threshold_with_the_highest_share():
+    table = [{"threshold": 0.4, "reach_rate": 0.5}, {"threshold": 0.44, "reach_rate": 0.75},
+             {"threshold": 0.48, "reach_rate": 0.75}, {"threshold": None, "reach_rate": 0.8}]
+    assert choose(table)["threshold"] == 0.44, "never the row without a threshold"
+
+
+def test_tune_reports_the_replay():
+    rows, embedder = items()
+    result = tune(rows, embedder)
+    table = result["replay"]["table"]
+    assert [row["threshold"] for row in table] == list(REPLAY_THRESHOLDS) + [None]
+    assert all(row["eligible"] == 12 for row in table), "4 steps of each habit: 3 have an earlier one"
+    assert result["chosen"]["threshold"] == 0.4 and result["chosen"]["reach_rate"] == 1.0
+    assert "test only" not in result["replay"]["order"]

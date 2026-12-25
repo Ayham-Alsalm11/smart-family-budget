@@ -49,10 +49,10 @@ class Settings(BaseSettings):
     week_start: Weekday = "saturday"
     trend_threshold: float = 0.3
     corrections_enabled: bool = True  # the correction memory (§6.7); the evaluation runners switch it off themselves
-    # Cosine distance under which a past correction is retrieved (§6.7): the best F1 for "same habit" on the RQ3 dev
-    # split (eval/tune_corrections.py, results/tune_corrections_20261225_185814/, decision F of step 9c). BGE-M3
-    # separates the habits poorly there (F1 0.154, precision 0.097), which RQ3 itself will show.
-    corrections_max_distance: float = 0.4598
+    # Cosine distance under which a past correction is retrieved (§6.7): the smallest value at which a replay of the
+    # run's retrieval on the RQ3 dev split reaches the most habit steps (8 of 12; decision F2 of step 9c,
+    # results/tune_corrections_20261225_192306/). It lets examples of other habits in too, which RQ3 will show.
+    corrections_max_distance: float = 0.54
     grounding_repair: bool = True  # one repair attempt when a reply has ungrounded numbers (§6.9)
     seed_manager_password: SecretStr | None = None
     seed_member_password: SecretStr | None = None

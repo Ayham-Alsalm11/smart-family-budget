@@ -66,8 +66,8 @@ backend\.venv\Scripts\python -m eval.run_rq1 --resume rq1_<date>_<time>
 
 ## RQ3: the correction memory (step 9c)
 
-The agent under test is the tag **`eval-agent-v2`** (version 2.6, 15 tools, `CORRECTIONS_MAX_DISTANCE` 0.4598 from the
-dev tuning), not `9a708b3`; the run compares `backend\app` with that tag and warns if it changed. One order (seed 42),
+The agent under test is the tag **`eval-agent-v2`** (version 2.6, 15 tools, `CORRECTIONS_MAX_DISTANCE` 0.54 from the
+dev tuning, decision F2), not `9a708b3`; the run compares `backend\app` with that tag and warns if it changed. One order (seed 42),
 `gpt-oss-120b`, the test split of `data\eval\correction_sequences.jsonl`, memory off and on step by step:
 
 ```
