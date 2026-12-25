@@ -14,6 +14,8 @@ Weekday = Literal["monday", "tuesday", "wednesday", "thursday", "friday", "satur
 
 
 class Settings(BaseSettings):
+    """Every setting, read from the environment and backend/.env (environment first; empty values are ignored). Field
+    names are the variables in lower case: GROQ_API_KEY → groq_api_key."""
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
@@ -63,10 +65,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
+        """CORS_ORIGINS split at commas, without blanks."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
     def groq_key_present(self) -> bool:
+        """True when GROQ_API_KEY is set and not empty; the key itself is never shown."""
         return bool(self.groq_api_key and self.groq_api_key.get_secret_value())
 
     def today(self) -> date:
@@ -76,4 +80,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """The settings, read once per process."""
     return Settings()

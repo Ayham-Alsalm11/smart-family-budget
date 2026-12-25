@@ -14,6 +14,7 @@ ResourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 @dataclass(frozen=True)
 class Rag:
+    """The embedder and vector store for one request; both None when either service is down."""
     embedder: Any = None
     vector_store: Any = None
 

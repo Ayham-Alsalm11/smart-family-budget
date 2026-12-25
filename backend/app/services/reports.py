@@ -26,6 +26,7 @@ def sum_expenses(
     category_id: int | None = None,
     member_id: int | None = None,
 ) -> tuple[Decimal, int]:
+    """Total `amount_base` and number of the family's expenses in `period`, optionally for one category or member."""
     query = select(func.sum(Expense.amount_base), func.count(Expense.id)).where(
         Expense.family_id == family_id, Expense.expense_date.between(period.start, period.end),
     )
@@ -72,6 +73,9 @@ def get_breakdown(
     start_date: date | str | None = None,
     end_date: date | str | None = None,
 ) -> dict:
+    """Totals of the period grouped by category (everyone) or by member (managers only, §5), largest first, each with
+    its share of the total in percent. Raises ForbiddenError for a member asking by member, and ValidationError
+    for another `by`."""
     if by not in ("category", "member"):
         raise ValidationError(f"invalid by {by!r}: expected 'category' or 'member'")
     if by == "member" and not ctx.is_manager:

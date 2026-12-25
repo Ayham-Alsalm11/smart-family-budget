@@ -19,6 +19,8 @@ def _encoded(password: str) -> bytes | None:
 
 
 def validate_password(password: str) -> None:
+    """The rules for a new password: at least 8 characters, valid UTF-8, and at most 72 bytes (bcrypt's limit).
+    Raises ValidationError with an Arabic message for the user."""
     if len(password) < MIN_CHARACTERS:
         raise ValidationError(f"كلمة المرور قصيرة: {MIN_CHARACTERS} أحرف على الأقل.", ["password"])
     encoded = _encoded(password)
@@ -29,10 +31,12 @@ def validate_password(password: str) -> None:
 
 
 def hash_password(password: str) -> str:
+    """The bcrypt hash (12 rounds) of a password that passed `validate_password`."""
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(ROUNDS)).decode("ascii")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    """True if `password` matches the hash; False, without calling bcrypt, for text no valid password could be."""
     encoded = _encoded(password)
     if encoded is None or len(encoded) > MAX_BYTES:  # bcrypt raises on these; no valid password looks like them
         return False

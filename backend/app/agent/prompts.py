@@ -24,14 +24,17 @@ CATEGORY_HINTS = {
     "صيانة": ["تصليح", "سباك", "دهان"],
     "متفرقات": [],
 }
+# The prompt must list exactly the server's 12 categories in their order (§4); this fails at import otherwise.
 assert list(CATEGORY_HINTS) == CATEGORY_NAMES
 
 
 def categories_line() -> str:
+    """The 12 categories with their keywords as one line of the prompt: "أكل وشرب (خضرا، لحمة، …); …"."""
     return "; ".join(f"{name} ({'، '.join(words)})" if words else f"{name} (anything else)"
                      for name, words in CATEGORY_HINTS.items())
 
 
+# The names the agent says to the user; the codes are only for tool arguments. The web pages use the same names.
 CURRENCY_NAMES = {"SYP_OLD": "ليرة قديمة", "SYP_NEW": "ليرة جديدة", "USD": "دولار"}
 
 SYSTEM_PROMPT = """You are "ميزان", a family budget assistant. Reply in short Syrian Arabic.
@@ -56,8 +59,13 @@ Rules:
 
 
 def build_system_prompt(today: date, base_currency: str, corrections: list[str] | None = None) -> str:
-    """`corrections`: up to 3 short lines of retrieved past corrections (§6.7), one per correction, from
-    `services.corrections.example_line`; none when the memory is off or nothing is close enough."""
+    """The system prompt of one turn: today's date and weekday, yesterday's date for the example, the family's base
+    currency, the categories and the rules, and the block of past corrections when there are any.
+
+    `corrections`: up to 3 short lines of retrieved past corrections (§6.7), one per correction, from
+    `services.corrections.example_line`; none when the memory is off or nothing is close enough. Only the first 3 are
+    used.
+    """
     block = ""
     if corrections:
         # Step 9c, S16: with "follow them" the model kept the keyword list's category (كافيه → ترفيه) over the

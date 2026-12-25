@@ -18,10 +18,13 @@ log = logging.getLogger(__name__)
 
 
 class EmbeddingError(Exception):
+    """Ollama could not give an embedding after every attempt, or gave an empty one."""
     pass
 
 
 class OllamaEmbedder:
+    """Embeds text with Ollama's /api/embed. `retries` extra attempts wait `retry_delay` × the attempt number;
+    `transport` is replaced in the tests."""
     def __init__(
         self,
         base_url: str,
@@ -40,9 +43,11 @@ class OllamaEmbedder:
 
     @classmethod
     def from_settings(cls, settings: Any, **options: Any) -> "OllamaEmbedder":
+        """An embedder for OLLAMA_BASE_URL, EMBEDDING_MODEL and OLLAMA_KEEP_ALIVE."""
         return cls(settings.ollama_base_url, settings.embedding_model, keep_alive=settings.ollama_keep_alive, **options)
 
     def embed(self, text: str) -> list[float]:
+        """The embedding of `text` (1024 floats for BGE-M3). Raises EmbeddingError after the last failed attempt."""
         last_error: Exception | None = None
         for attempt in range(1 + self.retries):
             try:

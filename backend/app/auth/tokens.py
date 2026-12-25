@@ -14,6 +14,8 @@ INVALID_TOKEN = "جلسة الدخول غير صالحة أو منتهية. سج
 
 
 def require_secret(settings: Settings) -> str:
+    """JWT_SECRET, or UnavailableError when it is empty or shorter than 32 characters: logins stop rather than sign
+    tokens with a weak key."""
     secret = settings.jwt_secret.get_secret_value() if settings.jwt_secret else ""
     if len(secret) < MIN_SECRET_LENGTH:
         raise UnavailableError(f"الدخول متوقف: JWT_SECRET في إعدادات الخادم فارغ أو أقصر من {MIN_SECRET_LENGTH} حرفاً.")
@@ -21,6 +23,7 @@ def require_secret(settings: Settings) -> str:
 
 
 def create_token(settings: Settings, member_id: int, now: datetime | None = None) -> str:
+    """A signed token for `member_id`, valid for JWT_EXPIRE_DAYS days from `now`."""
     now = now or utcnow()
     claims = {"sub": str(member_id), "iat": now, "exp": now + timedelta(days=settings.jwt_expire_days)}
     return jwt.encode(claims, require_secret(settings), algorithm=ALGORITHM)

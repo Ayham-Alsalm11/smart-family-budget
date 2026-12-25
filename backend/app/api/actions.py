@@ -13,6 +13,9 @@ from app.auth.dependencies import Context, DbSession
 router = APIRouter(prefix="/actions", tags=["actions"])
 
 
+# The confirm button: runs the caller's pending edit or deletion (with the search services, which an edit needs to
+# re-embed) and returns its result, the reply and the id of the reply message. 404, 403 or 409 when it is not theirs or
+# no longer pending.
 @router.post("/{action_id}/confirm")
 def confirm(action_id: ResourceId, session: DbSession, ctx: Context, rag: SearchServices):
     done = answer_action(session, ctx, action_id, True, rag.embedder, rag.vector_store)
@@ -20,6 +23,7 @@ def confirm(action_id: ResourceId, session: DbSession, ctx: Context, rag: Search
     return {**done.result, "reply": done.reply, "message_id": message_id}
 
 
+# The cancel button: the same for cancelling; nothing is embedded.
 @router.post("/{action_id}/cancel")
 def cancel(action_id: ResourceId, session: DbSession, ctx: Context):
     done = answer_action(session, ctx, action_id, False)

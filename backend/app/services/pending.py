@@ -116,6 +116,8 @@ def execute_action(
 
 
 def cancel_action(session: Session, ctx: ToolContext, action_id: int) -> dict:
+    """Cancel the caller's own pending action (the cancel button or a no in chat). Raises NotFoundError for an action
+    not in the family, ForbiddenError for another member's, and ConflictError when it is no longer pending."""
     action = _open_action(session, ctx, action_id)
     _claim(session, action, "cancelled")
     session.commit()

@@ -78,6 +78,8 @@ def _saved(session: Session, goal: SavingsGoal) -> Decimal:
 
 
 def progress(session: Session, ctx: ToolContext, goal: SavingsGoal) -> dict:
+    """The goal's progress as computed by the definitions above: target, saved, remaining, deadline, months_left,
+    required_per_month, on_track and reached, in the family's base currency."""
     target = goal.target_amount
     saved = _saved(session, goal)
     remaining = max(Decimal(0), target - saved)

@@ -52,6 +52,7 @@ def _rag(settings: Any, out: TextIO) -> tuple[Any, Any]:
 
 
 def print_turn(turn: TurnResult, out: TextIO) -> None:
+    """Prints the reply, each tool step with its arguments and status, ungrounded numbers, and the tokens used."""
     print(f"ميزان: {turn.reply}", file=out)
     for step in turn.steps:
         arguments = json.dumps(step.arguments, ensure_ascii=False)

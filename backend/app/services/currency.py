@@ -16,10 +16,14 @@ MAX_RATE = Decimal("1e10")  # Numeric(20, 10)
 
 
 def to_money(value: Decimal | int | float | str) -> Decimal:
+    """`value` rounded half up to 2 decimals, the precision of every stored amount."""
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def parse_amount(value: object, field: str = "amount", allow_zero: bool = False) -> Decimal:
+    """An amount from a tool argument or a request, as money. Raises MissingFieldsError when it is absent, and
+    ValidationError when it is not a finite number, is negative (or zero unless `allow_zero`), or does not fit the
+    column (1e12)."""
     if value is None or value == "":
         raise MissingFieldsError([field])
     if isinstance(value, bool):
@@ -34,6 +38,8 @@ def parse_amount(value: object, field: str = "amount", allow_zero: bool = False)
 
 
 def parse_rate(value: object, field: str = "usd_rate") -> Decimal:
+    """A USD rate (new SYP per 1 USD) rounded to 10 decimals. Raises ValidationError unless it is a finite number
+    above 0 and under 1e10."""
     if isinstance(value, bool):
         raise ValidationError(f"invalid {field} {value!r}", [field])
     try:
@@ -46,6 +52,7 @@ def parse_rate(value: object, field: str = "usd_rate") -> Decimal:
 
 
 def validate_currency(currency: str) -> str:
+    """`currency` if it is one of SYP_OLD, SYP_NEW, USD; ValidationError otherwise."""
     if currency not in CURRENCIES:
         raise ValidationError(f"unknown currency {currency!r}: expected one of {', '.join(CURRENCIES)}")
     return currency
@@ -73,6 +80,8 @@ def convert(amount: Decimal, currency: str, base_currency: str, usd_rate: Decima
 
 
 def to_base(amount: Decimal, currency: str, family: Family) -> tuple[Decimal, Decimal]:
+    """`amount` in the family's base currency with its rate (see `convert`); MissingFieldsError for USD without a
+    rate."""
     return convert(amount, currency, family.base_currency, family.usd_rate)
 
 

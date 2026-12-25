@@ -29,6 +29,7 @@ _LOCATIONS = ("body", "query", "path", "header")
 
 def error_response(status: int, code: str, message: str, fields: list[str] | None = None,
                    headers: dict[str, str] | None = None) -> JSONResponse:
+    """A JSON error in the API's one shape, with `fields` only when there are some."""
     error: dict = {"code": code, "message": message}
     if fields:
         error["fields"] = fields
@@ -69,6 +70,8 @@ def _unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def install_error_handlers(app: FastAPI) -> None:
+    """Maps every error to that shape: service errors by class (STATUS), request validation as 422, HTTP errors by
+    status, and anything else as 500 "internal error", logged with its traceback."""
     app.add_exception_handler(ServiceError, _service_error)
     app.add_exception_handler(RequestValidationError, _request_error)
     app.add_exception_handler(HTTPException, _http_error)

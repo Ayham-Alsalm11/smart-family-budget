@@ -35,6 +35,8 @@ def recent_messages(session: Session, ctx: ToolContext, count: int, hours: int) 
 
 
 def _to_chat(row: Message) -> dict:
+    """One stored message as a chat message for the model. A long reply is cut to MAX_REPLY_CHARS, and the tool
+    summary is added in brackets, so that the model sees which expense ids the reply was about."""
     if row.role == "user":
         return {"role": "user", "content": row.content}
     content = row.content

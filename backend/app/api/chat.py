@@ -23,6 +23,8 @@ class Chat(BaseModel):
     message: MessageText
 
 
+# One agent turn (§6.1): the reply, its tool steps, budget alerts, the message id, and the pending action when an edit
+# or deletion awaits confirmation. 503 when the server has no Groq key.
 @router.post("/chat")
 def chat(body: Chat, request: Request, session: DbSession, ctx: Context, settings: AppSettings,
          rag: SearchServices):

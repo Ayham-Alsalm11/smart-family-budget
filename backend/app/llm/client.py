@@ -36,6 +36,8 @@ _UNSET: Any = object()
 # ---------- errors ----------
 
 class LLMError(Exception):
+    """The base of every failure `GroqClient.chat` raises. `kind` is the status written to `llm_calls`; `retryable`
+    says whether chat tries again; `http_status` is None when no response arrived."""
     kind = "error"
     retryable = False
     usage: "Usage | None" = None  # what the failed call still cost, when known
@@ -46,16 +48,20 @@ class LLMError(Exception):
 
 
 class LLMTimeoutError(LLMError):
+    """The request timed out: retried."""
     kind = "timeout"
     retryable = True
 
 
 class LLMServerError(LLMError):
+    """A 5xx or a connection error: retried."""
     kind = "server_error"
     retryable = True
 
 
 class LLMRateLimitError(LLMError):
+    """A 429: retried after `retry_after` seconds (from the header) or the backoff; a `retry_after` over a minute is
+    the daily quota, and chat stops at once."""
     kind = "rate_limited"
     retryable = True
 
@@ -93,6 +99,7 @@ class LLMResponseError(LLMError):
 
 @dataclass
 class Usage:
+    """The tokens of one call, as Groq reports them; usages add up with `+`."""
     prompt_tokens: int = 0
     completion_tokens: int = 0
     reasoning_tokens: int = 0
@@ -100,6 +107,7 @@ class Usage:
 
     @property
     def total_tokens(self) -> int:
+        """Prompt plus completion tokens (the reasoning tokens are part of the completion)."""
         return self.prompt_tokens + self.completion_tokens
 
     def __add__(self, other: "Usage") -> "Usage":
@@ -108,6 +116,7 @@ class Usage:
 
     @classmethod
     def from_api(cls, usage: dict | None) -> "Usage":
+        """Reads Groq's `usage` object; missing fields count as 0."""
         usage = usage or {}
         completion = usage.get("completion_tokens_details") or {}
         prompt = usage.get("prompt_tokens_details") or {}
@@ -115,12 +124,15 @@ class Usage:
                    completion.get("reasoning_tokens") or 0, prompt.get("cached_tokens") or 0)
 
     def as_dict(self) -> dict:
+        """The usage as stored in tool results and reports, with its total."""
         return {"prompt": self.prompt_tokens, "completion": self.completion_tokens,
                 "reasoning": self.reasoning_tokens, "cached": self.cached_tokens, "total": self.total_tokens}
 
 
 @dataclass
 class ToolCall:
+    """One tool call of the model. `arguments` is None when they are not a JSON object, and `error` then says why;
+    `raw_arguments` keeps the text as sent."""
     id: str
     name: str
     arguments: dict | None  # None when the model's arguments are not a JSON object
@@ -130,6 +142,7 @@ class ToolCall:
 
 @dataclass
 class Attempt:
+    """One HTTP attempt as reported to `on_attempt`, which the agent loop writes as a row of `llm_calls`."""
     model: str
     attempt: int
     status: str  # ok, empty, timeout, server_error, rate_limited, request_error, bad_response, truncated
@@ -143,6 +156,8 @@ class Attempt:
 
 @dataclass
 class LLMResponse:
+    """A successful reply: its text or tool calls, the usage and latency, the number of attempts it took, and the
+    assistant message to append to the conversation before the tool results."""
     model: str
     content: str | None
     tool_calls: list[ToolCall]
@@ -202,9 +217,11 @@ class RateLimiter:
         self.waited_total = 0.0
 
     def calibrate(self, raw_estimate: int) -> int:
+        """The raw prompt estimate corrected by the observed ratio, plus the safety margin."""
         return int(raw_estimate * self.ratio * (1 + self.margin)) + 1
 
     def observe(self, raw_estimate: int, actual_tokens: int) -> None:
+        """Moves the ratio towards actual ÷ estimated prompt tokens of one response (never below 0.1)."""
         if raw_estimate <= 0 or actual_tokens <= 0:
             return
         ratio = actual_tokens / raw_estimate
@@ -256,6 +273,7 @@ class RateLimiter:
         event[1] = tokens
 
     def update(self, headers: httpx.Headers | dict) -> None:
+        """Reads the limit and the remaining tokens from a response's `x-ratelimit-*` headers."""
         limit = headers.get("x-ratelimit-limit-tokens")
         remaining = headers.get("x-ratelimit-remaining-tokens")
         with self._lock:
@@ -384,6 +402,12 @@ def _error_text(response: httpx.Response) -> str:
 
 
 class GroqClient:
+    """The one HTTP client for Groq's chat completions (OpenAI-compatible), with a rate limiter per model.
+
+    `tool_mode` "native" sends the schemas as `tools`; "json" puts them in the system prompt and reads a JSON answer.
+    `clock`, `sleep`, `jitter` and `transport` are replaced in the tests, so that no test waits or reaches the network.
+    Raises ValueError for an unknown tool mode.
+    """
     def __init__(
         self,
         api_key: str,
@@ -420,6 +444,7 @@ class GroqClient:
 
     @classmethod
     def from_settings(cls, settings: Any, **overrides: Any) -> "GroqClient":
+        """A client with the LLM options of the settings (§6.3); LLMRequestError when GROQ_API_KEY is not set."""
         if not settings.groq_key_present:
             raise LLMRequestError("GROQ_API_KEY is not set")
         options = {"timeout": settings.llm_timeout, "reasoning_effort": settings.reasoning_effort,
@@ -427,6 +452,7 @@ class GroqClient:
         return cls(settings.groq_api_key.get_secret_value(), **options)
 
     def limiter(self, model: str) -> RateLimiter:
+        """The rate limiter of `model`, created on first use."""
         with self._limiters_lock:
             if model not in self.limiters:
                 self.limiters[model] = RateLimiter(self.tokens_per_minute, clock=self._clock, sleep=self._sleep)
@@ -460,6 +486,14 @@ class GroqClient:
         temperature: float = 0.0,
         reasoning_effort: str | None = _UNSET,
     ) -> LLMResponse:
+        """One chat completion with up to `max_retries` + 1 attempts.
+
+        Each attempt first waits for the limiter, then posts. A 200 with a complete reply is returned; a reply cut at
+        `max_tokens` raises LLMTruncatedError. Timeouts, connection errors, 5xx and 429 are retried after the backoff
+        (1, 2, 4 s plus jitter) or the 429's retry-after; other 4xx are raised at once (LLMToolValidationError for
+        Groq's tool_use_failed). Every attempt, failed or not, is reported to `on_attempt`. `reasoning_effort` defaults
+        to the client's; pass None to leave it out. Raises an LLMError after the last attempt; never returns None.
+        """
         effort = self.reasoning_effort if reasoning_effort is _UNSET else reasoning_effort
         payload = self._payload(model, messages, tools or [], temperature, effort)
         limiter = self.limiter(model)
@@ -511,6 +545,8 @@ class GroqClient:
                     error = LLMRequestError(_error_text(response), response.status_code)
 
             latency_ms = int((self._clock() - started) * 1000)
+            # With no usage reported: no response or a 429 cost nothing, but a request the server answered may have used
+            # tokens, so its whole estimate stays reserved to keep under the minute's limit.
             if usage is None:
                 limiter.settle(reservation, 0 if response is None or response.status_code == 429 else estimate)
             if on_attempt:
@@ -533,4 +569,5 @@ class GroqClient:
                            choice.get("finish_reason"), empty)
 
     def close(self) -> None:
+        """Closes the HTTP connection pool."""
         self._http.close()

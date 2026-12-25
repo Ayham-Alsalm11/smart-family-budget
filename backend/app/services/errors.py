@@ -3,6 +3,8 @@ from collections.abc import Iterable
 
 
 class ServiceError(Exception):
+    """The base of every error a service raises on purpose. `message` is for logs and for the model; `fields` names
+    the arguments at fault, when known. The API maps each class to an HTTP status (api/errors.py)."""
     code = "error"
 
     def __init__(self, message: str = "", fields: Iterable[str] | None = None) -> None:
@@ -11,18 +13,23 @@ class ServiceError(Exception):
         super().__init__(self.message)
 
     def to_dict(self) -> dict:
+        """The error as the tool result's `error` object (§7): code and message."""
         return {"code": self.code, "message": self.message}
 
 
 class ForbiddenError(ServiceError):
+    """The caller's role or scope does not allow this (§5)."""
     code = "forbidden"
 
 
 class NotFoundError(ServiceError):
+    """No such record in the caller's family; also used for another family's records, so their existence is not
+    revealed."""
     code = "not_found"
 
 
 class ValidationError(ServiceError):
+    """An argument is present but wrong: unknown value, bad format or out of range."""
     code = "invalid_args"
 
 
@@ -36,6 +43,7 @@ class MissingFieldsError(ServiceError):
         super().__init__(message or f"missing: {', '.join(fields)}", fields)
 
     def to_dict(self) -> dict:
+        """The error object with the list of what is missing, so that the agent can ask for it."""
         return {**super().to_dict(), "missing_fields": self.fields}
 
 
@@ -46,6 +54,7 @@ class ConflictError(ServiceError):
 
 
 class AuthenticationError(ServiceError):
+    """Wrong credentials, or a token that is missing, invalid or expired, or whose member is inactive."""
     code = "unauthorized"
 
 

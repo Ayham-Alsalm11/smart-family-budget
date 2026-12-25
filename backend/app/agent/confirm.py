@@ -48,9 +48,11 @@ def classify(message: str) -> str | None:
     if not words or len(words) > MAX_WORDS or any(c.isdigit() for word in words for c in word):
         return None
     unique = set(words)
+    # A negation anywhere wins, so that "مو موافق" or "ما بدي" can never run an action.
     if unique & NEGATIONS:
         return None
     yes, no = bool(unique & YES_WORDS), bool(unique & NO_WORDS)
+    # Both kinds of word, or neither: not a clear answer, so the message goes to the model instead.
     if yes == no:
         return None
     return "yes" if yes else "no"
@@ -59,10 +61,13 @@ def classify(message: str) -> str | None:
 # ---------- text written by the server ----------
 
 def _money(amount: Any, currency: str) -> str:
+    """An amount as the server writes it in its own text: thousands separators, no ".00", and the currency's Arabic
+    name."""
     return f"{f'{float(amount):,.2f}'.removesuffix('.00')} {CURRENCY_NAMES[currency]}"
 
 
 def _line(expense: dict) -> str:
+    """One expense on one line for a preview or a reply: amount, category, description and date, joined by " · "."""
     parts = [_money(expense["amount"], expense["currency"]), expense["category"], expense["description"],
              expense["expense_date"]]
     return " · ".join(part for part in parts if part)
@@ -86,6 +91,8 @@ def preview_text(pending: dict) -> str:
 
 @dataclass
 class ConfirmationResult:
+    """The outcome of a yes or no, from chat or a button: the reply the server wrote, how the turn ended, the step
+    recorded for it (confirm_action or cancel_action, with its status, arguments and result) and its time."""
     reply: str
     ended_by: str  # confirmed, cancelled, confirm_error
     tool: str  # confirm_action, cancel_action
@@ -105,6 +112,8 @@ def waiting_for_an_answer(session: Session, ctx: ToolContext) -> bool:
 
 
 def _failure(session: Session, action: PendingAction, exc: ServiceError) -> tuple[str, str]:
+    """The reply and tool_log status for an action that could not run: the expense is gone, the member lost the
+    right, the action expired or was already answered (ConflictError), or another service error."""
     if isinstance(exc, NotFoundError):
         return REPLY_NOT_FOUND, "not_found"
     if isinstance(exc, ForbiddenError):
