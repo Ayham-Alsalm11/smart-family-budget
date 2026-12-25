@@ -64,6 +64,27 @@ backend\.venv\Scripts\python -m eval.run_rq1 --resume rq1_<date>_<time>
 
 - A conversation cut by the quota is run again from its start on the next day; an expense is a single request.
 
+## RQ3: the correction memory (step 9c)
+
+The agent under test is the tag **`eval-agent-v2`** (version 2.6, 15 tools, `CORRECTIONS_MAX_DISTANCE` 0.4598 from the
+dev tuning), not `9a708b3`; the run compares `backend\app` with that tag and warns if it changed. One order (seed 42),
+`gpt-oss-120b`, the test split of `data\eval\correction_sequences.jsonl`, memory off and on step by step:
+
+```
+backend\.venv\Scripts\python -m eval.run_rq3 --seeds 42
+```
+
+- 64 steps × 2 conditions = 128 requests, about 265,000 tokens; with 100 requests a day on `gpt-oss-120b` it stops
+  cleanly at the quota (`STOPPED`, exit code 2) and goes on the next day:
+
+```
+backend\.venv\Scripts\python -m eval.run_rq3 --resume rq3_<date>_<time>
+```
+
+- `--resume` rebuilds the corrections from `items.jsonl` with Ollama, without any model call. Do not pass
+  `--max-distance`: the run takes the tuned value from the settings and writes it into `config.json`.
+- Results in `results\rq3_<date>_<time>\` (`config.json`, `items.jsonl`, `summary.json`, `summary.md`).
+
 ## Results
 
 Each run writes `results\<run id>\`: `config.json` (models, commit, the agent check, stops), `items.jsonl` (one line

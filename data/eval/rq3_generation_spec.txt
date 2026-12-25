@@ -1,0 +1,51 @@
+You are helping build a test set for a chat assistant that helps Syrian families keep track of their household spending. Family members write to it the way they text a friend, in Syrian Arabic. Your job is to write realistic messages and to label each one. You do not need to know how the assistant works inside, and you should not guess: only the meaning of each message matters.
+
+HOW PEOPLE WRITE
+- Informal Syrian dialect, mostly Damascene, other Syrian regions welcome. No diacritics, mixed spelling, missing or extra punctuation.
+- Different lengths: from two words to a long run-on message with small talk around the expense.
+- Different writers: a father, a mother, a university student, an older person who writes very briefly.
+- No two messages built on the same pattern. Vary the verb, the word order, the place and the people, and where the amount appears.
+- Do not explain the messages and do not add translations.
+
+MONEY
+Syria has an old pound and a new pound (1 new pound = 100 old pounds), and families also mention US dollars. When a message names no currency, its currency label is "unspecified".
+
+DATE LABELS
+- "today": no date mentioned, or today.
+- "days_ago:N": N days before today, N from 1 to 6 (yesterday = days_ago:1, the day before yesterday = days_ago:2).
+Do not use calendar dates, weekday names, or vague expressions such as "the beginning of the month".
+
+THE MESSAGES (64)
+Each message records exactly one expense that the writer already paid, and its amount and currency are clear. No questions, no requests to change anything.
+Write 16 messages of each of these four kinds of spending:
+- cafe: sitting at a café or coffee place outside the home: coffee, tea, juice or argileh at a café, with friends or family.
+- school_ride: rides to school or university, or back: service, microbus, bus or taxi taken by a pupil or a student, or a monthly school bus.
+- guests: having guests or inviting people for a meal at home: what was bought or paid because guests came.
+- tobacco: cigarettes and tobacco: packs, cartons, argileh tobacco or coal bought for smoking.
+Mix the kinds; do not group them.
+
+Variety, at least:
+- 12 with the amount in words or in a spoken form (thousands, half a million, and so on)
+- 4 with Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩)
+- 10 with spelling mistakes or very loose spelling
+- 6 in new pounds, 4 in dollars, 3 that name the old pound explicitly; the rest unspecified
+- 16 with a date other than today
+- 8 with small talk around the expense
+- Several messages of each kind should not use the most obvious word for it (describe the place, the people or the occasion instead).
+
+One JSON object per message:
+{"id": "R-E01", "text": "<the message>", "kind": "cafe", "amount": 15000, "currency": "unspecified", "date": "today", "description": "<1-3 Arabic words>", "features": ["words"], "source": "generated"}
+- kind: cafe | school_ride | guests | tobacco
+- amount: a plain number in the currency the writer meant (two and a half million → 2500000; fifty dollars → 50).
+- currency: unspecified | old_pound | new_pound | dollar
+- description: 1 to 3 Arabic words naming what was paid for.
+- features: any of words, arabic_digits, typo, currency, date, small_talk; an empty list if none.
+
+OUTPUT
+- JSON Lines: one JSON object per line, inside a code block, nothing else in the block.
+- Two replies, and wait for me to write "continue" between them:
+  1. R-E01 to R-E32
+  2. R-E33 to R-E64
+- Under each block, one line with the counts per kind.
+
+Start with reply 1 now.

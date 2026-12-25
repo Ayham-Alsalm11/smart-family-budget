@@ -4,6 +4,9 @@
  "labels_version": 2,
  "labels_changed_on": "2026-12-13",
  "labels_note": "version 2: one category rule for home energy, cars and repairs; each changed item keeps its old value in label_change (README.md)",
+ "rq3_frozen_on": "2026-12-25",
+ "rq3_agent": "eval-agent-v2",
+ "rq3_note": "the RQ3 files were frozen later and are evaluated against the tag rq3_agent, not evaluated_commit (README.md)",
  "files": {
   "expenses.jsonl": {
    "sha256": "a94b71c4cbf0feefbc8fc5c533171047bd5e3ead79efe0c66c87460e268a12c0",
@@ -24,7 +27,21 @@
    "sha256": "8b4c2380c09041472c3f076308c13ada124c09f298b9183c4bd24b75b0dcd4d1"
   },
   "README.md": {
-   "sha256": "82fd8880fef05ec53dadb22dff9d3f8a00c989e1df8646831b6fc34c8d573c25"
+   "sha256": "42761842b792e9bfff231611399bf62ec7444a5dca970847bd3bb3a21c332682"
+  },
+  "rq3_generated.jsonl": {
+   "sha256": "bd610f58eccf6e4440b298f02d392f20caac317ec9d6c8f780d7e3de52b0b3c1",
+   "items": 64
+  },
+  "rq3_generation_spec.txt": {
+   "sha256": "a759f60ebca887e3a291e7b0cca4a1968492effe78e98c3e0c63714f04edae25"
+  },
+  "review/rq3_review_2026-12-25.xlsx": {
+   "sha256": "03c5df4e944d043a75bf4463e2f73927d3b0a0d2d00f462cafb0b56634f86aef"
+  },
+  "correction_sequences.jsonl": {
+   "sha256": "f99a0cf5d147a0804f74c5ffaf0e0f660deb48acca7bb7f63160a95686cc18e7",
+   "items": 96
   }
  }
 }

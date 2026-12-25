@@ -50,7 +50,7 @@ class TurnOptions:
     # Off unless asked for: a TurnOptions built in a test or script must not reach ChromaDB by surprise. The API and
     # the CLI take the setting (on by default) through from_settings.
     corrections_enabled: bool = False
-    corrections_max_distance: float = 0.37
+    corrections_max_distance: float = 0.4598
 
     @classmethod
     def from_settings(cls, settings: Any) -> "TurnOptions":

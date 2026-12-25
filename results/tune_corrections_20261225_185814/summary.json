@@ -1,0 +1,118 @@
+{
+ "config": {
+  "run_id": "tune_corrections_20261225_185814",
+  "sequences": "correction_sequences.jsonl",
+  "sequences_sha256": "f99a0cf5d147a0804f74c5ffaf0e0f660deb48acca7bb7f63160a95686cc18e7",
+  "embedding_model": "bge-m3",
+  "distance": "cosine (1 - cosine similarity)"
+ },
+ "dev_messages": {
+  "cafe": 4,
+  "guests": 4,
+  "neutral": 16,
+  "school_ride": 4,
+  "tobacco": 4
+ },
+ "same_habit": {
+  "pairs": 24,
+  "min": 0.3324,
+  "median": 0.4902,
+  "max": 0.6072
+ },
+ "two_habits": {
+  "pairs": 96,
+  "min": 0.3857,
+  "median": 0.5275,
+  "max": 0.7001
+ },
+ "habit_and_neutral": {
+  "pairs": 256,
+  "min": 0.2934,
+  "median": 0.5131,
+  "max": 0.6782
+ },
+ "best": {
+  "threshold": 0.4598,
+  "tp": 9,
+  "fp": 84,
+  "fn": 15,
+  "precision": 0.097,
+  "recall": 0.375,
+  "f1": 0.1538,
+  "exact": 0.45977882856109
+ },
+ "at_round_values": [
+  {
+   "threshold": 0.15,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.2,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.25,
+   "tp": 0,
+   "fp": 0,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.3,
+   "tp": 0,
+   "fp": 1,
+   "fn": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  },
+  {
+   "threshold": 0.35,
+   "tp": 1,
+   "fp": 4,
+   "fn": 23,
+   "precision": 0.2,
+   "recall": 0.042,
+   "f1": 0.069
+  },
+  {
+   "threshold": 0.4,
+   "tp": 2,
+   "fp": 19,
+   "fn": 22,
+   "precision": 0.095,
+   "recall": 0.083,
+   "f1": 0.0889
+  },
+  {
+   "threshold": 0.45,
+   "tp": 6,
+   "fp": 76,
+   "fn": 18,
+   "precision": 0.073,
+   "recall": 0.25,
+   "f1": 0.1132
+  },
+  {
+   "threshold": 0.5,
+   "tp": 14,
+   "fp": 153,
+   "fn": 10,
+   "precision": 0.084,
+   "recall": 0.583,
+   "f1": 0.1466
+  }
+ ]
+}

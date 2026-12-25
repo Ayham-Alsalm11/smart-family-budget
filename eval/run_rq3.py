@@ -17,6 +17,9 @@ there is no single add_expense, the simulated user corrects it: a correction is 
 with the family's category, or, without an add_expense, a call from the item's labels. Only the category is corrected;
 amount and date errors are counted apart. An API failure is wrong and corrects nothing (there is no call to correct).
 
+The agent under test is the tag eval-agent-v2 (RQ3_AGENT); a change under backend/app after it is reported as a
+warning in config.json, as in RQ1.
+
 Items are saved one line at a time to results/rq3_<timestamp>/items.jsonl. At the daily quota the run stops cleanly;
 --resume rebuilds the corrections from items.jsonl (embedding again, without any model call) and goes on.
 """
@@ -38,6 +41,9 @@ from eval.run_rq1 import (BASE_CURRENCY, DAILY_QUOTA_EXIT, EFFORT, INCOME, TODAY
                           agent_check, git_commit, read_items)
 
 import chromadb  # noqa: E402
+
+# The agent of RQ3 (version 2.6, 15 tools, the tuned threshold); RQ1 and RQ2 stay on eval-agent-v1 (9a708b3).
+RQ3_AGENT = "eval-agent-v2"
 
 from app.agent.context import ToolContext  # noqa: E402
 from app.agent.prompts import build_system_prompt  # noqa: E402
@@ -264,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Refused: {sequences} changed since the run began.", file=sys.stderr)
         return 1
     config["segments"].append({"started": datetime.now().isoformat(timespec="seconds"), "git_commit": git_commit(),
-                               "agent_check": agent_check()})
+                               "agent_check": agent_check(RQ3_AGENT)})
 
     def save_config() -> None:
         (folder / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")

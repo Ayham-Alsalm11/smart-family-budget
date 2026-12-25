@@ -183,3 +183,16 @@ def test_rq1_expenses_have_no_corrections_in_the_prompt():
     run_expense(EXPENSE, llm, "fake")
     assert "corrected you before" not in llm.requests[0][0]["content"]
 
+
+
+def test_agent_check_takes_another_reference_and_warns_when_git_does_not_know_it(monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(stdout="", returncode=128 if command[1] == "diff" else 0)
+
+    monkeypatch.setattr(run_rq1.subprocess, "run", fake_run)
+    check = run_rq1.agent_check("eval-agent-v2")
+    assert calls[0][3] == "eval-agent-v2" and check["evaluated_commit"] == "eval-agent-v2"
+    assert check["backend_app_changed"] is None and "could not be compared" in check["warning"]

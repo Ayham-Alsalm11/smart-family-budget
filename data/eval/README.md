@@ -15,6 +15,10 @@ text (below).
 | `pilot_numeric_questions.jsonl` | 10 questions | written by Claude Code in step 8a to try the machinery; never part of the results |
 | `generation_spec.txt` | | the exact specification the generated items came from |
 | `review/generated_review_2026-12-12.xlsx` | | the student's review sheet |
+| `rq3_generated.jsonl` | 64 habit messages, 16 per habit | generated and reviewed (`R-E01`…`R-E64`), RQ3, frozen on 25 December 2026 |
+| `rq3_generation_spec.txt` | | the exact specification the RQ3 messages came from |
+| `review/rq3_review_2026-12-25.xlsx` | | the student's review sheet of the RQ3 messages |
+| `correction_sequences.jsonl` | 96 steps: dev 16 + 16 neutral, test 48 + 16 neutral | built by `eval/build_rq3.py` from the two message files |
 
 ## The labels are meanings, not tool calls
 
@@ -147,6 +151,46 @@ kept in `original_text`. Nothing was deleted. The review sheet is `review/genera
 
 Because Report Part 1 says the test set is written by people, every result is reported three times: for all items,
 for `written` and for `generated_reviewed`.
+
+## RQ3: hidden family habits (frozen on 25 December 2026)
+
+RQ3 asks whether the correction memory (docs/ARCHITECTURE.md §6.7) learns what a family means by its own words. The
+family of RQ1 has four **hidden habits** that break the shared category rule above:
+
+| Habit (`kind`) | The family's category | The shared rule's category (`common_category`) |
+|---|---|---|
+| `cafe`: sitting at a café: coffee, tea, juice or argileh there | أكل وشرب | ترفيه |
+| `school_ride`: a pupil's or student's ride to school or university | تعليم | بنزين ومواصلات |
+| `guests`: what was bought or paid because guests came | أكل وشرب | هدايا ومناسبات |
+| `tobacco`: cigarettes and tobacco bought to smoke, argileh tobacco or coal | ترفيه | متفرقات |
+
+These files are evaluated against the agent of the tag `eval-agent-v2` (version 2.6, 15 tools), not `9a708b3`.
+
+**Generation.** On 25 December 2026 a language model wrote the 64 messages (16 per habit) in a new conversation without
+memory, from `rq3_generation_spec.txt`, which describes the family and the labels and names neither the tools nor the
+prompt. The fields are those of the generated expenses: `id`, `text`, `kind`, `amount`, `currency`, `date`,
+`description`, `features`, `source` (`generated_reviewed`) and `review`.
+
+**Review.** The student read all 64 (`review/rq3_review_2026-12-25.xlsx`) and accepted them unchanged (`review` =
+`accepted`); nothing was corrected or deleted. A script then checked them: 16 of each habit, the currency and date
+labels of `expenses.jsonl`, known features that match the labels, unique ids and texts, and no overlap with
+`expenses.jsonl`, the prompt's example, the chat-page examples or the pilot questions. It found no problem. 35 of the
+64 messages name no habit word (an indirect description, as the specification asks). Many `guests` messages are food
+bought for the guests, so a model may choose أكل وشرب for them without any memory.
+
+**Split** (`python -m eval.build_rq3`, seed 9, written once with LF line ends; it refuses to overwrite the file):
+- **dev:** 4 messages of each habit (16) and 16 neutral messages, only for tuning the distance threshold
+  (`eval/tune_corrections.py`, BGE-M3, no language model);
+- **test:** the other 12 of each habit (48) and 16 other neutral messages, the 64 steps of the RQ3 run;
+- **neutral** messages come from `expenses.jsonl` with their gold label: in test 4 of أكل وشرب and 4 of ترفيه (to see
+  whether the memory harms them) and 8 of other categories; none mentions a café, a school, guests or smoking (a
+  word list after normalisation and the clitics, which leaves out 18 of the 260 sentences).
+
+Each line of `correction_sequences.jsonl` has `id`, `split`, `kind` (a habit or `neutral`), `text`, `expected`
+{amount, currency, category = the family's, date}, `common_category`, `description`, `features` and `source`.
+
+**Threshold.** The dev tuning (`results/tune_corrections_20261225_185814/`) gave 0.4598 (F1 0.154, precision 0.097,
+recall 0.375): BGE-M3 separates the habits poorly, which RQ3 reports as it is.
 
 ## Second annotator
 

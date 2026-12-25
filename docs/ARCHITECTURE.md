@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.5 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.6 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -415,10 +415,10 @@ Any message between the question and the answer ends the link, because the last 
   the right correction in S16 and still followed the keyword كافيه → ترفيه (§13). One example costs about 50 prompt
   tokens on Groq (1,926 → 1,977 on a first call without memory).
 - **Settings** (decision D): `CORRECTIONS_ENABLED` is **true by default** in the application (settings and
-  `.env.example`), because the memory is a feature for the user. `CORRECTIONS_MAX_DISTANCE` is **0.37 for now, a
-  provisional value**: on 21 sentences invented for development (not evaluation data), BGE-M3 put same-habit pairs from
-  0.317 to 0.598 and the closest pair of two different habits at 0.373, so 0.37 retrieved no wrong pair (4 of the 10
-  right ones). The value tuned on the RQ3 dev split (§9.4) replaces it. `TurnOptions` built by hand keep the memory off;
+  `.env.example`), because the memory is a feature for the user. `CORRECTIONS_MAX_DISTANCE` is **0.4598**, tuned on
+  the RQ3 dev split (§9.4); it replaced the provisional 0.37 taken from 21 sentences invented for development. **BGE-M3
+  separates the habits poorly** on the dev split (F1 0.154, precision 0.097), so many retrieved examples will be of
+  another habit; RQ3 measures what that costs. `TurnOptions` built by hand keep the memory off;
   the API, the CLI and the scenarios take the settings through `from_settings`. `TurnResult.corrections_used` lists the
   ids and distances of the examples a turn received.
 - **The evaluation runners switch it off explicitly:** `run_rq1.turn_options` and `run_rq2.agent_options` set
@@ -598,14 +598,14 @@ replaced by this rule.
 | `tool_cases.jsonl` | **40 conversations, 55 messages**, generated and reviewed: 30 clear, 10 unclear (3 missing_info, 2 multiple_references, 2 error, 3 beyond_tools) | id, who, setup[{ref, member, amount, currency, category, description, date}], turns[{text, expect}], unclear_type, source | 150–200, about 50 unclear |
 | `numeric_questions.jsonl` | **20**, 2 of each type, generated and reviewed | id, type, question, params, source; the reference is computed when a run starts | ≥ 100 |
 | `pilot_numeric_questions.jsonl` | 10, written by Claude Code in step 8a | the same, `source` = `pilot` | not part of the results |
-| `rq3_generated.jsonl` | **to come**: 64 habit messages generated blind (16 per habit) and reviewed by the student (RQ3, decision E) | id, text, kind, amount, currency, date, description, features, source | – |
-| `correction_sequences.jsonl` | **to come**, built by `eval/build_rq3.py` from the two files above and frozen with them: the 64 habit messages and 32 neutral messages of `expenses.jsonl` | id, split (`dev`/`test`), kind (a habit or `neutral`), text, expected {amount, currency, category = the family's, date}, common_category (the shared rule's), description, features, source | 64 test steps; Report Part 1 planned sequences of up to 50 corrections |
+| `rq3_generated.jsonl` | **64** habit messages generated blind (16 per habit) and reviewed by the student (RQ3, decision E) | id, text, kind, amount, currency, date, description, features, source | – |
+| `correction_sequences.jsonl` | **96** (dev 16 + 16 neutral, test 48 + 16 neutral), built by `eval/build_rq3.py` from the two files above and frozen with them: the 64 habit messages and 32 neutral messages of `expenses.jsonl` | id, split (`dev`/`test`), kind (a habit or `neutral`), text, expected {amount, currency, category = the family's, date}, common_category (the shared rule's), description, features, source | 64 test steps; Report Part 1 planned sequences of up to 50 corrections |
 | `scenario_month.jsonl` | not written yet | a month of realistic turns run by the student | replaces the family user study |
 
 The sizes are below the targets: they are what one evaluation round fits within the free tier (§9.5), and the student
 may add questions written by hand (`run_rq2.py` takes several files).
 
-**RQ3 data (step 9c, decision E), to come.** The family of RQ1 has four **hidden habits** that break the shared
+**RQ3 data (step 9c, decision E), frozen on 25 December 2026.** The family of RQ1 has four **hidden habits** that break the shared
 category rule of `data/eval/README.md`, as in CIPHER [6]: a café → أكل وشرب (shared: ترفيه); the school ride → تعليم
 (shared: بنزين ومواصلات); having guests → أكل وشرب (shared: هدايا ومناسبات); tobacco → ترفيه (shared: متفرقات). The
 student sends `rq3_generated.jsonl`; `python -m eval.build_rq3` then writes `correction_sequences.jsonl` once (it refuses
@@ -620,6 +620,13 @@ results. The builder (seed 9):
   safe, such as "باص للشغل");
 - adds 16 **dev** neutral messages, different from the test ones, so that the tuning has pairs of a habit and a neutral
   message without reading the test set.
+
+**Generation and review of the RQ3 data:** a language model in a new conversation without memory, on 25 December 2026,
+from `rq3_generation_spec.txt`; the student reviewed all 64 (`review/rq3_review_2026-12-25.xlsx`) and accepted them
+unchanged (`review` = `accepted`). A script check found no problem: 16 of each habit, the labels of `expenses.jsonl`,
+unique ids and texts, no overlap with `expenses.jsonl`, the prompt or the UI examples, and 35 of the 64 messages
+without a habit word (indirect descriptions, as the spec asks). **Note:** many guests messages are food bought for the
+guests, so the model may already choose أكل وشرب without any memory; that habit may be less hidden than the others.
 
 - `source` ∈ {`written`, `generated_reviewed`}. Variations suggested by an LLM are allowed only after review by the student (Report Part 1, §4.4). Report Part 1 also says the test set is written by people only, so **every number of every summary is given three times: for all items, for `written` and for `generated_reviewed`** (step 8c, decision B).
 - **Generation:** a language model in a new conversation without memory, on 12 December 2026, from `generation_spec.txt`, which describes the family, the categories and the labels and names neither the tools nor the prompt. **Review:** the student read all 160 generated items, accepted 159, corrected `G-E081` (its first words resembled the prompt's example) and deleted nothing.
@@ -743,8 +750,16 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 - **The threshold** (decision F, `eval/tune_corrections.py`, dev split only, no LLM): the dev messages are embedded with
   BGE-M3; every pair of two messages of the same habit should be retrieved, every pair of two habits or of a habit and
   a neutral message should not (two neutral messages are left out); the threshold is the pair distance with the highest
-  F1, the smaller on a tie, rounded up to 4 decimals. Output `results/tune_corrections_<timestamp>/`. The value and the
-  dev numbers go into this document when it runs, before RQ3.
+  F1, the smaller on a tie, rounded up to 4 decimals. Output `results/tune_corrections_<timestamp>/`.
+- **The tuned value (25 December 2026, `results/tune_corrections_20261225_185814/`): 0.4598.** Dev distances: same
+  habit 24 pairs, 0.332–0.607 (median 0.490); two habits 96 pairs, 0.386–0.700 (median 0.528); a habit and a neutral
+  message 256 pairs, 0.293–0.678 (median 0.513). At 0.4598: **F1 0.154, precision 0.097, recall 0.375** (9 right
+  pairs, 84 wrong, 15 missed). At round values (precision/recall/F1): 0.35 → 0.20/0.04/0.07; 0.40 → 0.10/0.08/0.09;
+  0.45 → 0.07/0.25/0.11; 0.50 → 0.08/0.58/0.15. A look without any LLM: the nearest dev habit message is of the same
+  habit for 8 of 16 dev habit messages, and 12 of the 16 dev neutral messages would get at least one habit example
+  under 0.4598. **The distances overlap almost completely**, so the memory will often show an example of another
+  habit, and neutral messages will get examples too; decision F is followed as written, and RQ3's harm metric shows
+  the effect.
 
 **Decisions of the student for step 9c** (B–G):
 - **B.** A correction is recorded when an agent expense changes in category, amount, currency or date, through chat or
@@ -963,6 +978,7 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Ollama reachable from the `agent-api` container | Open (step 10) |
 | Correction memory and `convert_currency` on Groq (step 9c) | `gpt-oss-120b` at `low`, date 2026-11-04, `backend/data/measurements/scenarios_20261225_184006.json` and `_184144.json` (untracked). **S16** (the manager): "دفعت 30 الف قهوة مع الشباب بالكافيه" → `add_expense` (ترفيه); "غيّر فئة هالمصروف لأكل وشرب" → `list_expenses`, `edit_expense`, preview; «اي» → confirmed without the model, **one correction recorded**; then, **without the conversation memory**, so that only the correction memory could carry the habit, "قعدنا بكافيه بالشعلان ب 45 الف". **First run: the correction was retrieved (distance 0.354) and in the prompt, and the model still chose ترفيه**, the category of the keyword كافيه. **S17** (the member, the demo family given `usd_rate` 120): "قديش 50 دولار بالليرة الجديدة؟" → the model **asked the user for the exchange rate**. Two prompt changes followed (§6.7, §7.3): the corrections header now says the family's correction wins over the keywords, and a conversion rule says the tool has the rates. **Second run: all 5 checks passed.** S16.4 → `add_expense(45000, أكل وشرب)` with the correction retrieved at 0.354; S17 → `convert_currency(50, USD, SYP_NEW)` and "٦٠٠٠ ليرة جديدة", grounded. In S16.2 the model first sent `search_expenses` with an empty query (`invalid_args`) and recovered with `list_expenses`. **Tokens: 14,627 (first run) + 18,875 (second) = 33,502 in 16 model calls**, no 429, no cut or empty reply, largest completion 114. **Prompt on Groq:** a first call without memory 1,926–1,928 tokens (1,840–1,849 with 14 tools in step 8b), 1,977 with one correction example, 1,997 with memory. **New: Groq now answers `x-ratelimit-limit-requests: 100`** for `gpt-oss-120b` (1,000 until 13 December): after 16 requests `reset-requests` was 3h50m, i.e. about 14.4 minutes a request, so **100 requests a day**. The token limits did not change (8,000 a minute) |
 | Size of the RQ3 run (step 9c estimate) | One order (seed 42): 64 steps × 2 conditions = **128 requests**. A step is one request as in part 1 of RQ1 (1,942 tokens an item), plus about 80 prompt tokens for the 15th tool and the new rule, so about 2,020 with the memory off and about 2,100–2,170 on, with 2–3 examples of about 50 tokens. **About 265,000 tokens on `gpt-oss-120b`.** Tokens are not the limit (723,136 ran in one day on 13 December); **requests are, if the new 100 a day holds: about 2 days**, or 1 day if it goes back to 1,000. A second order (`--seeds 42,7`) doubles it: about 530,000 tokens and 256 requests, about 3 days. The tuning uses Ollama only |
+| RQ3 data and threshold (step 9c, 25 December) | **Frozen and tuned.** The data check found no problem (§9.1); the dev tuning gave **0.4598**, with F1 only 0.154 (§9.4): BGE-M3 barely separates the four habits from each other and from neutral messages. Not yet run on Groq: the RQ3 run is started by the student (`eval/README.md`) |
 | *(Priority 4)* Hijri date library | Open |
 
 ### 13.1 Official results of RQ2 and RQ1 (13 December 2026)
@@ -1093,6 +1109,21 @@ never reached as a limit: it is not the free tier's real daily limit for these m
 
 ## 14. Changes
 
+### Version 2.6 (25 December 2026)
+
+The RQ3 data, frozen, and the tuned threshold; **tag `eval-agent-v2`** is the agent of the RQ3 run.
+- **§9.1:** `rq3_generated.jsonl` (64) and `correction_sequences.jsonl` (96) frozen in `manifest.json` with
+  `rq3_generation_spec.txt` and the review file; the generation, the review, the check and the note on the guests habit.
+- **§6.7, §9.4:** `CORRECTIONS_MAX_DISTANCE` = 0.4598 from the dev split, with the dev numbers and the poor separation.
+- **§13:** the RQ3 data and threshold.
+- **Code:** `run_rq3` checks `backend/app` against `eval-agent-v2` instead of `9a708b3`, which would always have warned
+  (`agent_check` takes a reference and warns when git cannot resolve it); `eval/datasets.py` lists the RQ3 files for
+  the manifest; tests check the frozen RQ3 files and that the builder still writes them; `eval/README.md` has the RQ3
+  command.
+- **Decisions taken:** the tuned value is used as decision F gives it, although its F1 is low; changing the rule is
+  the student's decision. The local `backend/.env` no longer sets `CORRECTIONS_ENABLED` or `CORRECTIONS_MAX_DISTANCE`
+  (the student allowed the edit), so the application takes the defaults (true, 0.4598).
+
 ### Version 2.5 (25 December 2026)
 
 Step 9c: the correction memory, the RQ3 builder and runner, and `convert_currency`. **From here the agent differs from
@@ -1101,7 +1132,7 @@ Step 9c: the correction memory, the RQ3 builder and runner, and `convert_currenc
   path, retrieval with its scope and threshold, the line in the prompt, the settings, and the runners that switch it
   off.
 - **§7.3:** `convert_currency`, the 15th tool, and the size of the schemas and the prompt before and after.
-- **§9.1:** `rq3_generated.jsonl` and `correction_sequences.jsonl` (to come), the four habits and the builder.
+- **§9.1:** `rq3_generated.jsonl` and `correction_sequences.jsonl` (then to come), the four habits and the builder.
 - **§9.3, §9.4:** the RQ3 metrics; how RQ3 runs; the threshold tuning; the decisions B–G of the student.
 - **§13:** S16 and S17 on Groq, the prompt size, the 100 requests a day, and the size of the RQ3 run; the RQ2 check of
   §13.1 worded as it was done.

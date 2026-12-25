@@ -1,5 +1,6 @@
 """The frozen evaluation datasets (§9.1, step 8c): labels from the known vocabulary, no overlap with what the agent's
-prompt or its developers used, files that still match manifest.json, and labels version 2 (one category rule)."""
+prompt or its developers used, files that still match manifest.json, and labels version 2 (one category rule).
+The RQ3 files (step 9c), frozen later, are checked here too: their counts and that the builder still writes them."""
 from datetime import date
 
 import pytest
@@ -96,3 +97,34 @@ def test_relative_labels_against_the_fixed_day():
     assert resolve_month("month:10", TODAY) == "2026-10" and resolve_month("month:12", TODAY) == "2026-12"
     assert resolve_month("last_month", date(2026, 1, 5)) == "2025-12"
     assert resolve_month("month:2", date(2026, 1, 5)) == "2025-02", "the latest month that is not in the future"
+
+
+# ---------- RQ3 (step 9c, decision E), frozen on 25 December 2026 ----------
+
+def test_the_rq3_files_are_in_the_manifest_with_their_own_agent():
+    import json
+    from eval.datasets import RQ3_FILES
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    assert set(RQ3_FILES) <= set(manifest["files"])
+    assert manifest["rq3_frozen_on"] == "2026-12-25" and manifest["rq3_agent"] == "eval-agent-v2"
+    from eval.run_rq3 import RQ3_AGENT
+    assert RQ3_AGENT == manifest["rq3_agent"], "the runner checks backend/app against the RQ3 agent"
+
+
+def test_the_rq3_messages_are_valid_and_16_of_each_habit():
+    from collections import Counter
+    from eval.build_rq3 import GENERATED_RQ3, HABITS, generated_problems
+    generated = read_jsonl(GENERATED_RQ3)
+    assert [p for item in generated if (p := generated_problems(item))] == []
+    assert Counter(item["kind"] for item in generated) == {kind: 16 for kind in HABITS}
+    assert {item["review"] for item in generated} == {"accepted"}
+    assert not {item["text"] for item in generated} & {e["text"] for e in read_jsonl(EXPENSES)}
+
+
+def test_the_builder_still_writes_the_frozen_sequences():
+    from collections import Counter
+    from eval.build_rq3 import GENERATED_RQ3, SEQUENCES, build
+    lines = build(read_jsonl(GENERATED_RQ3), read_jsonl(EXPENSES))
+    assert lines == read_jsonl(SEQUENCES)
+    counts = Counter((line["split"], line["kind"] == "neutral") for line in lines)
+    assert counts == {("dev", False): 16, ("dev", True): 16, ("test", False): 48, ("test", True): 16}

@@ -10,7 +10,8 @@ calls. Relative dates and months are resolved against a fixed day for RQ1 (step 
 
 --build and --manifest were run once, on 12 December 2026 (README.md written in between), and refuse or must not be
 run again on frozen files. --relabel applied version 2 of the labels once, on 13 December 2026 (`LABEL_CHANGES`), and
-refuses to run twice; --manifest was then run again. --inspect prints the
+refuses to run twice; --manifest was then run again. On 25 December 2026 the RQ3 files were added to DATA_FILES and
+--manifest was run once more (step 9c); the hashes of the earlier files did not change. --inspect prints the
 distributions and anything that looks inconsistent, and changes nothing.
 """
 import argparse
@@ -343,8 +344,13 @@ def _write_jsonl(path: Path, items: list[dict[str, Any]]) -> None:
                     newline="\n")
 
 
+# The RQ3 files (step 9c, decision E) were frozen later, on RQ3_FROZEN_ON, for the agent of the tag RQ3_AGENT.
+RQ3_FILES = ("rq3_generated.jsonl", "rq3_generation_spec.txt", "review/rq3_review_2026-12-25.xlsx",
+             "correction_sequences.jsonl")
+RQ3_FROZEN_ON = "2026-12-25"
+RQ3_AGENT = "eval-agent-v2"
 DATA_FILES = ("expenses.jsonl", "tool_cases.jsonl", "numeric_questions.jsonl", "generation_spec.txt", REVIEW_FILE,
-              "README.md")
+              "README.md") + RQ3_FILES
 
 
 def write_manifest() -> dict[str, Any]:
@@ -358,7 +364,10 @@ def write_manifest() -> dict[str, Any]:
     manifest = {"frozen_on": FROZEN_ON, "evaluated_commit": EVALUATED_COMMIT, "labels_version": LABELS_VERSION,
                 "labels_changed_on": LABELS_CHANGED_ON,
                 "labels_note": "version 2: one category rule for home energy, cars and repairs; each changed item "
-                               "keeps its old value in label_change (README.md)", "files": files}
+                               "keeps its old value in label_change (README.md)",
+                "rq3_frozen_on": RQ3_FROZEN_ON, "rq3_agent": RQ3_AGENT,
+                "rq3_note": "the RQ3 files were frozen later and are evaluated against the tag rq3_agent, not "
+                            "evaluated_commit (README.md)", "files": files}
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     return manifest
 

@@ -76,15 +76,22 @@ def _daily(error: LLMError) -> bool:
     return isinstance(error, LLMRateLimitError) and (error.retry_after or 0) > MAX_RETRY_WAIT
 
 
-def agent_check() -> dict[str, Any]:
-    """Decision A: the evaluated agent is commit 9a708b3. Any change under backend/app since then is reported."""
-    changed = subprocess.run(["git", "diff", "--name-only", EVALUATED_COMMIT, "--", "backend/app"], cwd=ROOT,
-                             capture_output=True, text=True).stdout.split()
+def agent_check(reference: str = EVALUATED_COMMIT) -> dict[str, Any]:
+    """Decision A: the evaluated agent is commit 9a708b3. Any change under backend/app since then is reported.
+
+    RQ3 passes its own reference, the tag eval-agent-v2 (§9.4): its agent has the correction memory, so comparing it
+    with 9a708b3 would always warn. A reference git cannot resolve is a warning too, never a silent "unchanged".
+    """
+    diff = subprocess.run(["git", "diff", "--name-only", reference, "--", "backend/app"], cwd=ROOT,
+                          capture_output=True, text=True)
     untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "backend/app"], cwd=ROOT,
                                capture_output=True, text=True).stdout.split()
-    files = sorted(set(changed) | set(untracked))
-    return {"evaluated_commit": EVALUATED_COMMIT, "backend_app_changed": bool(files), "changed_files": files,
-            "warning": (f"backend/app differs from {EVALUATED_COMMIT[:7]} in {len(files)} file(s): these results are "
+    files = sorted(set(diff.stdout.split()) | set(untracked))
+    if getattr(diff, "returncode", 0) != 0:
+        return {"evaluated_commit": reference, "backend_app_changed": None, "changed_files": files,
+                "warning": f"backend/app could not be compared with {reference}: git does not know it"}
+    return {"evaluated_commit": reference, "backend_app_changed": bool(files), "changed_files": files,
+            "warning": (f"backend/app differs from {reference[:13]} in {len(files)} file(s): these results are "
                         "not of the frozen agent") if files else None}
 
 
