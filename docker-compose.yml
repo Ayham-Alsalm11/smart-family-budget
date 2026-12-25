@@ -1,0 +1,59 @@
+# The Family Budget Agent under Docker Compose (docs/ARCHITECTURE.md §1, D4; step 10a).
+#
+#   docker compose up --build        then open http://localhost:5173
+#
+# Three services: api (FastAPI), chroma (ChromaDB) and web (React behind nginx). Ollama stays on the host machine,
+# not in a container: BGE-M3 needs about 1.2 GB and the student's laptop has 7.7 GB, so the api reaches it at
+# host.docker.internal. backend/.env is read when it exists (it never exists in CI) and is never copied into an image.
+# The memory limits leave room for Ollama and the system on that laptop.
+name: mizan
+
+services:
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    # These win over backend/.env, whose values point at the host (localhost, a Windows path).
+    environment:
+      DATABASE_URL: sqlite:////app/data/fba.db
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      # Docker Desktop knows host.docker.internal; on Linux (CI) this line adds it.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend/data:/app/data
+    depends_on:
+      - chroma
+    mem_limit: 768m
+    restart: unless-stopped
+
+  chroma:
+    # The same version as chromadb in backend/requirements.txt, so that client and server agree.
+    image: chromadb/chroma:1.5.7
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma-data:/data
+    mem_limit: 1g
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        # The address the browser uses to reach the api; CORS_ORIGINS allows http://localhost:5173 by default.
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    mem_limit: 64m
+    restart: unless-stopped
+
+volumes:
+  chroma-data:

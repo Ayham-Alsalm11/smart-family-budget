@@ -1,0 +1,11 @@
+# What the web build must not receive (docs/ARCHITECTURE.md §10, step 10a): local settings, installed packages, builds.
+.env
+.env.*
+!.env.example
+.venv
+node_modules
+dist
+data
+results
+__pycache__
+.git

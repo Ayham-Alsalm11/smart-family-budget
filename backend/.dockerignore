@@ -1,0 +1,14 @@
+# What the API image must never contain (docs/ARCHITECTURE.md §1, step 10a): secrets, local data and caches.
+.env
+.env.*
+!.env.example
+.venv
+data
+results
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.git
+tests
+scripts
