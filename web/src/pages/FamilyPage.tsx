@@ -25,10 +25,15 @@ import SubmitButton from "../components/SubmitButton";
 const ROLE_NAMES: Record<Role, string> = { manager: "مسؤول", member: "فرد" };
 const BUTTON = "rounded-lg px-2 py-1 text-sm";
 
+/** The Arabic text of a failed request. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
+/**
+ * The members with their role: a role change, and a removal confirmed in a dialog; `me` marks the logged-in manager as
+ * «(إنت)».
+ */
 function Members({ me }: { me: number }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [failure, setFailure] = useState("");
@@ -98,6 +103,7 @@ function Members({ me }: { me: number }) {
   );
 }
 
+/** Creating an invite for a role, its code shown large with a copy button, and the open invites with a revoke. */
 function Invites() {
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [role, setRole] = useState<Role>("member");
@@ -187,6 +193,7 @@ function Invites() {
   );
 }
 
+/** The family settings form: sends only the changed fields (PUT /family), then reloads the profile. */
 function Settings() {
   const { profile, reload } = useProfile();
   const family = profile!.family;
@@ -250,6 +257,7 @@ function Settings() {
   );
 }
 
+/** The family page of a manager (members, invites, settings); a member gets a short note and no request. */
 export default function FamilyPage() {
   const { profile } = useProfile();
   if (!profile) return <Page title="العائلة"><Loading /></Page>;

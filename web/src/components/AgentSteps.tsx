@@ -17,6 +17,10 @@ const STATUS_COLOURS: Record<string, string> = {
 };
 const OTHER_STATUS = "bg-slate-100 text-slate-700";
 
+/**
+ * The folded panel of a reply's tool calls (`steps` from POST /chat): a button with their count, and when open, each
+ * tool's name, status colour (STATUS_COLOURS), time in ms and arguments as JSON.
+ */
 export default function AgentSteps({ steps }: { steps: Step[] }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();

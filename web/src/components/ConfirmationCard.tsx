@@ -32,6 +32,7 @@ function conflictMessage(serverMessage: string): string {
   return EXPIRED;
 }
 
+/** One requested change as text: amounts formatted, a currency by its Arabic name, a date isolated left to right. */
 function changeValue(field: string, value: unknown): ReactNode {
   if (field === "amount" && typeof value === "number") return formatAmount(value);
   if (field === "currency" && typeof value === "string") return currencyName(value);
@@ -41,6 +42,10 @@ function changeValue(field: string, value: unknown): ReactNode {
 
 type State = { phase: "open" | "busy" } | { phase: "done"; text: string; ok: boolean };
 
+/**
+ * The card's state from the action's status: done with its outcome when confirmed, cancelled or expired, open
+ * otherwise.
+ */
 function initialState(status: ActionStatus | undefined, deleting: boolean): State {
   if (status === "confirmed") return { phase: "done", ok: true, text: deleting ? "تم الحذف ✅" : "تم التعديل ✅" };
   if (status === "cancelled") return { phase: "done", ok: false, text: CANCELLED };
@@ -53,6 +58,11 @@ interface Props {
   onAnswered?: (result: ActionResult) => void;
 }
 
+/**
+ * The card of a pending edit or deletion (`pending` from POST /chat): the expense, the requested changes for an edit,
+ * and the two buttons. After an answer it shows the outcome and calls `onAnswered` with the server's result; a 409
+ * becomes the matching outcome, any other failure brings the buttons back with a message.
+ */
 export default function ConfirmationCard({ pending, onAnswered }: Props) {
   const deleting = pending.action === "delete_expense";
   const [state, setState] = useState<State>(() => initialState(pending.status, deleting));

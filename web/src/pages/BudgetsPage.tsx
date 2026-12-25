@@ -19,10 +19,12 @@ export const SOURCE_NAMES: Record<BudgetSource, string> = {
   income_percent: "نسبة من الدخل",
 };
 
+/** The Arabic text of a failed request. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
+/** The form to change one category's limit: for every month or this month only, in a chosen currency (PUT /budgets). */
 function LimitDialog({ category, month, currency, current, onDone, onClose }: {
   category: string; month: string; currency: Currency; current: number; onDone: () => void; onClose: () => void;
 }) {
@@ -80,6 +82,10 @@ function LimitDialog({ category, month, currency, current, onDone, onClose }: {
   );
 }
 
+/**
+ * The budgets of a month: every category's effective limit and its source; a manager gets a change button on each row,
+ * a member reads only.
+ */
 export default function BudgetsPage() {
   const { profile } = useProfile();
   const manager = profile?.member.role === "manager";

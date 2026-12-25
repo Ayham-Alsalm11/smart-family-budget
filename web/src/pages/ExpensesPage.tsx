@@ -35,10 +35,14 @@ const PERIODS = [
 
 const SELECT = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2";
 
+/** The Arabic text of a failed request. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
+/**
+ * The edit form of one expense: sends only the fields that changed (PATCH), then hands the updated expense to `onDone`.
+ */
 function EditDialog({ expense, onDone, onClose }: { expense: Expense; onDone: (e: Expense) => void; onClose: () => void }) {
   const [form, setForm] = useState({ amount: String(expense.amount), category: expense.category,
                                      currency: expense.currency, date: expense.expense_date,
@@ -104,6 +108,7 @@ function EditDialog({ expense, onDone, onClose }: { expense: Expense; onDone: (e
   );
 }
 
+/** The deletion question for one expense: DELETE on "احذف", then `onDone`; a refusal is shown in the dialog. */
 function DeleteDialog({ expense, onDone, onClose }: { expense: Expense; onDone: () => void; onClose: () => void }) {
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,6 +137,10 @@ function DeleteDialog({ expense, onDone, onClose }: { expense: Expense; onDone: 
   );
 }
 
+/**
+ * The expenses table: filters (a period or a month, a category, and a member for a manager), pages of PAGE_SIZE with
+ * "more", and the edit and delete dialogs of a row.
+ */
 export default function ExpensesPage() {
   const { profile } = useProfile();
   const manager = profile?.member.role === "manager";

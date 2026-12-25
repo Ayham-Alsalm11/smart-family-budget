@@ -14,6 +14,7 @@ import FormError from "../components/FormError";
 import { CURRENCY_NAMES } from "../components/format";
 import SubmitButton from "../components/SubmitButton";
 
+/** The new-family form: checks every field (§5), then POST /auth/register-family, stores the token and opens /chat. */
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({

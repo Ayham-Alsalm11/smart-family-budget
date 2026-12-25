@@ -20,6 +20,9 @@ import MarkdownText from "../components/MarkdownText";
 export const MAX_MESSAGE = 1000; // as on the server (§8)
 const EXAMPLES = ["دفعت 5000 بنزين", "كم صرفنا هالشهر؟", "كيف بوفّر هالشهر؟"];
 
+/**
+ * One bubble of the chat: the member's message, the agent's reply with its steps, alerts and card, or a local error.
+ */
 type Item =
   | { kind: "user"; key: string; text: string }
   | { kind: "assistant"; key: string; text: string; steps?: Step[]; alerts?: BudgetAlert[]; pending?: PendingAction }
@@ -31,6 +34,7 @@ const key = () => `local-${nextKey++}`;
 /** The labels the server writes for a button answer, as on the card's buttons. */
 const BUTTON_LABELS = { confirmed: "تأكيد", cancelled: "إلغاء" } as const;
 
+/** A stored message of GET /messages as a bubble, with the steps, alerts and card saved with a reply. */
 function fromHistory(m: StoredMessage): Item {
   if (m.role === "user") return { kind: "user", key: `m-${m.id}`, text: m.content };
   return { kind: "assistant", key: `m-${m.id}`, text: m.content, steps: m.steps, alerts: m.alerts, pending: m.pending_action };
@@ -55,6 +59,11 @@ function fromButton(result: ActionResult): Item[] {
   ];
 }
 
+/**
+ * The chat: loads the conversation, sends a message with Enter (Shift+Enter for a new line) while no reply is awaited,
+ * and shows each reply with its alerts, steps panel and confirmation card. A failed request becomes an error bubble; a
+ * card's answer adds the two messages the server wrote for it.
+ */
 export default function ChatPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);

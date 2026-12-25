@@ -13,6 +13,10 @@ import Field from "../components/Field";
 import FormError from "../components/FormError";
 import SubmitButton from "../components/SubmitButton";
 
+/**
+ * The join form: checks the code, name, username and password (§5), then POST /auth/join, stores the token and opens
+ * /chat.
+ */
 export default function JoinPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ code: "", name: "", username: "", password: "" });

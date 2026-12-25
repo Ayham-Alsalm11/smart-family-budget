@@ -8,6 +8,10 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, "children"> 
   children?: (id: string) => ReactNode;
 }
 
+/**
+ * A label, an input (or what `children` renders with the same id) and the error under it. Other props go to the input;
+ * the error is linked to it with aria-describedby and marks it aria-invalid.
+ */
 export default function Field({ label, error, children, ...input }: Props) {
   const id = useId();
   const errorId = `${id}-error`;

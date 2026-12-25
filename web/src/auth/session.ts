@@ -7,6 +7,7 @@
  */
 const TOKEN_KEY = "mizan.token";
 
+/** The stored token, or null when there is none or storage is blocked. */
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -15,6 +16,7 @@ export function getToken(): string | null {
   }
 }
 
+/** Stores the token after login or registration; silently does nothing when storage is blocked. */
 export function saveToken(token: string): void {
   try {
     localStorage.setItem(TOKEN_KEY, token);
@@ -23,6 +25,7 @@ export function saveToken(token: string): void {
   }
 }
 
+/** Forgets the token (logout, or a 401 from the server). */
 export function clearToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);

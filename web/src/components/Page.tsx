@@ -11,6 +11,7 @@ interface Props {
   children: ReactNode;
 }
 
+/** The page frame: `title`, optional `actions` on the same line, an optional `note` under it, then the content. */
 export default function Page({ title, note, actions, children }: Props) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-5">
@@ -24,10 +25,12 @@ export default function Page({ title, note, actions, children }: Props) {
   );
 }
 
+/** The shared "تحميل…" line shown while a page loads its data. */
 export function Loading() {
   return <p className="py-8 text-center text-sm text-slate-500">تحميل…</p>;
 }
 
+/** The server's refusal or a network error when a page could not load, as an alert. */
 export function LoadError({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">

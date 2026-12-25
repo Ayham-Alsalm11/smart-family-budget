@@ -13,6 +13,10 @@ import Field from "../components/Field";
 import FormError from "../components/FormError";
 import SubmitButton from "../components/SubmitButton";
 
+/**
+ * The login form: refuses empty fields, then POST /auth/login, stores the token and opens /chat; the server's refusal
+ * is shown above the form.
+ */
 export default function LoginPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");

@@ -22,6 +22,11 @@ import RegisterPage from "./pages/RegisterPage";
 // The dashboard carries Recharts, the largest library here: loaded only when it is opened, so the chat starts fast.
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 
+/**
+ * The route table. Public: /login, /register, /join. Behind RequireAuth and inside AppLayout: chat, expenses, budgets,
+ * goals, family and dashboard. Any other address goes to /chat. Registers the 401 handler of the API client so that an
+ * expired session opens the login page.
+ */
 export default function App() {
   const navigate = useNavigate();
 

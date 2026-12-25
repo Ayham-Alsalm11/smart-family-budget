@@ -7,11 +7,13 @@
  */
 import { clearToken, getToken } from "../auth/session";
 
+/** The backend's address, from VITE_API_URL at build time (default http://localhost:8000), without a trailing slash. */
 export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 export type Role = "manager" | "member";
 export type Currency = "SYP_OLD" | "SYP_NEW" | "USD";
 
+/** A member of the family, as the API returns it (never with the password). */
 export interface Member {
   id: number;
   name: string;
@@ -21,6 +23,7 @@ export interface Member {
   created_at: string;
 }
 
+/** The family's settings; `usd_rate` is new Syrian pounds per dollar (§4), or null while a manager has not set it. */
 export interface Family {
   id: number;
   name: string;
@@ -29,12 +32,14 @@ export interface Family {
   usd_rate: number | null;
 }
 
+/** The answer of login, registration and joining: the token and the member it belongs to. */
 export interface LoginReply {
   access_token: string;
   token_type: string;
   member: Member;
 }
 
+/** GET /me: the logged-in member and their family. */
 export interface Profile {
   member: Member;
   family: Family;
@@ -79,6 +84,9 @@ export interface PendingAction {
   status?: ActionStatus;
 }
 
+/**
+ * POST /chat: the reply, the tool steps, budget alerts, the stored message id, and a card when confirmation is needed.
+ */
 export interface ChatReply {
   reply: string;
   steps: Step[];
@@ -171,6 +179,7 @@ export interface Summary {
   trend_alerts: TrendAlert[];
 }
 
+/** An expense as GET /expenses returns it: the original amount and currency, and the amount in the base currency. */
 export interface Expense {
   id: number;
   member_id: number;
@@ -200,6 +209,7 @@ export interface ExpenseFilters {
   offset?: number;
 }
 
+/** One page of expenses, with the period the filters resolved to (null without a period). */
 export interface ExpenseList {
   period: { start: string; end: string } | null;
   expenses: Expense[];
@@ -207,6 +217,7 @@ export interface ExpenseList {
   offset: number;
 }
 
+/** PATCH /expenses/{id}: only the fields to change. */
 export interface ExpenseChanges {
   amount?: number;
   category?: string;
@@ -218,6 +229,7 @@ export interface ExpenseChanges {
 /** Where a limit comes from: this month only, every month, or the income × the category's percentage. */
 export type BudgetSource = "month" | "recurring" | "income_percent";
 
+/** GET /budgets: the effective limit of each category for `month`, and where it comes from. */
 export interface BudgetsReply {
   month: string;
   currency: Currency;
@@ -232,6 +244,7 @@ export interface BudgetInput {
   currency?: Currency;
 }
 
+/** An invite code (managers only), valid until `expires_at`. */
 export interface Invite {
   id: number;
   code: string;
@@ -240,6 +253,7 @@ export interface Invite {
   expires_at: string;
 }
 
+/** PUT /family: only the settings to change (managers only). */
 export interface FamilyChanges {
   name?: string;
   monthly_income?: number;
@@ -247,6 +261,7 @@ export interface FamilyChanges {
   usd_rate?: number;
 }
 
+/** POST /auth/register-family: the new family and its first member, the manager. */
 export interface RegisterFamilyInput {
   family_name: string;
   monthly_income: number;
@@ -256,6 +271,7 @@ export interface RegisterFamilyInput {
   password: string;
 }
 
+/** POST /auth/join: an invite code and the new member's account. */
 export interface JoinInput {
   code: string;
   name: string;
@@ -263,6 +279,7 @@ export interface JoinInput {
   password: string;
 }
 
+/** The Arabic texts shown for errors that have no message of their own from the server. */
 export const MESSAGES = {
   network: "تعذّر الاتصال بالخادم.",
   sessionOver: "انتهت جلستك، سجّل الدخول من جديد.",
@@ -297,6 +314,10 @@ const FIELD_NAMES: Record<string, string> = {
 
 const ARABIC = /[؀-ۿ]/;
 
+/**
+ * An API failure: the HTTP `status` (0 when the server could not be reached), the error `code`, the request `fields` at
+ * fault, and `message`, the Arabic text the user sees.
+ */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -315,8 +336,8 @@ export class ApiError extends Error {
 }
 
 /**
- * The text the user sees for an error. `withToken` separates a session that ended (401 on a normal request) from a
- * failed login (401 on the login page, which sends no token).
+ * The Arabic text for an error, from its status: the server's text when it is Arabic, otherwise a fixed message (a 422
+ * names the fields at fault).
  */
 export function userMessage(status: number, serverMessage: string, fields: string[], withToken: boolean): string {
   const arabic = ARABIC.test(serverMessage) ? serverMessage : "";
@@ -355,6 +376,11 @@ interface RequestOptions {
   body?: unknown;
 }
 
+/**
+ * Sends one request with the token and JSON body, and resolves with the parsed JSON. Rejects with ApiError: status 0 on
+ * a network failure, otherwise the server's status and error. A 401 on a request with a token also clears the token and
+ * calls the unauthorized handler.
+ */
 async function request<T>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -390,35 +416,55 @@ async function request<T>(path: string, { method = "GET", body }: RequestOptions
     fields, serverMessage);
 }
 
+/** Creates a family and its manager; resolves with the token. Rejects with ApiError, as every function here. */
 export function registerFamily(input: RegisterFamilyInput): Promise<LoginReply> {
   return request("/auth/register-family", { method: "POST", body: input });
 }
 
+/** Joins a family with an invite code; resolves with the token. Rejects with ApiError, as every function here. */
 export function joinFamily(input: JoinInput): Promise<LoginReply> {
   return request("/auth/join", { method: "POST", body: input });
 }
 
+/**
+ * Logs in; resolves with the token (a wrong password is a 401 with badLogin). Rejects with ApiError, as every function
+ * here.
+ */
 export function login(username: string, password: string): Promise<LoginReply> {
   return request("/auth/login", { method: "POST", body: { username, password } });
 }
 
+/** The logged-in member and family. Rejects with ApiError, as every function here. */
 export function getMe(): Promise<Profile> {
   return request("/me");
 }
 
+/** Sends one chat message to the agent and resolves with its reply. Rejects with ApiError, as every function here. */
 export function sendMessage(message: string): Promise<ChatReply> {
   return request("/chat", { method: "POST", body: { message } });
 }
 
+/**
+ * The newest `limit` messages of the member's conversation, oldest first. Rejects with ApiError, as every function
+ * here.
+ */
 export async function getMessages(limit = 50): Promise<StoredMessage[]> {
   const data = await request<{ messages: StoredMessage[] }>(`/messages?limit=${limit}`);
   return data.messages;
 }
 
+/**
+ * Confirms a pending edit or deletion (a 409 when it is no longer pending). Rejects with ApiError, as every function
+ * here.
+ */
 export function confirmAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/confirm`, { method: "POST" });
 }
 
+/**
+ * Cancels a pending edit or deletion (a 409 when it is no longer pending). Rejects with ApiError, as every function
+ * here.
+ */
 export function cancelAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/cancel`, { method: "POST" });
 }
@@ -433,72 +479,94 @@ function query(values: Record<string, string | number | undefined>): string {
   return text ? `?${text}` : "";
 }
 
+/** The dashboard of `month` (YYYY-MM; this month when omitted). Rejects with ApiError, as every function here. */
 export function getSummary(month?: string): Promise<Summary> {
   return request(`/summary${query({ month })}`);
 }
 
+/** The expenses matching `filters`, newest first. Rejects with ApiError, as every function here. */
 export function getExpenses(filters: ExpenseFilters = {}): Promise<ExpenseList> {
   return request(`/expenses${query({ ...filters })}`);
 }
 
+/**
+ * Changes an expense directly (the page's form, no confirmation card). Rejects with ApiError, as every function here.
+ */
 export function updateExpense(id: number, changes: ExpenseChanges): Promise<Expense> {
   return request(`/expenses/${id}`, { method: "PATCH", body: changes });
 }
 
+/** Deletes an expense directly and resolves with what it was. Rejects with ApiError, as every function here. */
 export function deleteExpense(id: number): Promise<Expense> {
   return request(`/expenses/${id}`, { method: "DELETE" });
 }
 
+/** The effective limits of `month` (this month when omitted). Rejects with ApiError, as every function here. */
 export function getBudgets(month?: string): Promise<BudgetsReply> {
   return request(`/budgets${query({ month })}`);
 }
 
+/**
+ * Sets a category's limit, for one month or every month (managers only). Rejects with ApiError, as every function here.
+ */
 export function setBudget(input: BudgetInput): Promise<{ category: string; month: string | null; monthly_limit: number; currency: Currency }> {
   return request("/budgets", { method: "PUT", body: input });
 }
 
+/** Every member of the family (managers only). Rejects with ApiError, as every function here. */
 export async function getMembers(): Promise<Member[]> {
   const data = await request<{ members: Member[] }>("/members");
   return data.members;
 }
 
+/** Makes a member a manager or a member (managers only). Rejects with ApiError, as every function here. */
 export function changeRole(id: number, role: Role): Promise<Member> {
   return request(`/members/${id}/role`, { method: "PUT", body: { role } });
 }
 
-/** Stops the member: nothing is deleted, and their expenses stay in every total (§5). */
+/**
+ * Stops the member: nothing is deleted, and their expenses stay in every total (§5). Rejects with ApiError, as every
+ * function here.
+ */
 export function removeMember(id: number): Promise<Member> {
   return request(`/members/${id}`, { method: "DELETE" });
 }
 
+/** A new invite code for `role` (managers only). Rejects with ApiError, as every function here. */
 export function createInvite(role: Role): Promise<Invite> {
   return request("/invites", { method: "POST", body: { role } });
 }
 
+/** The family's open invites (managers only). Rejects with ApiError, as every function here. */
 export async function getInvites(): Promise<Invite[]> {
   const data = await request<{ invites: Invite[] }>("/invites");
   return data.invites;
 }
 
+/** Revokes an invite before it is used (managers only). Rejects with ApiError, as every function here. */
 export function revokeInvite(id: number): Promise<{ id: number; revoked: boolean }> {
   return request(`/invites/${id}`, { method: "DELETE" });
 }
 
+/** Changes the family's settings (managers only). Rejects with ApiError, as every function here. */
 export function updateFamily(changes: FamilyChanges): Promise<Family> {
   return request("/family", { method: "PUT", body: changes });
 }
 
-/** Every goal of the family, active ones first. */
+/** Every goal of the family, active ones first. Rejects with ApiError, as every function here. */
 export async function getGoals(): Promise<Goal[]> {
   const data = await request<{ goals: Goal[] }>("/goals");
   return data.goals;
 }
 
+/** Creates a savings goal (managers only). Rejects with ApiError, as every function here. */
 export function createGoal(goal: NewGoal): Promise<Goal> {
   return request("/goals", { method: "POST", body: goal });
 }
 
-/** Cancels the goal: nothing is deleted, and its savings stay recorded. */
+/**
+ * Cancels the goal: nothing is deleted, and its savings stay recorded. Rejects with ApiError, as every function here.
+ */
 export function cancelGoal(id: number): Promise<Goal> {
   return request(`/goals/${id}`, { method: "DELETE" });
 }

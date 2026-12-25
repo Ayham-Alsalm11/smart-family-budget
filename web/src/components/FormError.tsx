@@ -1,4 +1,4 @@
-/** The server's answer when a form is refused, read out by screen readers (docs/ARCHITECTURE.md §10). */
+/** Renders `message` as an alert paragraph; renders nothing when it is empty. */
 export default function FormError({ message }: { message: string }) {
   if (!message) return null;
   return (

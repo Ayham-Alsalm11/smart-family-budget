@@ -1,4 +1,4 @@
-/** The main button of a form, disabled while the request runs (docs/ARCHITECTURE.md §10). */
+/** A full-width submit button showing `label`, or "لحظة…" and disabled while `busy`. */
 export default function SubmitButton({ busy, label }: { busy: boolean; label: string }) {
   return (
     <button

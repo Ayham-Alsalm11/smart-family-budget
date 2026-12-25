@@ -27,6 +27,7 @@ export function barColour(row: BudgetRow): string {
   return COLOURS.ok;
 }
 
+/** One headline number (income, spent or remaining) with its currency; `danger` shows it in red. */
 function Figure({ label, value, currency, danger = false }: { label: string; value: number; currency: string;
                                                                  danger?: boolean }) {
   return (
@@ -38,6 +39,7 @@ function Figure({ label, value, currency, danger = false }: { label: string; val
   );
 }
 
+/** One active goal: saved of target, the deadline, and a progress bar capped at 100 %. */
 function GoalProgress({ goal }: { goal: Goal }) {
   const share = goal.target > 0 ? Math.min(100, (goal.saved / goal.target) * 100) : 0;
   return (
@@ -59,6 +61,10 @@ function GoalProgress({ goal }: { goal: Goal }) {
   );
 }
 
+/**
+ * The month dashboard: GET /summary for the chosen month (the server's current month first), the three headline
+ * numbers, the categories chart with the same numbers listed, the alerts, and the active goals.
+ */
 export default function DashboardPage() {
   const [month, setMonth] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);

@@ -5,6 +5,10 @@
 import type { BudgetAlert } from "../api/client";
 import { formatAmount } from "./format";
 
+/**
+ * One budget alert as a bar: "تجاوزتم ميزانية" in red when `status` is over, "اقتربتم من حد ميزانية" in amber
+ * otherwise, with the spent amount, the limit and the share used when the server sent one.
+ */
 export default function AlertBar({ alert }: { alert: BudgetAlert }) {
   const over = alert.status === "over";
   const used = alert.percent_used === null ? "" : ` (${Math.round(alert.percent_used)}%)`;

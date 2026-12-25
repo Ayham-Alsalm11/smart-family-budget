@@ -13,6 +13,10 @@ interface Props {
   role?: "dialog" | "alertdialog";
 }
 
+/**
+ * A modal box titled `title` around `children`. Escape calls `onClose`; on opening, the first input, select or button
+ * inside takes the focus. `role` is alertdialog for a question that needs an answer.
+ */
 export default function Dialog({ title, onClose, children, role = "dialog" }: Props) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -40,7 +44,10 @@ export default function Dialog({ title, onClose, children, role = "dialog" }: Pr
   );
 }
 
-/** The two buttons at the bottom of a dialog. */
+/**
+ * The confirm and cancel buttons of a dialog. `submit` makes the first one submit its form instead of calling
+ * `onConfirm`; `danger` colours it red; `busy` disables it and shows "لحظة…".
+ */
 export function DialogButtons({
   confirm, onCancel, busy = false, danger = false, submit = false, onConfirm, cancel = "إلغاء",
 }: {

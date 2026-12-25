@@ -4,6 +4,7 @@
  */
 import { formatDate } from "./format";
 
+/** Renders `value` (an ISO date or date-time) as YYYY-MM-DD inside a left-to-right <bdi>. */
 export default function DateText({ value }: { value: string }) {
   return <bdi dir="ltr">{formatDate(value)}</bdi>;
 }

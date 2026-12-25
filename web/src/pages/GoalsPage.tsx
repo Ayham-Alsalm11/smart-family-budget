@@ -19,10 +19,12 @@ import SubmitButton from "../components/SubmitButton";
 const DEADLINE = /^\d{4}-\d{2}(-\d{2})?$/;
 const STATUS = { active: "نشط", done: "منتهٍ", cancelled: "ملغى" } as const;
 
+/** The Arabic text of a failed request. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
+/** The new-goal form of a manager: checks the name, a positive target and the deadline format, then POST /goals. */
 function NewGoalForm({ currency, onDone }: { currency: Currency; onDone: () => void }) {
   const [form, setForm] = useState({ name: "", target: "", deadline: "", currency });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -79,6 +81,7 @@ function NewGoalForm({ currency, onDone }: { currency: Currency; onDone: () => v
   );
 }
 
+/** One goal with its progress as the server computed it; a manager gets a cancel button on an active goal. */
 function GoalCard({ goal, manager, onCancel }: { goal: Goal; manager: boolean; onCancel: () => void }) {
   const share = goal.target > 0 ? Math.min(100, (goal.saved / goal.target) * 100) : 0;
   const active = goal.status === "active";
@@ -116,6 +119,7 @@ function GoalCard({ goal, manager, onCancel }: { goal: Goal; manager: boolean; o
   );
 }
 
+/** The goals list, the new-goal form for a manager, and the cancel question (DELETE /goals/{id}). */
 export default function GoalsPage() {
   const { profile } = useProfile();
   const manager = profile?.member.role === "manager";

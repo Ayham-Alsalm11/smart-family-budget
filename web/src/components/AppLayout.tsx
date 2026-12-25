@@ -12,6 +12,7 @@ import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router";
 import { getMe, type Profile } from "../api/client";
 import { clearToken } from "../auth/session";
 
+/** What AppLayout hands to every page through the outlet context. */
 export interface ProfileContext {
   profile: Profile | null;
   reload: () => void;
@@ -31,6 +32,10 @@ const PAGES: { to: string; name: string; managerOnly?: boolean }[] = [
   { to: "/family", name: "العائلة", managerOnly: true },
 ];
 
+/**
+ * The frame after login: loads the profile (GET /me) once, shows the top bar and the navigation (the family page for a
+ * manager only), and renders the current page with `{ profile, reload }` as its outlet context.
+ */
 export default function AppLayout() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);

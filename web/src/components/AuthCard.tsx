@@ -7,6 +7,7 @@ interface Props {
   footer: ReactNode;
 }
 
+/** The card of an account page: the app's name, `title`, the form as `children`, and links in `footer`. */
 export default function AuthCard({ title, children, footer }: Props) {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">

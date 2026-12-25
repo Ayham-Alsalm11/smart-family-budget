@@ -14,6 +14,7 @@ function withLineBreaks(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/([^\n])\n(?!\n)/g, "$1  \n");
 }
 
+/** Renders `text` as restricted Markdown (ALLOWED elements only, no raw HTML), with dates isolated. */
 export default function MarkdownText({ text }: { text: string }) {
   return (
     <div className="space-y-2 leading-relaxed [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
