@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.3 · 13 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.4 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -809,6 +809,10 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 | 10 | 6–15 Jan | Docker Compose, README, clean-up, final report |
 | Seminar 2 | 2 Jan | |
 
+**Status on 25 December 2026 (v2.4):** the official RQ2 and RQ1 runs are finished (13 December; results in §13, on
+the agent tagged `eval-agent-v1`), and step 9b is built. Next: **9c** (correction memory, the RQ3 runner,
+`convert_currency`), then the **RQ3 run**, then **Seminar 2 on 2 January**, then **10a** and **10b**.
+
 **Sampling clarification (§6.6, Priority 2) is postponed** (step 8c, decision F): whether to build it is decided from the RQ1 results, by D11, because its cost (3–5 extra samples per message) only pays if structural clarification proves weak.
 
 **Fixed dates:** Seminar 2, 2–5 January · reports, 16–19 January · code committee, 23–26 January · final defence, 13–16 February.
@@ -847,9 +851,142 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Ollama reachable from the `agent-api` container | Open (step 10) |
 | *(Priority 4)* Hijri date library | Open |
 
+### 13.1 Official results of RQ2 and RQ1 (13 December 2026)
+
+**These results belong to the agent tagged `eval-agent-v1` (commit `9a708b3`, version 2.0, 14 tools) and to it
+alone.** Both runs checked that `backend/app` had not changed since that commit (RQ1's `config.json`:
+`backend_app_changed: false`; RQ2 ran at `b947de0f`, and `git diff 9a708b3 b947de0f -- backend/app` is empty). From
+step 9c the agent differs from `eval-agent-v1` (the correction memory, `convert_currency`), so these numbers are not
+the numbers of the later agent. The folders are committed unchanged: `results/rq2_20261213_143852/` and
+`results/rq1_20261213_144951/`. The numbers below are those of their `summary.md`, without new rounding.
+
+**RQ2** (`gpt-oss-120b` at `low`, 20 generated and reviewed questions, 303 expenses, database of 2026-12-13). Every
+question is `generated_reviewed`, so the `written` split is empty and `all` equals `generated_reviewed`.
+
+| | Agent | GP1 |
+|---|---|---|
+| Items | 20 | 20 |
+| Strict accuracy | 0.9 | 0.4 |
+| Lenient accuracy | 0.9 | 0.4 |
+| Failures | 0 | 0 |
+| API failure rate | 0.0 | 0.0 |
+| Replies without a number | 1 | 3 |
+| Mean seconds, without rate-limit waits | 1.9 | 5.64 |
+| Mean rate-limit wait, s | 5.41 | 0.0 |
+| Requests per question | 2.05 | 2 |
+| Tokens per question | 4014 | 1824 |
+| Tokens in total | 80274 | 36472 |
+
+| Type | Agent strict | Agent lenient | GP1 strict | GP1 lenient |
+|---|---|---|---|---|
+| total_this_month | 2/2 | 2/2 | 2/2 | 2/2 |
+| category_this_month | 1/2 | 1/2 | 1/2 | 1/2 |
+| total_last_month | 2/2 | 2/2 | 0/2 | 0/2 |
+| category_last_month | 2/2 | 2/2 | 0/2 | 0/2 |
+| total_named_month | 1/2 | 1/2 | 0/2 | 0/2 |
+| difference_this_last | 2/2 | 2/2 | 0/2 | 0/2 |
+| budget_remaining | 2/2 | 2/2 | 2/2 | 2/2 |
+| top_category | 2/2 | 2/2 | 2/2 | 2/2 |
+| category_last_3_months | 2/2 | 2/2 | 1/2 | 1/2 |
+| total_this_week | 2/2 | 2/2 | 0/2 | 0/2 |
+
+**Paired, agent against GP1** (McNemar's exact test, computed from `items.jsonl` with `mcnemar_exact` of
+`eval/rq1_summary.py`): the agent is right on 10 questions where GP1 is wrong, GP1 on none where the agent is wrong.
+
+| Measure | Pairs | Difference | Only agent right | Only GP1 right | p |
+|---|---|---|---|---|---|
+| strict | 20 | 0.5 | 10 | 0 | 0.002 |
+| lenient | 20 | 0.5 | 10 | 0 | 0.002 |
+
+*A note on `G-N16`, for the discussion:* the reference is zero (no health spending this month), and the agent wrote
+"المجموع صفر" in words, so the scorer found no number and counted it wrong. The scoring rule was fixed before the run,
+so the figure stays 0.9; the note stays for the discussion. (GP1 also gave no number on this question.)
+
+**RQ1, expenses, one step** (`main` = `gpt-oss-120b`, `small` = `gpt-oss-20b`, `low`, date fixed at 2026-12-12):
+
+| | main, all | main, written | main, generated | small, all | small, written | small, generated |
+|---|---|---|---|---|---|---|
+| Items | 260 | 160 | 100 | 260 | 160 | 100 |
+| Right tool | 0.942 | 0.956 | 0.92 | 0.915 | 0.912 | 0.92 |
+| Amount | 0.9 | 0.956 | 0.81 | 0.838 | 0.912 | 0.72 |
+| Category | 0.773 | 0.781 | 0.76 | 0.769 | 0.775 | 0.76 |
+| Currency | 0.942 | 0.956 | 0.92 | 0.915 | 0.912 | 0.92 |
+| Date | 0.912 | 0.938 | 0.87 | 0.869 | 0.906 | 0.81 |
+| All four (exact) | 0.708 | 0.762 | 0.62 | 0.669 | 0.769 | 0.51 |
+| Macro-F1, category | 0.771 | 0.815 | 0.785 | 0.781 | 0.82 | 0.79 |
+| Invalid calls (tool_use_failed) | 0 | 0 | 0 | 0 | 0 | 0 |
+| API failures | 0 | 0 | 0 | 0 | 0 | 0 |
+| Other tool or no call | 15 | 7 | 8 | 22 | 14 | 8 |
+| Mean seconds, without waits | 1.12 | 0.72 | 1.76 | 1.29 | 0.96 | 1.83 |
+| Tokens per item | 1942 | 1929 | 1964 | 1929 | 1915 | 1950 |
+| Tokens in total | 505045 | 308596 | 196449 | 501425 | 306381 | 195044 |
+
+**RQ1, conversations** (40 conversations, 55 messages, all `generated_reviewed`; the `written` split is empty):
+
+| | main | small |
+|---|---|---|
+| Conversations | 40 | 40 |
+| Messages | 55 | 55 |
+| Behaviour execute, strict | 0.744 | 0.791 |
+| Behaviour ask, strict | 0.429 | 0.286 |
+| Behaviour ask, lenient | 0.571 | 0.714 |
+| Behaviour decline, strict | 1.0 | 0.6 |
+| Behaviour decline, lenient | 1.0 | 0.8 |
+| Tool selection, strict | 0.651 | 0.744 |
+| Tool selection, lenient | 0.698 | 0.767 |
+| Argument accuracy | 0.96 | 0.881 |
+| Messages right, strict | 0.6 | 0.491 |
+| Messages right, lenient | 0.655 | 0.582 |
+| Task success, strict | 0.575 | 0.45 |
+| Task success, lenient | 0.65 | 0.5 |
+| Final state right | 0.8 | 0.725 |
+| Clarification precision, strict | 0.3 | 0.222 |
+| Clarification recall, strict | 0.429 | 0.286 |
+| Clarification precision, lenient | 0.364 | 0.417 |
+| Clarification recall, lenient | 0.571 | 0.714 |
+| Declines, permission (right) | 2 | 1 |
+| Declines, out of scope (strict) | 3 | 2 |
+| Declines, out of scope (lenient) | 3 | 3 |
+| Unexpected writes | 3 | 3 |
+| Grounded share of numbers | 1.0 | 0.966 |
+| API failures | 0 | 0 |
+| Mean seconds, without waits | 6.86 | 5.6 |
+| Tokens per conversation | 5452 | 5050 |
+| Tokens in total | 218091 | 201998 |
+
+**RQ1, `main` against `small`** (McNemar's exact test; the empty `written` rows of the conversations are left out):
+
+| Measure | Split | Pairs | Difference | Only main right | Only small right | p |
+|---|---|---|---|---|---|---|
+| expenses.exact | all | 260 | 0.038 | 31 | 21 | 0.2116 |
+| expenses.exact | written | 160 | -0.006 | 8 | 9 | 1.0 |
+| expenses.exact | generated_reviewed | 100 | 0.11 | 23 | 12 | 0.0895 |
+| tool_cases.task_strict | all | 40 | 0.125 | 9 | 4 | 0.2668 |
+| tool_cases.task_strict | generated_reviewed | 40 | 0.125 | 9 | 4 | 0.2668 |
+| tool_cases.task_lenient | all | 40 | 0.15 | 9 | 3 | 0.146 |
+| tool_cases.task_lenient | generated_reviewed | 40 | 0.15 | 9 | 3 | 0.146 |
+
+No difference between the two models is significant at 0.05 on any measure or split.
+
+**Real use of the free tier.** RQ1 spent **723,136 tokens on `gpt-oss-120b`** (and 703,423 on `gpt-oss-20b`) in
+about 18.6 minutes of item time on `gpt-oss-120b` (9.1 of them waiting for the per-minute limit; 19.9 and 10.6 on
+`gpt-oss-20b`), and under 40 minutes of wall-clock time for the whole run (14:49 to 15:29), plus RQ2's 116,746 on
+`gpt-oss-120b` the same day. **No 429, no stop and no API failure.** The 200,000 tokens a day assumed in §9.5 was
+never reached as a limit: it is not the free tier's real daily limit for these models, or not for this account.
+
 ---
 
 ## 14. Changes
+
+### Version 2.4 (25 December 2026)
+
+The official results, before any code of step 9c:
+- **Tag `eval-agent-v1`** on `9a708b3`, the agent of the official RQ1 and RQ2 runs, pushed to GitHub.
+- **`results/rq2_20261213_143852/` and `results/rq1_20261213_144951/`** committed unchanged.
+- **§13.1:** the official results of RQ2 and RQ1 from their `summary.md`; the paired agent–GP1 comparison of RQ2 with
+  McNemar's exact test (`mcnemar_exact` of `eval/rq1_summary.py`, on `items.jsonl`); the real use of the free tier;
+  the note on `G-N16`; and that the results belong to `eval-agent-v1` only.
+- **§11:** the status after the runs, and what comes next.
 
 ### Version 2.3 (13 December 2026)
 
