@@ -1,7 +1,8 @@
-"""Conversion to the family's base currency (§4, D10).
+"""Conversion to the family's base currency (§4, D10), and between any two currencies for `convert_currency` (§7.3).
 
 Old ↔ new Syrian pound is fixed (1 new = 100 old); USD goes through the family's `usd_rate`
-(new SYP per 1 USD). The rate used is returned so that it can be stored in `rate_to_base`.
+(new SYP per 1 USD). The rate used is returned so that it can be stored in `rate_to_base`, and so that a converted
+amount the agent states is backed by a tool result (D3).
 """
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -73,3 +74,15 @@ def convert(amount: Decimal, currency: str, base_currency: str, usd_rate: Decima
 
 def to_base(amount: Decimal, currency: str, family: Family) -> tuple[Decimal, Decimal]:
     return convert(amount, currency, family.base_currency, family.usd_rate)
+
+
+def convert_for_family(family: Family, amount: object, from_currency: str, to_currency: str) -> dict:
+    """`amount` in `from_currency` expressed in `to_currency` with the family's rates. Without a USD rate, a conversion
+    that needs it is missing_fields, as for an expense. `rate` is units of `to` per one unit of `from`."""
+    value = parse_amount(amount)
+    validate_currency(from_currency)
+    converted, rate = convert(value, from_currency, to_currency, family.usd_rate)
+    result = {"amount": value, "from": from_currency, "to": to_currency, "converted": converted, "rate": rate}
+    if "USD" in (from_currency, to_currency) and from_currency != to_currency:
+        result["usd_rate"] = family.usd_rate  # new pounds per dollar, the figure a manager set
+    return result

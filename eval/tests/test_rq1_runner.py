@@ -9,6 +9,7 @@ from eval.datasets import EXPENSES, TOOL_CASES, read_jsonl
 from eval.run_rq1 import DailyQuota, choose, run_case, run_expense, run_items, turn_options
 
 from app.llm.client import LLMRateLimitError, LLMServerError, LLMToolValidationError
+from app.tools.schemas import TOOL_SCHEMAS
 
 from fake_llm import FakeLLM, call, respond
 
@@ -52,7 +53,7 @@ def test_one_add_expense_with_the_right_arguments_is_exact():
     assert item["tokens"]["total"] == 120 and item["requests"] == 1
     request = llm.requests[0]
     assert len(request) == 2 and "2026-12-12" in request[0]["content"], "the prompt of run_turn, on the fixed day"
-    assert len(llm.tools) == 14
+    assert llm.tools == TOOL_SCHEMAS, "the schemas run_turn sends (15 from step 9c)"
 
 
 def test_wrong_arguments_and_wrong_tools():

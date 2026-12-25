@@ -4,7 +4,7 @@
     backend\\.venv\\Scripts\\python -m eval.run_rq1 --resume <run_id>
     backend\\.venv\\Scripts\\python -m eval.run_rq1 --limit 8 --only G-C03,G-C28,G-C07     (a small trial)
 
-Part 1, expenses.jsonl, one step (§9.5 item 4): one request with the system prompt and the 14 tool schemas that
+Part 1, expenses.jsonl, one step (§9.5 item 4): one request with the system prompt and the tool schemas that
 run_turn builds, no memory; the calls are recorded and never run. Right = exactly one add_expense; its four arguments
 are then compared. A schema rejection by Groq (tool_use_failed) is an invalid call, apart from API failures, and both
 count as wrong.

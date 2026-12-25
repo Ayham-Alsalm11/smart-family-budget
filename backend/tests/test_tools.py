@@ -22,7 +22,7 @@ def run(session, ctx, tool, /, embedder=None, store=None, **arguments):
 
 
 def test_schemas():
-    assert len(TOOL_SCHEMAS) == 14 and set(TOOL_NAMES) == set(TOOLS)
+    assert len(TOOL_SCHEMAS) == 15 and set(TOOL_NAMES) == set(TOOLS)
     text = json.dumps(TOOL_SCHEMAS, ensure_ascii=False)
     assert "family_id" not in text and "member_id" not in text
     assert "null" not in text and CATEGORY_NAMES[0] not in text, "no null, and no category enum (§7.1)"

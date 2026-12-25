@@ -1,5 +1,5 @@
-"""JSON schemas of the 14 tools, as sent to the model: the 11 core ones (§7.1) and the 3 of the financial assistant
-(§7.2): set_savings_goal, check_savings_goal and get_insights.
+"""JSON schemas of the 15 tools, as sent to the model: the 11 core ones (§7.1), the 3 of the financial assistant
+(§7.2): set_savings_goal, check_savings_goal and get_insights, and convert_currency (§7.3, step 9c).
 
 Kept short because every call pays for them (§9.5). Groq rejects a call that breaks the schema
 (HTTP 400 tool_use_failed), so the schemas are loose: no category enum (the 12 names are listed once
@@ -13,6 +13,7 @@ _OMIT = "omit if unknown"
 _CATEGORY = {"type": "string", "description": "one of the 12 categories"}
 _CATEGORY_OPT = {"type": "string", "description": f"category; {_OMIT}"}
 _CURRENCY = {"type": "string", "enum": list(CURRENCIES), "description": _OMIT}
+_CURRENCY_REQ = {"type": "string", "enum": list(CURRENCIES)}
 _DATE = {"type": "string", "description": f"YYYY-MM-DD; {_OMIT}"}
 _PERIODS = "today|yesterday|this_week|last_week|this_month|last_month|last_3_months|this_year|YYYY-MM|custom"
 _PERIOD = {"type": "string", "description": _PERIODS}
@@ -87,6 +88,9 @@ TOOL_SCHEMAS = [
         "question": {"type": "string"},
         "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "e.g. amount, category"},
     }, ("question", "missing_fields")),
+    _tool("convert_currency", "Convert an amount with the family's rates.", {
+        "amount": {"type": "number"}, "from": _CURRENCY_REQ, "to": _CURRENCY_REQ,
+    }, ("amount", "from", "to")),
 ]
 
 TOOL_NAMES = [schema["function"]["name"] for schema in TOOL_SCHEMAS]

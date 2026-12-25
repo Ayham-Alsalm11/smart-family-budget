@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.agent.context import ToolContext
 from app.db.categories import categories_in_text
 from app.services import budgets, expenses, goals, insights, pending, reports
+from app.services.currency import convert_for_family
 from app.services.errors import ServiceError
 from app.services.periods import resolve_period
 from app.tools import arguments as A
@@ -229,6 +230,11 @@ def _ask_clarification(args: A.AskClarification, ctx: ToolContext, deps: ToolDep
     return {"question": args.question, "missing_fields": args.missing_fields}
 
 
+def _convert_currency(args: A.ConvertCurrency, ctx: ToolContext, deps: ToolDeps) -> dict:
+    """Read-only and open to every member: it uses only the family's rates, which every member's expenses use too."""
+    return convert_for_family(expenses.get_family(deps.session, ctx), args.amount, args.from_, args.to)
+
+
 Handler = Callable[[Any, ToolContext, ToolDeps], dict]
 TOOLS: dict[str, tuple[type[A.Arguments], Handler]] = {
     "add_expense": (A.AddExpense, _add_expense),
@@ -245,6 +251,7 @@ TOOLS: dict[str, tuple[type[A.Arguments], Handler]] = {
     "check_savings_goal": (A.CheckSavingsGoal, _check_savings_goal),
     "get_insights": (A.GetInsights, _get_insights),
     "ask_clarification": (A.AskClarification, _ask_clarification),
+    "convert_currency": (A.ConvertCurrency, _convert_currency),
 }
 assert list(TOOLS) == TOOL_NAMES, "every schema needs a handler, in the same order"
 

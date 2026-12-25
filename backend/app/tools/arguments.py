@@ -1,4 +1,5 @@
-"""Argument models of the 14 tools (§7.1, §7.2). The model's arguments are validated here before any service runs."""
+"""Argument models of the 15 tools (§7.1, §7.2, §7.3). The model's arguments are validated here before any service
+runs."""
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -102,6 +103,12 @@ class CheckSavingsGoal(Arguments):
 
 class GetInsights(Arguments):
     month: str | None = None
+
+
+class ConvertCurrency(Arguments):
+    amount: float = Field(gt=0)
+    from_: Currency = Field(alias="from")  # "from" is a Python keyword; the model sends it under its schema name
+    to: Currency
 
 
 class AskClarification(Arguments):
