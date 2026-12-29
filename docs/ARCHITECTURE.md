@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.7 · 25 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.8 · 29 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -1026,7 +1026,7 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Ollama reachable from the `agent-api` container | Open. Compose points the `api` at `host.docker.internal:11434`, with `host-gateway` added for Linux, but CI has no Ollama, so this is untested (§1.1) |
 | Correction memory and `convert_currency` on Groq (step 9c) | `gpt-oss-120b` at `low`, date 2026-11-04, `backend/data/measurements/scenarios_20261225_184006.json` and `_184144.json` (untracked). **S16** (the manager): "دفعت 30 الف قهوة مع الشباب بالكافيه" → `add_expense` (ترفيه); "غيّر فئة هالمصروف لأكل وشرب" → `list_expenses`, `edit_expense`, preview; «اي» → confirmed without the model, **one correction recorded**; then, **without the conversation memory**, so that only the correction memory could carry the habit, "قعدنا بكافيه بالشعلان ب 45 الف". **First run: the correction was retrieved (distance 0.354) and in the prompt, and the model still chose ترفيه**, the category of the keyword كافيه. **S17** (the member, the demo family given `usd_rate` 120): "قديش 50 دولار بالليرة الجديدة؟" → the model **asked the user for the exchange rate**. Two prompt changes followed (§6.7, §7.3): the corrections header now says the family's correction wins over the keywords, and a conversion rule says the tool has the rates. **Second run: all 5 checks passed.** S16.4 → `add_expense(45000, أكل وشرب)` with the correction retrieved at 0.354; S17 → `convert_currency(50, USD, SYP_NEW)` and "٦٠٠٠ ليرة جديدة", grounded. In S16.2 the model first sent `search_expenses` with an empty query (`invalid_args`) and recovered with `list_expenses`. **Tokens: 14,627 (first run) + 18,875 (second) = 33,502 in 16 model calls**, no 429, no cut or empty reply, largest completion 114. **Prompt on Groq:** a first call without memory 1,926–1,928 tokens (1,840–1,849 with 14 tools in step 8b), 1,977 with one correction example, 1,997 with memory. **New: Groq now answers `x-ratelimit-limit-requests: 100`** for `gpt-oss-120b` (1,000 until 13 December): after 16 requests `reset-requests` was 3h50m, i.e. about 14.4 minutes a request, so **100 requests a day**. The token limits did not change (8,000 a minute) |
 | Size of the RQ3 run (step 9c estimate) | One order (seed 42): 64 steps × 2 conditions = **128 requests**. A step is one request as in part 1 of RQ1 (1,942 tokens an item), plus about 80 prompt tokens for the 15th tool and the new rule, so about 2,020 with the memory off and about 2,100–2,170 on, with 2–3 examples of about 50 tokens. **About 265,000 tokens on `gpt-oss-120b`.** Tokens are not the limit (723,136 ran in one day on 13 December); **requests are, if the new 100 a day holds: about 2 days**, or 1 day if it goes back to 1,000. A second order (`--seeds 42,7`) doubles it: about 530,000 tokens and 256 requests, about 3 days. The tuning uses Ollama only |
-| RQ3 data and threshold (step 9c, 25 December) | **Frozen and tuned.** The data check found no problem (§9.1); the pair tuning gave 0.4598 with F1 only 0.154, and the replay of the run's retrieval (decision F2) gave **0.54**, at which 8 of 12 dev habit steps reach their habit and a neutral step gets 2.25 examples (§9.4): BGE-M3 barely separates the four habits from each other and from neutral messages. Not yet run on Groq: the RQ3 run is started by the student (`eval/README.md`) |
+| RQ3 data and threshold (step 9c, 25 December) | **Frozen and tuned.** The data check found no problem (§9.1); the pair tuning gave 0.4598 with F1 only 0.154, and the replay of the run's retrieval (decision F2) gave **0.54**, at which 8 of 12 dev habit steps reach their habit and a neutral step gets 2.25 examples (§9.4): BGE-M3 barely separates the four habits from each other and from neutral messages. The run is finished: §13.2 |
 | *(Priority 4)* Hijri date library | Open |
 
 ### 13.1 Official results of RQ2 and RQ1 (13 December 2026)
@@ -1153,9 +1153,82 @@ about 18.6 minutes of item time on `gpt-oss-120b` (9.1 of them waiting for the p
 `gpt-oss-120b` the same day. **No 429, no stop and no API failure.** The 200,000 tokens a day assumed in §9.5 was
 never reached as a limit: it is not the free tier's real daily limit for these models, or not for this account.
 
+### 13.2 Official results of RQ3 (25–29 December 2026)
+
+**These results belong to the agent tagged `eval-agent-v2`**: `config.json` records `backend_app_changed: false` in
+every segment. The folder is `results/rq3_20261225_221804/`. The numbers below were copied by a script from its
+`summary.json`, without new rounding. Setup: §9.4, on `gpt-oss-120b` at `low`, date fixed at 2026-12-12, one order
+(seed 42), k = 3, maximum distance 0.54.
+
+| | Memory off | Memory on |
+|---|---|---|
+| Steps | 64 | 64 |
+| **Habit errors after the first correction of their kind** (main) | 25/38 (0.658) | 13/38 (0.342) |
+| Habit errors before the first correction of their kind | 4/10 (0.4) | 4/10 (0.4) |
+| Habit errors after the first appearance of their kind | 27/44 (0.614) | 15/44 (0.341) |
+| Habit errors, all | 29/48 (0.604) | 17/48 (0.354) |
+| Habit messages given the shared rule's category | 19 | 8 |
+| Neutral errors (harm) | 5/16 (0.312) | 4/16 (0.25) |
+| Neutral errors, `written` | 3/8 (0.375) | 3/8 (0.375) |
+| Neutral errors, `generated_reviewed` | 2/8 (0.25) | 1/8 (0.125) |
+| Corrections (on neutral messages) | 34 (5) | 21 (4) |
+| Examples retrieved on habit messages | 0 | 129 |
+| Retrieval precision (same kind) | – | 0.364 |
+| Examples retrieved on neutral messages | 0 | 42 |
+| Steps with examples | 0 | 63 |
+| Amount errors (not corrected) | 2 | 1 |
+| Date errors (not corrected) | 4 | 1 |
+| Not one `add_expense` | 6 | 7 |
+| Invalid calls / API failures | 0 / 0 | 0 / 0 |
+| Tokens per step (prompt) | 2053 (1938) | 2176 (2054) |
+| Tokens in total | 131369 | 139234 |
+| Mean seconds, without waits | 3.28 | 3.29 |
+
+Habit errors after the first correction, by kind:
+
+| Kind | Off | On |
+|---|---|---|
+| cafe | 5/7 (0.714) | 2/7 (0.286) |
+| school_ride | 9/11 (0.818) | 5/11 (0.455) |
+| guests | 0/9 (0.0) | 0/9 (0.0) |
+| tobacco | 11/11 (1.0) | 6/11 (0.545) |
+
+**On against off** (paired, McNemar's exact test; measure: category right, habit messages after the first appearance of their kind):
+
+| Pairs | Difference | On right | Off right | Only on right | Only off right | p |
+|---|---|---|---|---|---|---|
+| 44 | 0.273 | 29 | 17 | 12 | 0 | 0.0005 |
+
+- **Reading.** The memory lowers the habit errors, and no pair went the other way. No harm was seen on the neutral
+  messages, but 16 of them are too few to exclude it. The gain comes from cafe, school_ride and tobacco; guests had no
+  errors to correct in either condition.
+- **Limits.** One order of one synthetic family, and a simulated user who corrects the category at once. Most retrieved
+  examples were of another kind (see the retrieval precision above).
+
+**How the run went: 128 of 128 steps, in three starts** (`segments` in `config.json`), because the day's quota was 100
+requests:
+1. **25 December, 22:18:** 99 steps.
+2. **29 December, 14:16:** the laptop's network refused every request (`403: Access denied`, 0 tokens), so nothing
+   reached Groq. The run had recorded its five attempts as failures (42/49/on to 42/51/on). They are network failures,
+   not model errors, so they were moved out of `items.jsonl` into `discarded_network_403.jsonl`, and the segment
+   records it (`discarded`). They had made no correction, so the state of the memory did not change.
+3. **29 December, 14:39:** the remaining 29 steps, those five included.
+
+`items.jsonl` therefore holds no API failure. An earlier start, `results/rq3_20261225_193759/`, stopped on the same 403
+after two lines and is kept with a `NOTE.md`; it is not a result.
+
 ---
 
 ## 14. Changes
+
+### Version 2.8 (29 December 2026)
+
+The official RQ3 results (step 10b).
+- **§13.2 (new):** the results of `results/rq3_20261225_221804/`, copied from its `summary.json`; the three starts of the
+  run, and why five lines were moved to `discarded_network_403.jsonl`.
+- **§13:** the row on the RQ3 data now says that the run is finished.
+- **Results committed:** the official run unchanged, and the first start that the network stopped, with a `NOTE.md`.
+- **The freeze of `backend/app` is over.** The tags `eval-agent-v1` and `eval-agent-v2` stay where they are.
 
 ### Version 2.7 (25 December 2026)
 
