@@ -43,6 +43,9 @@ REPAIR_REQUEST = ("Your reply has numbers that are not in the tool results: {num
 
 @dataclass(frozen=True)
 class TurnOptions:
+    """How one turn uses memory: the conversation memory (how many messages, how old, how many tokens), the one
+    grounding repair, and the correction memory with its distance threshold. Frozen, so that a turn cannot change
+    them."""
     memory_messages: int = 10
     memory_hours: int = 24
     memory_max_tokens: int = 600
@@ -54,6 +57,7 @@ class TurnOptions:
 
     @classmethod
     def from_settings(cls, settings: Any) -> "TurnOptions":
+        """The options of the application, from the settings (MEMORY_*, GROUNDING_REPAIR, CORRECTIONS_*)."""
         return cls(settings.memory_messages, settings.memory_hours, settings.memory_max_tokens,
                    settings.grounding_repair, settings.corrections_enabled, settings.corrections_max_distance)
 
@@ -67,6 +71,8 @@ def _rejection(error: LLMToolValidationError) -> tuple[str, str]:
 
 @dataclass
 class StepRecord:
+    """One tool call of a turn: the LLM step it came from, the tool, its arguments, the result's code (`status`), its
+    time and the full result. `as_dict` is what POST /chat returns in `steps`, without the result."""
     step: int
     tool: str
     arguments: Any
@@ -75,12 +81,16 @@ class StepRecord:
     result: dict
 
     def as_dict(self) -> dict:
+        """The step as the API shows it: step, tool, arguments, status and latency."""
         return {"step": self.step, "tool": self.tool, "arguments": self.arguments, "status": self.status,
                 "latency_ms": self.latency_ms}
 
 
 @dataclass
 class TurnResult:
+    """Everything a turn produced: the reply and how the turn ended (`ended_by`), the tool steps, a pending action or
+    budget alerts, tokens and every model call, and what the checks did (ungrounded numbers, the repair, years
+    corrected, corrections used). The API, the CLI and the evaluation runners all read this."""
     reply: str
     ended_by: str  # one of MESSAGE_OUTCOMES in db/models.py
     steps: list[StepRecord] = field(default_factory=list)
@@ -101,10 +111,12 @@ class TurnResult:
 
 
 def _ungrounded(reply: str, tool_texts: list[str], message: str) -> list[str]:
+    """The numbers of the reply that neither the tool results nor the user's message support, as text (§6.9)."""
     return [str(number) for number in ungrounded_numbers(reply, tool_texts, message)]
 
 
 def _expense_ids(step: StepRecord) -> list[int]:
+    """The expense ids a successful step showed the model (added, listed or found), for the memory and the id check."""
     if step.status != "ok":
         return []
     data = step.result.get("data") or {}
@@ -146,15 +158,37 @@ def run_turn(
     corrections: list[str] | None = None,
     options: TurnOptions = TurnOptions(),
 ) -> TurnResult:
-    """`corrections` gives the example lines directly (tests); otherwise, with `options.corrections_enabled`, they are
-    retrieved for this message within the caller's scope (§6.7)."""
+    """Runs one turn of the agent for `message`, written by the member of `ctx`, and returns its TurnResult.
+
+    Step by step:
+    1. If the agent's last reply to this member asked for a confirmation and the message is a clear yes or no
+       (`confirm.classify`), the pending edit or deletion is run or cancelled without the model (§6.5), and the turn
+       ends there; anything else is an ordinary turn.
+    2. The user message is stored; the conversation memory (§6.8) and, when on, up to 3 similar past corrections of the
+       family (§6.7) are added to the system prompt and the messages.
+    3. Up to `max_steps` LLM steps: each sends the messages and the 15 tool schemas. A call Groq rejects goes back to
+       the model to fix (twice at most); a connection or truncation error ends the turn with an apology.
+    4. Tool calls run in order through `dispatch`; each result is logged and appended for the model. A
+       `confirmation_required` (an edit or deletion) or `ask_clarification` ends the turn with the preview or question.
+    5. A reply without tool calls ends the turn: an empty one is asked again once; wrong years are corrected in code; if
+       it has numbers the tool results do not support, the model gets one repair request (§6.9).
+    6. The reply is stored with a summary of the tools (the ids the memory needs), and every model call and tool call is
+       in llm_calls and tool_log.
+
+    `corrections` gives the example lines directly (tests); otherwise, with `options.corrections_enabled`, they are
+    retrieved for this message within the caller's scope (§6.7). Never raises for a model failure: it becomes the reply
+    and `error`.
+    """
     model = model or ctx.model
     family = session.get(Family, ctx.family_id)
+    # Read before the new message is stored, so that the memory holds only earlier turns.
     history = recent_messages(session, ctx, options.memory_messages, options.memory_hours)
+    # Step 1: a yes or no to a pending action is handled here, and the model never sees it (§6.5).
     if waiting_for_an_answer(session, ctx):
         done = answer_pending(session, ctx, message, embedder, vector_store)
         if done is not None:
             return _finish_without_model(session, ctx, message, done)
+    # Step 2: the message is stored first, so that every model call and tool call can point at it.
     user_row = Message(family_id=ctx.family_id, member_id=ctx.member_id, role="user", content=message)
     session.add(user_row)
     session.commit()
@@ -165,6 +199,7 @@ def run_turn(
                     vector_store=vector_store, known_expense_ids=known_expense_ids(history, memory, message))
 
     turn = TurnResult(reply="", ended_by="", message_id=user_row.id)
+    # The correction memory (§6.7): the nearest past corrections of the family, under the threshold.
     if corrections is None and options.corrections_enabled:
         retrieved = similar_corrections(session, ctx, message, embedder, vector_store,
                                         options.corrections_max_distance)
@@ -178,6 +213,7 @@ def run_turn(
     tool_texts: list[str] = []
     tool_corrections = 0
 
+    # Step 3: the ReAct loop. Each pass is one request to the model; it either calls tools or replies.
     for step in range(1, max_steps + 1):
         turn.llm_steps = step
 
@@ -224,6 +260,7 @@ def run_turn(
             session.commit()
         turn.usage += response.usage
 
+        # Step 5: no tool call means the model replied to the user.
         if not response.tool_calls:
             text = (response.content or "").strip()
             if not text and not turn.empty_retried and step < max_steps:
@@ -247,6 +284,7 @@ def run_turn(
             turn.ended_by = "reply"
             break
 
+        # Step 4: the model's tool calls, run in order; each result goes back to it as a `tool` message.
         messages.append(response.assistant_message)
         for call in response.tool_calls:
             started = time.perf_counter()
@@ -284,6 +322,7 @@ def run_turn(
     if turn.repaired and (turn.ended_by in ("step_limit", "llm_error", "tool_rejected") or turn.reply == REPLY_EMPTY):
         # The turn's work is done and only the repair failed: the first reply is better than an apology.
         turn.reply, turn.ended_by, turn.error = turn.first_reply, "reply", None
+    # Step 6: the final check of the numbers (§6.9), logged so that the evaluation can count them.
     if turn.ended_by == "reply":
         turn.ungrounded = _ungrounded(turn.reply, tool_texts, message)
         if turn.repaired:
@@ -299,6 +338,7 @@ def run_turn(
                 tool_name="grounding", arguments={"numbers": turn.ungrounded}, result=None, status="ungrounded",
                 model=model,
             ))
+    # The tool summary carries the expense ids, so that a later "امسح التاني" can name one (§6.8).
     session.add(Message(family_id=ctx.family_id, member_id=ctx.member_id, role="assistant", content=turn.reply,
                         tool_summary=_summary(turn.steps) or None, ended_by=turn.ended_by))
     session.commit()

@@ -29,19 +29,25 @@ MAX_LIST_LIMIT = 200  # for the API; the tool's own argument stops at 100
 
 
 class Embedder(Protocol):
+    """What the services need from an embedder (rag/embeddings.py, or a fake in the tests)."""
+    # The embedding of `text`; raises when the embedding service fails.
     def embed(self, text: str) -> list[float]: ...
 
 
 class VectorStore(Protocol):
+    """What the services need from a vector store (rag/vector_store.py, or a fake in the tests)."""
+    # Store or replace one item of `collection` with its vector, text and metadata.
     def upsert(self, collection: str, item_id: str, embedding: list[float], document: str,
                metadata: dict[str, Any]) -> None: ...
 
+    # Remove one item of `collection`, if it is there.
     def delete(self, collection: str, item_id: str) -> None: ...
 
 
 # ---------- lookups shared with the other services ----------
 
 def get_family(session: Session, ctx: ToolContext) -> Family:
+    """The caller's family; NotFoundError if it does not exist (a token of a deleted family)."""
     family = session.get(Family, ctx.family_id)
     if family is None:
         raise NotFoundError("family not found")
@@ -91,6 +97,7 @@ def resolve_member_filter(session: Session, ctx: ToolContext, member: int | str 
 
 
 def expense_to_dict(expense: Expense) -> dict:
+    """An expense as tool results and the API show it; `embedded` tells whether it is in the vector store."""
     return {
         "id": expense.id,
         "member_id": expense.member_id,
@@ -226,6 +233,8 @@ def add_expense(
 
 
 def get_expense(session: Session, ctx: ToolContext, expense_id: int) -> dict:
+    """One expense the caller may see: NotFoundError outside the family, ForbiddenError for a member's other
+    expenses."""
     return expense_to_dict(_load_expense(session, ctx, expense_id))
 
 
@@ -317,6 +326,8 @@ def delete_expense(
     expense_id: int,
     vector_store: VectorStore | None = None,
 ) -> dict:
+    """Delete an expense the caller may change (§5) and return it as it was. Its vector is removed afterwards; if
+    that fails it is only logged, and search_expenses skips the stale vector, because the expense no longer loads."""
     expense = _load_expense(session, ctx, expense_id)
     deleted = expense_to_dict(expense)
     session.delete(expense)

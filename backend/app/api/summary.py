@@ -11,6 +11,8 @@ from app.services import goals, insights, reports
 router = APIRouter(tags=["summary"])
 
 
+# The dashboard of `month` (current by default): the monthly report with its budget alerts, the active goals and the
+# trend alerts.
 @router.get("/summary")
 def summary(session: DbSession, ctx: Context, month: str | None = None):
     report = reports.monthly_report(session, ctx, month)

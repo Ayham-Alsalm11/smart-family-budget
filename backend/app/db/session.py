@@ -10,6 +10,8 @@ _SQLITE_PREFIX = "sqlite:///"
 
 
 def make_engine(url: str) -> Engine:
+    """An engine for `url`. For SQLite it creates the file's folder, allows use from FastAPI's threads, and turns on
+    foreign keys on every connection (SQLite leaves them off)."""
     if not url.startswith(_SQLITE_PREFIX):
         return create_engine(url)
 
@@ -28,8 +30,10 @@ def make_engine(url: str) -> Engine:
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
+    """Sessions whose objects stay readable after a commit (`expire_on_commit=False`)."""
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def init_db(engine: Engine) -> None:
+    """Creates the tables that do not exist yet; existing ones are not changed (there are no migrations)."""
     Base.metadata.create_all(engine)

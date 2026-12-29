@@ -39,6 +39,7 @@ Rate = Numeric(20, 10)
 
 
 def utcnow() -> datetime:
+    """The current time, timezone-aware in UTC: the only kind of timestamp the database accepts."""
     return datetime.now(timezone.utc)
 
 
@@ -53,6 +54,7 @@ class UTCDateTime(TypeDecorator):
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
+        """Aware → naive UTC on the way in; a naive value raises ValueError, so a local time cannot slip in."""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -60,14 +62,17 @@ class UTCDateTime(TypeDecorator):
         return value.astimezone(timezone.utc).replace(tzinfo=None)
 
     def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
+        """Naive UTC from SQLite → aware UTC on the way out."""
         return None if value is None else value.replace(tzinfo=timezone.utc)
 
 
 class Base(DeclarativeBase):
+    """The declarative base of every table; `init_db` creates them from its metadata."""
     pass
 
 
 class Family(Base):
+    """A family: its income and base currency (§4), and the USD rate that converts dollar expenses."""
     __tablename__ = "families"
     __table_args__ = (
         CheckConstraint(_one_of("base_currency", CURRENCIES), name="ck_families_base_currency"),
@@ -84,6 +89,7 @@ class Family(Base):
 
 
 class Member(Base):
+    """An account of a family with its role (§5). Members are stopped (`is_active`), never deleted."""
     __tablename__ = "members"
     __table_args__ = (CheckConstraint(_one_of("role", ROLES), name="ck_members_role"),)
 
@@ -100,6 +106,7 @@ class Member(Base):
 
 
 class Invite(Base):
+    """A one-time code that adds a member with a given role to the family until it expires."""
     __tablename__ = "invites"
     __table_args__ = (CheckConstraint(_one_of("role", ROLES), name="ck_invites_role"),)
 
@@ -115,6 +122,7 @@ class Invite(Base):
 
 
 class Category(Base):
+    """One of the 12 fixed categories (db/categories.py), with its default budget share of the income."""
     __tablename__ = "categories"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -126,6 +134,7 @@ class Category(Base):
 
 
 class SavingsGoal(Base):
+    """A savings goal (§7.2); progress is computed from the linked "ادخار" expenses, not stored."""
     __tablename__ = "savings_goals"
     __table_args__ = (
         CheckConstraint(_one_of("status", GOAL_STATUSES), name="ck_savings_goals_status"),
@@ -143,6 +152,9 @@ class SavingsGoal(Base):
 
 
 class Expense(Base):
+    """An expense: the amount in its own currency, and `amount_base` in the family's base currency with the rate
+    used. `source_text` is the user's message when the agent added it; `embedded_at` is empty until it is in the
+    vector store."""
     __tablename__ = "expenses"
     __table_args__ = (
         CheckConstraint(_one_of("currency", CURRENCIES), name="ck_expenses_currency"),
@@ -174,6 +186,7 @@ class Expense(Base):
 
 
 class Budget(Base):
+    """A category's limit for one month, or its recurring limit when `month` is NULL (§4)."""
     __tablename__ = "budgets"
     __table_args__ = (
         CheckConstraint("monthly_limit >= 0", name="ck_budgets_limit"),
@@ -190,6 +203,7 @@ class Budget(Base):
 
 
 class Message(Base):
+    """One chat message, the user's or the agent's; the conversation memory reads these (§6.8)."""
     __tablename__ = "messages"
     __table_args__ = (
         CheckConstraint(_one_of("role", MESSAGE_ROLES), name="ck_messages_role"),
@@ -208,6 +222,7 @@ class Message(Base):
 
 
 class PendingAction(Base):
+    """An edit or deletion waiting for the member's confirmation (§6.5), with its arguments and expiry."""
     __tablename__ = "pending_actions"
     __table_args__ = (CheckConstraint(_one_of("status", ACTION_STATUSES), name="ck_pending_actions_status"),)
 
@@ -223,6 +238,7 @@ class PendingAction(Base):
 
 
 class Correction(Base):
+    """A recorded correction (§6.7): the user's message, the agent's call, and the call as corrected."""
     __tablename__ = "corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -235,6 +251,7 @@ class Correction(Base):
 
 
 class ToolLog(Base):
+    """One tool call of a turn with its arguments, result and status, or the server's confirm and cancel actions."""
     __tablename__ = "tool_log"
     __table_args__ = (CheckConstraint(_one_of("status", TOOL_STATUSES), name="ck_tool_log_status"),)
 
@@ -253,6 +270,7 @@ class ToolLog(Base):
 
 
 class LlmCall(Base):
+    """One HTTP attempt to the LLM with its status, latency and tokens (§6.3), written from `on_attempt`."""
     __tablename__ = "llm_calls"
 
     id: Mapped[int] = mapped_column(primary_key=True)

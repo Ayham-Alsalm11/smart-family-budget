@@ -36,6 +36,8 @@ def reindex(session: Session, embedder, store: ChromaVectorStore, reset: bool = 
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line: stops before changing anything when Ollama is not ready, then embeds what is missing (after
+    wiping the collections with --reset). Returns 1 when expenses are still missing, else 0."""
     parser = argparse.ArgumentParser(prog="python -m app.rag.reindex", description=__doc__.splitlines()[0])
     parser.add_argument("--reset", action="store_true", help="wipe the ChromaDB collections first")
     args = parser.parse_args(argv)

@@ -16,4 +16,5 @@ class ToolContext:
 
     @property
     def is_manager(self) -> bool:
+        """True for the family's manager, whose scope is the whole family (§5)."""
         return self.role == "manager"

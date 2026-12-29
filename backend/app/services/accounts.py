@@ -35,6 +35,7 @@ FAMILY_FIELDS = frozenset({"name", "monthly_income", "base_currency", "usd_rate"
 # ---------- validation ----------
 
 def normalise_username(username: str) -> str:
+    """The username in lower case; ValidationError unless it is 3–30 English letters, digits, _ or '.'."""
     if not USERNAME.fullmatch(username):
         raise ValidationError("اسم المستخدم من 3 إلى 30 حرفاً: أحرف إنكليزية وأرقام و_ و. فقط.", ["username"])
     return username.lower()
@@ -70,21 +71,25 @@ def _flush_new_member(session: Session, member: Member) -> None:
 # ---------- views ----------
 
 def member_to_dict(member: Member) -> dict:
+    """A member as the API shows it; the password hash and the login counters are never included."""
     return {"id": member.id, "name": member.name, "username": member.username, "role": member.role,
             "is_active": member.is_active, "created_at": member.created_at.isoformat()}
 
 
 def family_to_dict(family: Family) -> dict:
+    """The family's settings as the API shows them: name, income, base currency and USD rate."""
     return {"id": family.id, "name": family.name, "monthly_income": family.monthly_income,
             "base_currency": family.base_currency, "usd_rate": family.usd_rate}
 
 
 def invite_to_dict(invite: Invite) -> dict:
+    """An invite with its code, role, creator and expiry."""
     return {"id": invite.id, "code": invite.code, "role": invite.role, "created_by": invite.created_by,
             "expires_at": invite.expires_at.isoformat()}
 
 
 def profile(session: Session, ctx: ToolContext) -> dict:
+    """The caller's own account and family settings (GET /me)."""
     member = session.get(Member, ctx.member_id)
     return {"member": member_to_dict(member), "family": family_to_dict(get_family(session, ctx))}
 
@@ -200,6 +205,8 @@ def _new_code(session: Session) -> str:
 
 
 def create_invite(session: Session, ctx: ToolContext, role: str = "member", days: int = 7) -> dict:
+    """Managers only: a new invite code for a role, valid for `days` days. Raises ForbiddenError for a member and
+    ValidationError for an unknown role."""
     _require_manager(ctx, "create invites")
     if role not in ROLES:
         raise ValidationError(f"الدور واحد من: {', '.join(ROLES)}.", ["role"])
@@ -221,6 +228,8 @@ def list_invites(session: Session, ctx: ToolContext) -> dict:
 
 
 def revoke_invite(session: Session, ctx: ToolContext, invite_id: int) -> dict:
+    """Managers only: revoke an open invite of the family. Raises NotFoundError for an unknown invite, and
+    ConflictError when it is already used, revoked or expired, including one used while this request ran."""
     _require_manager(ctx, "revoke invites")
     invite = session.get(Invite, invite_id)
     if invite is None or invite.family_id != ctx.family_id:
@@ -240,6 +249,7 @@ def revoke_invite(session: Session, ctx: ToolContext, invite_id: int) -> dict:
 # ---------- members ----------
 
 def list_members(session: Session, ctx: ToolContext) -> dict:
+    """Managers only (§5): every member of the family, active or stopped, in the order they joined."""
     _require_manager(ctx, "see the members")
     rows = session.scalars(select(Member).where(Member.family_id == ctx.family_id).order_by(Member.id)).all()
     return {"members": [member_to_dict(m) for m in rows]}
@@ -288,6 +298,8 @@ def deactivate_member(session: Session, ctx: ToolContext, member_id: int) -> dic
 
 
 def change_role(session: Session, ctx: ToolContext, member_id: int, role: str) -> dict:
+    """Managers only: give an active member of the family another role. Demoting a manager also revokes the open
+    invites they created, and fails with ConflictError if the family would have no active manager left."""
     _require_manager(ctx, "change roles")
     if role not in ROLES:
         raise ValidationError(f"الدور واحد من: {', '.join(ROLES)}.", ["role"])

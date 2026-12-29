@@ -22,16 +22,19 @@ class NewGoal(BaseModel):
     currency: str | None = None  # omitted: the family's base currency
 
 
+# Every goal of the family with its progress, active ones first.
 @router.get("/goals")
 def list_goals(session: DbSession, ctx: Context):
     return goals.list_goals(session, ctx)
 
 
+# Managers only: a new goal, its target converted to the base currency.
 @router.post("/goals", status_code=201)
 def create_goal(body: NewGoal, session: DbSession, ctx: Context):
     return goals.create_goal(session, ctx, **body.model_dump())
 
 
+# Managers only: the goal becomes cancelled; nothing is deleted.
 @router.delete("/goals/{goal_id}")
 def cancel_goal(goal_id: ResourceId, session: DbSession, ctx: Context):
     return goals.cancel_goal(session, ctx, goal_id)

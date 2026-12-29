@@ -22,10 +22,12 @@ _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
 @dataclass(frozen=True)
 class Period:
+    """An inclusive range of dates."""
     start: date
     end: date  # inclusive
 
     def as_dict(self) -> dict:
+        """The range as ISO dates, as tool results show it."""
         return {"start": self.start.isoformat(), "end": self.end.isoformat()}
 
 
@@ -38,19 +40,23 @@ def parse_month(value: str) -> tuple[int, int]:
 
 
 def month_key(year: int, month: int) -> str:
+    """(year, month) → 'YYYY-MM'."""
     return f"{year:04d}-{month:02d}"
 
 
 def shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
+    """The month `delta` months after (or before, when negative) the given one."""
     index = year * 12 + month - 1 + delta
     return index // 12, index % 12 + 1
 
 
 def month_period(year: int, month: int) -> Period:
+    """The whole month as a Period, from the 1st to its last day."""
     return Period(date(year, month, 1), date(year, month, monthrange(year, month)[1]))
 
 
 def parse_date(value: date | str, field: str = "date") -> date:
+    """A date, or an ISO 'YYYY-MM-DD' string as a date; ValidationError for anything else."""
     if isinstance(value, date):
         return value
     try:
@@ -66,6 +72,10 @@ def resolve_period(
     end_date: date | str | None = None,
     week_start: str | None = None,
 ) -> Period:
+    """The date range of a period keyword (§7.4): today, yesterday, this_week, last_week, this_month, last_month,
+    last_3_months, this_year, custom (with `start_date` and `end_date`), or a month 'YYYY-MM'. Weeks start on
+    `week_start` (WEEK_START by default). Raises MissingFieldsError when the period, or a custom range's dates,
+    are missing, and ValidationError for an unknown keyword or a start after the end."""
     if not period:
         raise MissingFieldsError(["period"])
     today = ctx.today

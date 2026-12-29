@@ -39,16 +39,20 @@ PERCENT_TOLERANCE = Decimal("0.1")
 
 @dataclass(frozen=True)
 class ShownNumber:
+    """A number as written in a reply: its value, the precision it was shown with (`step`), and whether it is a
+    percentage."""
     value: Decimal
     step: Decimal  # precision as shown: 1 for "15000", 1000 for "26k", 0.1 for "61.7"
     percent: bool
 
     @property
     def is_year(self) -> bool:
+        """True for a whole number between 2000 and 2100 that is not a percentage: it is checked against the dates."""
         return not self.percent and self.step == 1 and 2000 <= self.value <= 2100
 
 
 def shown_numbers(text: str) -> list[ShownNumber]:
+    """Every number written in `text`, normalised (digits, separators, ألف/مليون) and without list numbering."""
     text = _LIST_NUMBER.sub("", (text or "").translate(_DIGITS))
     numbers = []
     for match in _NUMBER.finditer(text):
@@ -65,23 +69,29 @@ def shown_numbers(text: str) -> list[ShownNumber]:
 
 
 def extract_numbers(text: str) -> set[Decimal]:
+    """The values of every number in `text`; used by run_scenarios' checks and run_rq1's count of numbers in replies."""
     return {n.value for n in shown_numbers(text)}
 
 
 @dataclass
 class Evidence:
+    """What the tool results support: plain values, percentages (given or computed), and the years of their dates."""
     values: set[Decimal]
     percents: set[Decimal]
     years: set[int]
 
 
 def _number(value: Any) -> Decimal | None:
+    """A JSON number as a Decimal, or None for anything else (booleans included)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return Decimal(str(value))
 
 
 def _collect(node: Any, evidence: Evidence) -> None:
+    """Adds what one JSON value supports to `evidence`, recursively: its numbers; the numbers under a key with
+    "percent" or "share" as percentages; the ratios of the numbers of the same object, as percentages; and in
+    strings, the numbers and the years of dates."""
     if isinstance(node, dict):
         direct = []
         for key, value in node.items():
@@ -110,6 +120,7 @@ def _collect(node: Any, evidence: Evidence) -> None:
 
 
 def collect_evidence(tool_results: list[str]) -> Evidence:
+    """The evidence of every tool result of the turn; a result that is not JSON is read as text."""
     evidence = Evidence(set(), set(), set())
     for text in tool_results:
         try:
@@ -147,6 +158,10 @@ def correct_years(reply: str, tool_results: list[str], user_message: str = "") -
 
 
 def ungrounded_numbers(reply: str, tool_results: list[str], user_message: str = "") -> list[Decimal]:
+    """The numbers of `reply` that nothing supports, sorted. The tool results and the user's own message count as
+    support. A number passes if it is within half its shown precision of a supported value (signs ignored), a
+    percentage within ±0.1 or half its precision, and a year only if a date in the results or the user's message
+    has it."""
     evidence = collect_evidence(tool_results)
     for number in shown_numbers(user_message):
         (evidence.percents if number.percent else evidence.values).add(number.value)

@@ -61,6 +61,7 @@ RENT_DESCRIPTION = "دفعة أجار البيت"
 
 
 class SeedError(Exception):
+    """The seed cannot run as asked, e.g. the demo family already exists."""
     pass
 
 
@@ -131,6 +132,8 @@ def seed_demo_family(session: Session, manager_password: str, member_password: s
 
 
 def main() -> int:
+    """The command line: stops (1) when a seed password is not set or the demo family exists; otherwise adds the
+    missing categories and the demo family and returns 0."""
     settings = get_settings()
     missing = [name for name, value in (
         ("SEED_MANAGER_PASSWORD", settings.seed_manager_password),

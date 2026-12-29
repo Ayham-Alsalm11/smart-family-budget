@@ -43,6 +43,8 @@ _LOG_STATUS = {"missing_fields": "invalid_args", "not_available": "error"}
 
 @dataclass
 class ToolDeps:
+    """What the handlers need besides the arguments: the database session, the user's message for new expenses, the
+    embedder and vector store (None when Ollama or ChromaDB is down), and the expense ids the turn has seen."""
     session: Session
     source_text: str = ""  # stored with expenses the agent adds; after a clarification it holds the whole chain (§6.6)
     embedder: Any = None
@@ -52,6 +54,7 @@ class ToolDeps:
 
 @dataclass
 class ToolResult:
+    """The outcome of one tool call: `data` when it succeeded, otherwise the `error` object (§7)."""
     name: str
     ok: bool
     data: Any = None
@@ -59,16 +62,20 @@ class ToolResult:
 
     @property
     def code(self) -> str:
+        """"ok", or the error code."""
         return "ok" if self.ok else self.error["code"]
 
     @property
     def log_status(self) -> str:
+        """The code as `tool_log.status` stores it: missing_fields counts as invalid_args, not_available as error."""
         return _LOG_STATUS.get(self.code, self.code)
 
     def payload(self) -> dict:
+        """The result as the model receives it: {"ok": true, "data": …} or {"ok": false, "error": …}."""
         return {"ok": True, "data": self.data} if self.ok else {"ok": False, "error": self.error}
 
     def to_json(self) -> str:
+        """The payload as compact JSON text, for the model's message and the log."""
         return dumps(self.payload())
 
 
@@ -81,10 +88,14 @@ def _json_default(value: Any) -> Any:
 
 
 def dumps(value: Any) -> str:
+    """Compact JSON with Arabic kept as is (fewer tokens than escaped Unicode); a whole Decimal becomes an int, other
+    Decimals floats, dates ISO strings."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=_json_default)
 
 
 class ToolFailure(Exception):
+    """A refusal decided in this module rather than in a service: confirmation_required with its preview,
+    not_available, or an unknown expense id. `extra` adds fields to the error object."""
     def __init__(self, code: str, message: str, **extra: Any) -> None:
         super().__init__(message)
         self.error = {"code": code, "message": message, **extra}
@@ -105,6 +116,8 @@ def _brief(expense: dict, with_member: bool = False) -> dict:
 # ---------- handlers ----------
 
 def _add_expense(args: A.AddExpense, ctx: ToolContext, deps: ToolDeps) -> dict:
+    """Add the expense under the caller with the user's message as `source_text`, and return it with the budget
+    alerts of its category and month, and the goal's progress when it went to a savings goal."""
     goal = goals.goal_for_expense(deps.session, ctx, args.category, args.goal_name)
     added = expenses.add_expense(
         deps.session, ctx, amount=args.amount, category=args.category, currency=args.currency,
@@ -259,6 +272,9 @@ assert list(TOOLS) == TOOL_NAMES, "every schema needs a handler, in the same ord
 # ---------- dispatch ----------
 
 def _validation_error(name: str, model: type[A.Arguments], exc: pydantic.ValidationError) -> dict:
+    """The error for arguments the model got wrong. Only required fields absent (or null) → missing_fields with their
+    names, so the agent asks the user; anything else → invalid_args with a short message per problem, so the model
+    fixes the call."""
     required = {field for field, info in model.model_fields.items() if info.is_required()}
     missing, problems = [], []
     for error in exc.errors():
@@ -277,6 +293,10 @@ def _validation_error(name: str, model: type[A.Arguments], exc: pydantic.Validat
 
 def dispatch(name: str, arguments: dict | None, ctx: ToolContext, deps: ToolDeps,
              parse_error: str | None = None) -> ToolResult:
+    """Run one tool call and never raise. In order: an unknown tool → invalid_args; a manager tool for a member →
+    forbidden, before the arguments are checked; arguments that were not valid JSON → invalid_args with
+    `parse_error`; then validation against the tool's model, and the handler. A ServiceError becomes its error
+    object and an unexpected exception "internal error"; both roll the session back."""
     if name not in TOOLS:
         return ToolResult(name, False, error={"code": "invalid_args",
                                               "message": f"unknown tool {name!r}; tools: {', '.join(TOOL_NAMES)}"})

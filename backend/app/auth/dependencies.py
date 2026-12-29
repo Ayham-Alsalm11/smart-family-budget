@@ -20,10 +20,12 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
+    """The settings the app was created with (tests pass their own to `create_app`)."""
     return request.app.state.settings
 
 
 def get_session(request: Request) -> Iterator[Session]:
+    """A database session for one request, closed when the request ends."""
     with request.app.state.session_factory() as session:
         yield session
 
@@ -42,6 +44,8 @@ def current_member(
     session: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Member:
+    """The member of the Bearer token. Raises AuthenticationError when there is no token, it is invalid or expired,
+    or its member no longer exists or is stopped."""
     if credentials is None:
         raise AuthenticationError("سجّل الدخول أولاً.")
     member = session.get(Member, read_token(settings, credentials.credentials))
@@ -54,6 +58,7 @@ CurrentMember = Annotated[Member, Depends(current_member)]
 
 
 def tool_context(settings: AppSettings, member: CurrentMember) -> ToolContext:
+    """The ToolContext of the current member: family, id, role, today (AGENT_TODAY when set) and the chat model."""
     return ToolContext(family_id=member.family_id, member_id=member.id, role=member.role, today=settings.today(),
                        model=settings.model_id(settings.agent_model))
 

@@ -15,6 +15,7 @@ from app.services.expenses import MAX_LIST_LIMIT
 router = APIRouter(tags=["expenses"])
 
 
+# The PATCH body: only the fields sent are changed. A comment, not a docstring, to keep the OpenAPI schema as it is.
 class ExpenseChanges(BaseModel):
     amount: Decimal | None = None
     category: str | None = None
@@ -51,6 +52,8 @@ def list_expenses(
     return {**result, "limit": limit, "offset": offset}
 
 
+# Through update_expense, like a confirmed chat edit, so an edit of an agent-created expense is recorded as a correction
+# (§6.7).
 @router.patch("/expenses/{expense_id}")
 def update_expense(expense_id: ResourceId, body: ExpenseChanges, session: DbSession, ctx: Context,
                    rag: SearchServices):
@@ -58,6 +61,7 @@ def update_expense(expense_id: ResourceId, body: ExpenseChanges, session: DbSess
                                    rag.embedder, rag.vector_store)
 
 
+# Deletes at once and returns the expense as it was; its vector is removed too.
 @router.delete("/expenses/{expense_id}")
 def delete_expense(expense_id: ResourceId, session: DbSession, ctx: Context, rag: SearchServices):
     return expenses.delete_expense(session, ctx, expense_id, rag.vector_store)

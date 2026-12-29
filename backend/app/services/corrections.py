@@ -37,10 +37,14 @@ def _plain(value: Any) -> Any:
 
 
 def call_values(category: str, amount: Any, currency: str, day: Any) -> dict[str, Any]:
+    """The four decisive fields of an add_expense call as JSON-friendly values: the shape of `wrong_call` and
+    `corrected_call`."""
     return {"category": category, "amount": _plain(amount), "currency": currency, "date": _plain(day)}
 
 
 def changed_fields(wrong: dict[str, Any], corrected: dict[str, Any]) -> list[str]:
+    """The decisive fields (category, amount, currency, date) whose values differ between the two calls, in that
+    order."""
     return [name for name in DECISIVE_FIELDS if wrong.get(name) != corrected.get(name)]
 
 
@@ -93,11 +97,13 @@ def record_edit(session: Session, expense: Any, before: dict[str, Any], embedder
 
 @dataclass(frozen=True)
 class Retrieved:
+    """One retrieved correction and its cosine distance to the new message."""
     correction: Correction
     distance: float
 
     @property
     def line(self) -> str:
+        """The correction as one line of the system prompt (`example_line`)."""
         return example_line(self.correction)
 
 
