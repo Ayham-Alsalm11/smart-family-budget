@@ -11,6 +11,22 @@ cd baseline
 
 The architecture is specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Demo family for presentations
+
+`backend/scripts/seed_demo.py` creates «عائلة أبو سامر» in the development database: the manager `demo_abu_samer` and the
+member `demo_um_samer`, with three months of expenses that end today, budget limits, one alert and a savings goal. Choose
+the two passwords yourself (at least 8 characters). In PowerShell:
+
+```
+cd backend
+$env:DEMO_MANAGER_PASSWORD = "..."
+$env:DEMO_MEMBER_PASSWORD = "..."
+.venv\Scripts\python -m scripts.seed_demo --reset
+```
+
+`--reset` deletes the demo family, and only it, then creates it again. Run it on the day of the presentation, so that the
+data ends on that day. To index the expenses for search by meaning, start Ollama and ChromaDB first.
+
 ## Running with Docker
 
 `docker-compose.yml` runs three services: `api` (FastAPI, port 8000), `chroma` (ChromaDB 1.5.7, port 8001) and `web`

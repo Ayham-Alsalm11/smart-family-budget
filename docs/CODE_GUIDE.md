@@ -65,7 +65,7 @@ is taken from the code on branch `gp2-agent`. The specification it implements is
 
 | Path | What it is |
 |---|---|
-| `backend/scripts/` | Development runs on real Groq: `smoke_groq`, `measure_tokens`, `api_smoke`, `run_scenarios` |
+| `backend/scripts/` | Development runs on real Groq: `smoke_groq`, `measure_tokens`, `api_smoke`, `run_scenarios`; and `seed_demo`, the demo family for presentations (no Groq) |
 | `backend/tests/` | pytest for the backend (section 6) |
 | `eval/` | The evaluation scripts of RQ1, RQ2 and RQ3 (section 5) and `eval/tests/` |
 | `data/eval/` | The frozen evaluation datasets and `manifest.json` (§9.1) |

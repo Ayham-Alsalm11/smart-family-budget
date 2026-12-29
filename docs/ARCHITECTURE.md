@@ -112,7 +112,8 @@ smart-family-budget/
 │   │   ├── llm/               # Groq client: tool calling, retries, logging, model registry
 │   │   ├── agent/             # loop, context, memory, confirm, prompts, grounding; corrections in step 9
 │   │   └── tools/             # tool schemas (JSON) + thin wrappers around services
-│   ├── scripts/               # Groq runs: smoke_groq, measure_tokens, api_smoke, run_scenarios + dev_scenarios.json
+│   ├── scripts/               # Groq runs: smoke_groq, measure_tokens, api_smoke, run_scenarios + dev_scenarios.json;
+│   │                          # seed_demo: the demo family for presentations (no Groq)
 │   ├── tests/                 # pytest: services, tools, API permissions, agent loop with a mocked LLM
 │   ├── data/                  # fba.db (untracked)
 │   ├── .venv/                 # GP2's Python environment (untracked)
@@ -1247,6 +1248,10 @@ Clean-up (step 10b).
   `TOOL_SCHEMAS` are identical. `docs/CODE_GUIDE_AR.md` is the code guide in Arabic.
 - **Scripts:** `api_smoke` stops at once with a message when there is no Groq key; the example command of `run_rq3` uses
   the threshold 0.54.
+- **`backend/scripts/seed_demo.py` (new):** the demo family «عائلة أبو سامر» for presentations: a manager and a member,
+  three months of expenses that end today in all 12 categories and three currencies, five budget limits with one near
+  its end, and one savings goal. Passwords come from `DEMO_MANAGER_PASSWORD` and `DEMO_MEMBER_PASSWORD`. `--reset`
+  deletes that family only. `app/db/seed.py` stays as it is, because its tests and the measurements of §13 use its family.
 
 ### Version 2.8 (29 December 2026)
 

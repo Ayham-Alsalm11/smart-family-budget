@@ -67,7 +67,7 @@
 
 | المسار | ما هو |
 |---|---|
-| `backend/scripts/` | تشغيلات تطوير على Groq الحقيقي: `smoke_groq` و`measure_tokens` و`api_smoke` و`run_scenarios` |
+| `backend/scripts/` | تشغيلات تطوير على Groq الحقيقي: `smoke_groq` و`measure_tokens` و`api_smoke` و`run_scenarios`؛ و`seed_demo`، أي العائلة التجريبية للعرض (بلا Groq) |
 | `backend/tests/` | اختبارات pytest للخادم (القسم 6) |
 | `eval/` | سكربتات تقييم RQ1 وRQ2 وRQ3 (القسم 5)، و`eval/tests/` |
 | `data/eval/` | بيانات التقييم المجمَّدة و`manifest.json` (§9.1) |
