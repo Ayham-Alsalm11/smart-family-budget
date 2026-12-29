@@ -1,1 +1,1 @@
-"""The REST API routers (§8); the work is done in `app.services`, which the agent's tools share."""
+"""مسارات الـ REST API (§8). العمل نفسه في `app.services`، وهي الطبقة التي تشترك فيها مع أدوات الوكيل."""

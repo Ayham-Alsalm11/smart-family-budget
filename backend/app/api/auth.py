@@ -1,4 +1,4 @@
-"""Registration, login and the current member (§5, §8)."""
+"""التسجيل، وتسجيل الدخول، والعضو الحالي (§5 و§8)."""
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, status
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(jwt_conf
 me_router = APIRouter(tags=["auth"])
 
 
-# Request bodies. Comments, not docstrings: FastAPI would publish a docstring in the OpenAPI schema.
+# أجسام الطلبات (request bodies). هذه تعليقات لا docstrings: لو كانت docstring لنشرها FastAPI في مخطط OpenAPI.
 class Account(BaseModel):
     name: str
     username: str
@@ -37,25 +37,25 @@ class Login(BaseModel):
     password: str
 
 
-# The reply of every successful registration or login: a new token and the member's account.
+# رد كل تسجيل أو دخول ناجح: رمز دخول (token) جديد وحساب العضو.
 def _session_reply(settings: Settings, member: Member) -> dict:
     return {"access_token": create_token(settings, member.id), "token_type": "bearer",
             "member": accounts.member_to_dict(member)}
 
 
-# A new family with its first account, a manager (§5); 201 with a token.
+# عائلة جديدة مع حسابها الأول، وهو مسؤول (§5). الجواب 201 مع رمز الدخول.
 @router.post("/register-family", status_code=status.HTTP_201_CREATED)
 def register_family(body: RegisterFamily, session: DbSession, settings: AppSettings):
     return _session_reply(settings, accounts.register_family(session, **body.model_dump()))
 
 
-# A new account through an invite code; the family and the role come from the invite. 201 with a token.
+# حساب جديد برمز دعوة، والعائلة والدور يأتيان من الدعوة. الجواب 201 مع رمز الدخول.
 @router.post("/join", status_code=status.HTTP_201_CREATED)
 def join(body: Join, session: DbSession, settings: AppSettings):
     return _session_reply(settings, accounts.join_with_code(session, **body.model_dump()))
 
 
-# 401 for a wrong username or password (one message for both), 429 with Retry-After while the account is locked.
+# 401 لاسم مستخدم خاطئ أو كلمة سر خاطئة (رسالة واحدة للحالتين)، و429 مع Retry-After ما دام الحساب مقفلاً.
 @router.post("/login")
 def login(body: Login, session: DbSession, settings: AppSettings):
     member = accounts.login(session, body.username, body.password, max_failures=settings.login_max_failures,
@@ -63,7 +63,7 @@ def login(body: Login, session: DbSession, settings: AppSettings):
     return _session_reply(settings, member)
 
 
-# The caller's account and family settings, at /me as §8 lists it (not under /auth).
+# حساب السائل وإعدادات عائلته، على المسار /me كما في §8 (لا تحت /auth).
 @me_router.get("/me")
 def me(session: DbSession, ctx: Context):
     return accounts.profile(session, ctx)

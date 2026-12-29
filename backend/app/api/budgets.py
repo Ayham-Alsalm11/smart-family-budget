@@ -1,4 +1,4 @@
-"""Budgets (§8): anyone reads the effective limits; only a manager sets one."""
+"""الميزانيات (§8): يقرأ الجميع الحدود السارية، ولا يضعها إلا المسؤول."""
 from decimal import Decimal
 
 from fastapi import APIRouter
@@ -13,17 +13,17 @@ router = APIRouter(tags=["budgets"])
 class SetBudget(BaseModel):
     category: str
     amount: Decimal
-    month: str | None = None  # omitted: the recurring limit of the category
+    month: str | None = None  # إن لم يُرسل: الحد المتكرر للفئة
     currency: str | None = None
 
 
-# Every category's effective limit for `month` (current by default) and where it comes from (§4).
+# الحد الساري لكل فئة في `month` (الشهر الحالي افتراضياً)، ومن أين أتى (§4).
 @router.get("/budgets")
 def list_budgets(session: DbSession, ctx: Context, month: str | None = None):
     return budgets.list_budgets(session, ctx, month)
 
 
-# Managers only (403 otherwise): set a category's limit for a month, or its recurring limit.
+# للمسؤولين فقط (وإلا 403): وضع حد لفئة في شهر معيّن، أو حدها المتكرر.
 @router.put("/budgets")
 def set_budget(body: SetBudget, session: DbSession, ctx: Context):
     return budgets.set_budget(session, ctx, **body.model_dump())

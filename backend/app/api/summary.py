@@ -1,7 +1,7 @@
-"""The dashboard (§8): the monthly report, its budget alerts, the active savings goals and the trend alerts.
+"""لوحة المعلومات (§8): التقرير الشهري، وتنبيهات ميزانيته، وأهداف الادخار النشطة، وتنبيهات الاتجاه (trend).
 
-`alerts` stays the budget alerts, as before step 8b; goals and trends come from the same services as the agent's
-check_savings_goal and get_insights (§7.2).
+بقي `alerts` لتنبيهات الميزانية كما كان قبل الخطوة 8b. وتأتي الأهداف والاتجاهات من الخدمات نفسها التي تستعملها
+الأداتان check_savings_goal وget_insights (§7.2).
 """
 from fastapi import APIRouter
 
@@ -11,8 +11,7 @@ from app.services import goals, insights, reports
 router = APIRouter(tags=["summary"])
 
 
-# The dashboard of `month` (current by default): the monthly report with its budget alerts, the active goals and the
-# trend alerts.
+# لوحة `month` (الشهر الحالي افتراضياً): التقرير الشهري مع تنبيهات ميزانيته، والأهداف النشطة، وتنبيهات الاتجاه.
 @router.get("/summary")
 def summary(session: DbSession, ctx: Context, month: str | None = None):
     report = reports.monthly_report(session, ctx, month)

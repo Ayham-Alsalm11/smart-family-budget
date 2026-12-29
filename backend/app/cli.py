@@ -1,10 +1,10 @@
-"""Terminal chat for development only (§1).
+"""محادثة في الطرفية (terminal) للتطوير فقط (§1).
 
     cd backend
-    .venv\\Scripts\\python -m app.cli --user manager --model small [--today 2026-11-04] [--db data\\dev.db]
+    .venv\Scripts\python -m app.cli --user manager --model small [--today 2026-11-04] [--db data\dev.db]
 
-The member is chosen by username from the seeded database, WITHOUT a password. This is a
-development shortcut; real users log in through the API (§8).
+يُختار العضو باسم المستخدم من قاعدة البيانات المزروعة، بلا كلمة سر. هذا اختصار للتطوير، أما المستخدمون الحقيقيون
+فيدخلون عبر الـ API (§8).
 """
 import argparse
 import json
@@ -37,7 +37,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 
 
 def _rag(settings: Any, out: TextIO) -> tuple[Any, Any]:
-    """Ollama and ChromaDB when both are reachable; otherwise search_expenses reports not_available."""
+    """Ollama وChromaDB إذا كان الوصول إلى كليهما ممكناً، وإلا تجيب search_expenses بـ not_available."""
     embedder = OllamaEmbedder.from_settings(settings)
     try:
         store = ChromaVectorStore(settings.chroma_host, settings.chroma_port)
@@ -52,7 +52,7 @@ def _rag(settings: Any, out: TextIO) -> tuple[Any, Any]:
 
 
 def print_turn(turn: TurnResult, out: TextIO) -> None:
-    """Prints the reply, each tool step with its arguments and status, ungrounded numbers, and the tokens used."""
+    """تطبع الرد، وكل خطوة أداة مع وسائطها وحالتها، والأرقام التي بلا سند، والرموز (tokens) المستهلكة."""
     print(f"ميزان: {turn.reply}", file=out)
     for step in turn.steps:
         arguments = json.dumps(step.arguments, ensure_ascii=False)
@@ -66,7 +66,7 @@ def print_turn(turn: TurnResult, out: TextIO) -> None:
 
 def main(argv: list[str] | None = None, client: Any = None, input_fn: Callable[[str], str] = input,
          out: TextIO | None = None, rag: tuple[Any, Any] | None = None) -> int:
-    """`client` and `rag` (embedder, vector store) can be injected by tests."""
+    """تستطيع الاختبارات أن تمرر `client` و`rag` (المضمّن ومخزن المتجهات)."""
     for stream in (sys.stdout, sys.stderr, sys.stdin):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")

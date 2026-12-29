@@ -1,6 +1,12 @@
-"""Pending edits and deletions (§6.5): created by the tools, executed or cancelled here.
+"""التعديلات والحذوفات المعلّقة (§6.5): تنشئها الأدوات، وتُنفَّذ أو تُلغى هنا.
 
-`execute_action` is the only way a pending action runs, for the confirm button and for a yes in chat alike.
+لماذا لا ينفّذ النموذج مباشرة؟ لأن خطأه هنا يغيّر بيانات العائلة أو يحذفها. لذلك تنقسم العملية إلى رسالتين:
+- الأولى: يستدعي النموذج edit_expense أو delete_expense، فتحفظ `request_change` العملية وتعيد معاينة، ولا يتغير
+  المصروف.
+- الثانية: يجيب المستخدم بـ «اي» أو بالزر، فتنفّذها `execute_action`، والنموذج لا يشارك.
+
+`execute_action` هي الطريق الوحيد لتنفيذ عملية معلّقة، لزر التأكيد ولـ «اي» في المحادثة معاً. ولا توجد أداة
+تستدعيها، فلا يستطيع النموذج أن يصل إليها.
 """
 from datetime import timedelta
 from typing import Any
@@ -17,11 +23,12 @@ from app.services.expenses import (
 )
 from app.services.periods import parse_date
 
+# بعدها تصير العملية expired: «اي» متأخرة قد يكون صاحبها نسي عمّ كان السؤال.
 CONFIRMATION_MINUTES = 10
 
 
 def _validate_changes(session: Session, changes: dict[str, Any]) -> None:
-    """The same checks update_expense will apply, so that a pending edit is valid when confirmed."""
+    """الفحوص نفسها التي ستطبقها update_expense، حتى يكون التعديل المعلّق صالحاً عند تأكيده."""
     if not changes:
         raise ValidationError("no changes given")
     unknown = sorted(set(changes) - EDITABLE_FIELDS)
@@ -44,8 +51,8 @@ def request_change(
     expense_id: int,
     changes: dict[str, Any] | None = None,
 ) -> dict:
-    """Check ownership (§5), store the action as pending, and return a preview with its confirmation_id."""
-    current = get_expense(session, ctx, expense_id)  # raises NotFoundError / ForbiddenError
+    """تتحقق من الملكية (§5)، وتخزّن العملية معلّقة، وتعيد معاينة مع confirmation_id."""
+    current = get_expense(session, ctx, expense_id)  # ترمي NotFoundError أو ForbiddenError
     arguments: dict[str, Any] = {"expense_id": expense_id}
     if tool_name == "edit_expense":
         _validate_changes(session, changes or {})
@@ -53,7 +60,7 @@ def request_change(
     elif tool_name != "delete_expense":
         raise ValueError(f"no confirmation flow for {tool_name!r}")
 
-    # A member has one pending action at most, so that "اي" can only mean the latest preview.
+    # لكل عضو عملية معلّقة واحدة على الأكثر، فلا تعني «اي» إلا المعاينة الأخيرة.
     session.execute(update(PendingAction).where(
         PendingAction.member_id == ctx.member_id, PendingAction.status == "pending").values(status="cancelled"))
     action = PendingAction(
@@ -67,7 +74,7 @@ def request_change(
 
 
 def _open_action(session: Session, ctx: ToolContext, action_id: int) -> PendingAction:
-    """The caller's own action, still pending and not past its time. A late one becomes `expired` for good."""
+    """عملية السائل نفسه، ما زالت معلّقة ولم تنتهِ مهلتها. والمتأخرة تصير `expired` نهائياً."""
     action = session.get(PendingAction, action_id)
     if action is None or action.family_id != ctx.family_id:
         raise NotFoundError(f"action #{action_id} not found")
@@ -82,7 +89,7 @@ def _open_action(session: Session, ctx: ToolContext, action_id: int) -> PendingA
 
 
 def _claim(session: Session, action: PendingAction, status: str) -> None:
-    """One conditional UPDATE, so that two parallel confirmations cannot both run."""
+    """أمر UPDATE واحد مشروط، فلا يمكن أن يُنفَّذ تأكيدان متوازيان معاً (ضغطتان على الزر مثلاً)."""
     claimed = session.execute(
         update(PendingAction).where(PendingAction.id == action.id, PendingAction.status == "pending")
         .values(status=status)
@@ -99,8 +106,9 @@ def execute_action(
     embedder: Embedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> dict:
-    """Run a pending edit or deletion. `update_expense` and `delete_expense` check again that the permission
-    still holds; if they refuse, nothing changes and the action stays pending until it expires."""
+    """تنفّذ تعديلاً أو حذفاً معلّقاً. تفحص `update_expense` و`delete_expense` من جديد أن الصلاحية ما زالت قائمة، فإن
+    رفضتا لا يتغير شيء وتبقى العملية معلّقة حتى تنتهي مهلتها.
+    """
     action = _open_action(session, ctx, action_id)
     _claim(session, action, "confirmed")
     arguments = action.arguments
@@ -116,8 +124,9 @@ def execute_action(
 
 
 def cancel_action(session: Session, ctx: ToolContext, action_id: int) -> dict:
-    """Cancel the caller's own pending action (the cancel button or a no in chat). Raises NotFoundError for an action
-    not in the family, ForbiddenError for another member's, and ConflictError when it is no longer pending."""
+    """تلغي عملية السائل المعلّقة (زر الإلغاء أو «لا» في المحادثة). ترمي NotFoundError لعملية ليست في العائلة،
+    وForbiddenError لعملية عضو آخر، وConflictError إذا لم تعد معلّقة.
+    """
     action = _open_action(session, ctx, action_id)
     _claim(session, action, "cancelled")
     session.commit()

@@ -1,11 +1,15 @@
-"""JSON schemas of the 15 tools, as sent to the model: the 11 core ones (§7.1), the 3 of the financial assistant
-(§7.2): set_savings_goal, check_savings_goal and get_insights, and convert_currency (§7.3, step 9c).
+"""مخططات JSON للأدوات الـ 15 كما تُرسل إلى النموذج: الـ 11 الأساسية (§7.1)، و3 للمساعد المالي (§7.2):
+set_savings_goal وcheck_savings_goal وget_insights، ثم convert_currency (§7.3، الخطوة 9c). وهي قصيرة لأن كل استدعاء
+للنموذج يدفع ثمنها (§9.5).
 
-Kept short because every call pays for them (§9.5). Groq rejects a call that breaks the schema
-(HTTP 400 tool_use_failed), so the schemas are loose: no category enum (the 12 names are listed once
-in the system prompt), no null, and optional arguments say "omit if unknown". The argument models in
-arguments.py stay strict, and their errors go back to the model as invalid_args.
-The family and the member never appear here: they come from ToolContext on the server (§6.2).
+لماذا المخططات «فضفاضة»؟ يرفض Groq أي استدعاء يخالف المخطط (HTTP 400 tool_use_failed)، فيضيع طلب كامل من الحصة ولا
+نرى إلا رسالة المزوّد. لذلك: لا قائمة فئات (enum) (الأسماء الـ 12 مذكورة مرة واحدة في الـ system prompt)، ولا null،
+والوسائط الاختيارية وصفها "omit if unknown".
+
+وأين الصرامة؟ في نماذج الوسائط في arguments.py على الخادم، وتعود أخطاؤها إلى النموذج باسم invalid_args فيصلح
+الاستدعاء.
+
+لا تظهر العائلة ولا العضو هنا أبداً: يأتيان من ToolContext على الخادم (§6.2).
 """
 from app.db.models import CURRENCIES
 

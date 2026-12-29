@@ -1,1 +1,3 @@
-"""The 15 tools (§7): their JSON schemas for the model, argument models, and dispatch to the services."""
+"""الأدوات الـ 15 (§7): مخططات JSON للنموذج (schemas.py)، ونماذج الوسائط الصارمة (arguments.py)، والتوزيع على الخدمات
+(dispatch.py).
+"""

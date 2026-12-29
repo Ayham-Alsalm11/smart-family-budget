@@ -1,12 +1,19 @@
-"""Confirmation in chat (§6.5): the model can never run an edit or a deletion.
+"""التأكيد في المحادثة (§6.5): النموذج لا يستطيع أبداً أن ينفّذ تعديلاً أو حذفاً بنفسه.
 
-The server writes the preview, and a short yes or no from the user runs or cancels the action without any model
-call. The rules are fixed and live only here. Anything they do not recognise is an ordinary turn, and the action
-stays pending until it expires, so a doubtful message never changes data.
+لماذا؟ لأن النموذج قد يخطئ في اختيار المصروف أو في فهم الرسالة، والحذف لا رجعة فيه. لذلك يقتصر دوره على الاقتراح،
+والقرار للمستخدم، والتنفيذ للخادم.
 
-The confirm and cancel buttons go through the same `answer_action` and `record_answer` as a yes or no in chat, so a
-button answer is written into the conversation too: otherwise the model would still see its own question as the last
-message and ask again (step 8b).
+أين يدخل هذا الملف في رحلة الرسالة؟
+- الأداة edit_expense أو delete_expense تحفظ العملية معلّقة (services/pending.py)، والخادم يكتب المعاينة هنا
+  (preview_text).
+- في الرسالة التالية، وقبل أي طلب إلى النموذج، تسأل حلقة الوكيل هذا الملف: هل الرسالة «اي» أو «لا» واضحة؟ إن كانت
+  كذلك تُنفَّذ العملية أو تُلغى بلا أي استدعاء للنموذج.
+
+القواعد ثابتة ومكانها هنا وحده. كل ما لا تتعرف عليه القواعد يُعامَل كرسالة عادية، وتبقى العملية معلّقة حتى تنتهي
+مهلتها، فلا تغيّر رسالة مشكوك فيها أي بيانات.
+
+زرّا التأكيد والإلغاء يمران بالدالتين نفسيهما answer_action وrecord_answer مثل «اي» و«لا» في المحادثة، فيُكتب جواب
+الزر في المحادثة أيضاً. من دون ذلك يبقى سؤال النموذج آخر رسالة يراها، فيسأل من جديد (الخطوة 8b).
 """
 import json
 import time
@@ -25,11 +32,11 @@ from app.textnorm import normalise
 from app.tools.dispatch import dumps
 
 MAX_WORDS = 4
-# All in the form `normalise` produces: no hamza and no diacritics.
+# كل الكلمات بالشكل الذي تنتجه normalise: بلا همزات وبلا تشكيل.
 YES_WORDS = {"اي", "ايه", "ايوه", "ايوا", "اه", "نعم", "اكيد", "تمام", "موافق", "موافقه", "اكد", "اكدها", "اكده",
              "ماشي", "اوكي", "اوك", "ok", "okay", "yes", "yep"}
 NO_WORDS = {"لا", "لاء", "الغي", "الغيها", "الغيه", "الغاء", "بلاش", "خليه", "خليها", "كنسل", "no", "nope", "cancel"}
-NEGATIONS = {"مو", "مش", "ما", "مانو", "مني", "ماني", "مابدي", "غير", "not"}  # "مو موافق" must never read as a yes
+NEGATIONS = {"مو", "مش", "ما", "مانو", "مني", "ماني", "مابدي", "غير", "not"}  # يجب ألا تُقرأ «مو موافق» موافقةً أبداً
 
 REPLY_CANCELLED = "تمام، ما غيّرت شي."
 REPLY_EXPIRED = f"انتهت مهلة التأكيد ({CONFIRMATION_MINUTES} دقائق)، وما غيّرت شي. إذا لسا بدك، اطلبها من جديد."
@@ -37,45 +44,49 @@ REPLY_NOT_FOUND = "هالمصروف ما عاد موجود، فما في شي ل
 REPLY_ALREADY_DONE = "هالطلب منفَّذ من قبل، وما عاد في شي لنغيّره."
 REPLY_FORBIDDEN = "ما عاد عندك صلاحية لهالتغيير، وما غيّرت شي."
 REPLY_FAILED = "ما قدرت نفّذ هالتغيير، وما غيّرت شي."
-# What a button press is written as in the conversation: the button's own label.
+# النص الذي تُكتب به ضغطة الزر في المحادثة: عنوان الزر نفسه.
 BUTTON_CONFIRM = "تأكيد"
 BUTTON_CANCEL = "إلغاء"
 
 
 def classify(message: str) -> str | None:
-    """'yes', 'no', or None for anything else: too long, mixed, with a number, or negated."""
+    """تعيد 'yes' أو 'no'، أو None لأي شيء آخر: رسالة طويلة، أو مختلطة، أو فيها رقم، أو فيها نفي.
+
+    الرقم يعني غالباً طلباً جديداً («اي بس خليها 5000»)، والرسالة الطويلة قد تحمل شرطاً. في الحالتين الأسلم أن
+    يقرأها النموذج، لا أن تُنفَّذ العملية.
+    """
     words = normalise(message).split()
     if not words or len(words) > MAX_WORDS or any(c.isdigit() for word in words for c in word):
         return None
     unique = set(words)
-    # A negation anywhere wins, so that "مو موافق" or "ما بدي" can never run an action.
+    # وجود النفي في أي مكان يكفي للرفض، فلا يمكن أن تنفّذ «مو موافق» أو «ما بدي» أي عملية.
     if unique & NEGATIONS:
         return None
     yes, no = bool(unique & YES_WORDS), bool(unique & NO_WORDS)
-    # Both kinds of word, or neither: not a clear answer, so the message goes to the model instead.
+    # كلمات من النوعين معاً، أو لا شيء منهما: ليس جواباً واضحاً، فتذهب الرسالة إلى النموذج.
     if yes == no:
         return None
     return "yes" if yes else "no"
 
 
-# ---------- text written by the server ----------
+# ---------- نصوص يكتبها الخادم ----------
 
 def _money(amount: Any, currency: str) -> str:
-    """An amount as the server writes it in its own text: thousands separators, no ".00", and the currency's Arabic
-    name."""
+    """المبلغ كما يكتبه الخادم في نصوصه: فواصل للآلاف، وبلا ".00"، ومعه اسم العملة بالعربية."""
     return f"{f'{float(amount):,.2f}'.removesuffix('.00')} {CURRENCY_NAMES[currency]}"
 
 
 def _line(expense: dict) -> str:
-    """One expense on one line for a preview or a reply: amount, category, description and date, joined by " · "."""
+    """المصروف في سطر واحد للمعاينة أو الرد: المبلغ والفئة والوصف والتاريخ، يفصل بينها " · "."""
     parts = [_money(expense["amount"], expense["currency"]), expense["category"], expense["description"],
              expense["expense_date"]]
     return " · ".join(part for part in parts if part)
 
 
 def preview_text(pending: dict) -> str:
-    """The question for an edit or a deletion, from the row in the database; the model has no part in it. It asks the
-    user ("بدك …؟"), because the user decides (step 8b)."""
+    """سؤال التعديل أو الحذف، مكتوباً من السطر الموجود في قاعدة البيانات، ولا دور للنموذج فيه. بهذا يرى المستخدم ما
+    سيتغيّر فعلاً، لا ما يظنه النموذج. الصيغة سؤال للمستخدم («بدك …؟») لأن القرار له (الخطوة 8b).
+    """
     before = pending["expense"]
     ask = f"رد بـ «اي» للتأكيد أو «لا» للإلغاء، خلال {CONFIRMATION_MINUTES} دقائق."
     if pending["action"] == "delete_expense":
@@ -87,23 +98,26 @@ def preview_text(pending: dict) -> str:
     return f"بدك تعدّل هالمصروف؟\nقبل: {_line(before)}\nبعد: {_line(after)}\n{ask}"
 
 
-# ---------- answering a pending action ----------
+# ---------- الجواب عن عملية معلّقة ----------
 
 @dataclass
 class ConfirmationResult:
-    """The outcome of a yes or no, from chat or a button: the reply the server wrote, how the turn ended, the step
-    recorded for it (confirm_action or cancel_action, with its status, arguments and result) and its time."""
+    """نتيجة «اي» أو «لا»، من المحادثة أو من زر: الرد الذي كتبه الخادم، وكيف انتهى الدور، والخطوة المسجلة له
+    (confirm_action أو cancel_action مع حالتها ووسائطها ونتيجتها)، والزمن الذي أخذته.
+    """
     reply: str
-    ended_by: str  # confirmed, cancelled, confirm_error
-    tool: str  # confirm_action, cancel_action
-    status: str  # as in tool_log
+    ended_by: str  # confirmed أو cancelled أو confirm_error
+    tool: str  # confirm_action أو cancel_action
+    status: str  # كما في tool_log
     arguments: dict
     result: dict
     latency_ms: int
 
 
 def waiting_for_an_answer(session: Session, ctx: ToolContext) -> bool:
-    """Did the member's last assistant message ask for a confirmation? Any message in between ends that."""
+    """هل طلبت آخر رسالة من المساعد إلى هذا العضو تأكيداً؟ أي رسالة أخرى بينهما تنهي ذلك، فلا تؤكّد «اي» جاءت في سياق
+    آخر عمليةً قديمة.
+    """
     last = session.scalar(
         select(Message.ended_by)
         .where(Message.family_id == ctx.family_id, Message.member_id == ctx.member_id, Message.role == "assistant")
@@ -112,8 +126,9 @@ def waiting_for_an_answer(session: Session, ctx: ToolContext) -> bool:
 
 
 def _failure(session: Session, action: PendingAction, exc: ServiceError) -> tuple[str, str]:
-    """The reply and tool_log status for an action that could not run: the expense is gone, the member lost the
-    right, the action expired or was already answered (ConflictError), or another service error."""
+    """الرد وحالة tool_log لعملية تعذّر تنفيذها: المصروف لم يعد موجوداً، أو فقد العضو الصلاحية، أو انتهت المهلة أو سبق
+    الجواب عنها (ConflictError)، أو خطأ آخر من الخدمات.
+    """
     if isinstance(exc, NotFoundError):
         return REPLY_NOT_FOUND, "not_found"
     if isinstance(exc, ForbiddenError):
@@ -126,8 +141,9 @@ def _failure(session: Session, action: PendingAction, exc: ServiceError) -> tupl
 
 def answer_action(session: Session, ctx: ToolContext, action_id: int, confirm: bool, embedder: Any = None,
                   vector_store: Any = None) -> ConfirmationResult:
-    """Run or cancel one action and word the server's reply. A ServiceError propagates, so that the buttons can
-    answer it with its status code and write nothing."""
+    """تنفّذ عملية واحدة أو تلغيها، وتصوغ رد الخادم. يمر خطأ ServiceError إلى المستدعي كما هو، حتى تجيب الأزرار برمز
+    HTTP المناسب ولا تكتب شيئاً في المحادثة.
+    """
     started = time.perf_counter()
     if confirm:
         result = execute_action(session, ctx, action_id, embedder, vector_store)
@@ -143,11 +159,13 @@ def answer_action(session: Session, ctx: ToolContext, action_id: int, confirm: b
 
 def answer_pending(session: Session, ctx: ToolContext, message: str, embedder: Any = None,
                    vector_store: Any = None) -> ConfirmationResult | None:
-    """Run or cancel the member's pending action when `message` is a clear yes or no; otherwise None.
-    In chat a refusal is still an answer, worded for the user (`confirm_error`)."""
+    """تنفّذ عملية العضو المعلّقة أو تلغيها إذا كانت message «اي» أو «لا» واضحة، وإلا تعيد None فتتابع الرسالة طريقها
+    إلى النموذج. في المحادثة يُعدّ الرفض جواباً أيضاً، بصياغة موجهة للمستخدم (confirm_error).
+    """
     answer = classify(message)
     if answer is None:
         return None
+    # نأخذ عملية هذا العضو وحده، المعلّقة والأحدث: فلا يؤكّد عضو عملية عضو آخر، ولو كان مسؤول العائلة.
     action = session.scalar(
         select(PendingAction)
         .where(PendingAction.family_id == ctx.family_id, PendingAction.member_id == ctx.member_id,
@@ -168,8 +186,9 @@ def answer_pending(session: Session, ctx: ToolContext, message: str, embedder: A
 
 
 def record_answer(session: Session, ctx: ToolContext, user_text: str, done: ConfirmationResult) -> int:
-    """Write the member's answer, the `tool_log` row (step 0) and the server's reply, for chat and buttons alike.
-    Returns the id of the member's message, which the tool_log row and `message_id` in the reply point to."""
+    """تكتب جواب العضو، وسطر tool_log (الخطوة 0)، ورد الخادم، للمحادثة وللأزرار بالطريقة نفسها. وتعيد رقم رسالة العضو،
+    وهو الرقم الذي يشير إليه سطر tool_log وmessage_id في الرد.
+    """
     user = Message(family_id=ctx.family_id, member_id=ctx.member_id, role="user", content=user_text)
     session.add(user)
     session.flush()
@@ -177,7 +196,7 @@ def record_answer(session: Session, ctx: ToolContext, user_text: str, done: Conf
         message_id=user.id, family_id=ctx.family_id, member_id=ctx.member_id, step=0, tool_name=done.tool,
         arguments=done.arguments, result=done.result, status=done.status, latency_ms=done.latency_ms,
     ))
-    # The same form as the loop's tool_summary for a step without expense ids (§6.8).
+    # الشكل نفسه الذي تكتبه الحلقة في tool_summary لخطوة بلا أرقام مصاريف (§6.8).
     session.add(Message(family_id=ctx.family_id, member_id=ctx.member_id, role="assistant", content=done.reply,
                         tool_summary=f"{done.tool} → {done.status}", ended_by=done.ended_by))
     session.commit()

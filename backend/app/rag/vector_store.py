@@ -1,7 +1,7 @@
-"""ChromaDB in server mode (HttpClient), collections `expenses` and `corrections` with cosine distance.
+"""ChromaDB بوضع الخادم (HttpClient)، ومجموعتان `expenses` و`corrections` بمسافة جيب التمام (cosine).
 
-Metadata keeps real types (family_id and member_id are integers). Every query is scoped by
-`scope_filter(ctx)`: the family, plus the member for members (§5, P8).
+تحتفظ البيانات الوصفية بأنواعها الحقيقية (family_id وmember_id عددان صحيحان). وكل استعلام مقيَّد بـ
+`scope_filter(ctx)`: العائلة، ومعها العضو نفسه إذا كان السائل عضواً عادياً (§5، P8).
 """
 from typing import Any
 
@@ -14,20 +14,19 @@ COSINE = {"hnsw:space": "cosine"}
 
 
 class VectorStoreError(Exception):
-    """A collection exists with another distance function than cosine, so its distances cannot be trusted."""
+    """المجموعة موجودة بدالة مسافة غير cosine، فلا يمكن الوثوق بمسافاتها."""
     pass
 
 
 def scope_filter(ctx: ToolContext) -> dict[str, Any]:
-    """The Chroma `where` filter of the caller's scope: the family for a manager, the member's own items for a
-    member."""
+    """مرشح `where` في Chroma لنطاق السائل: العائلة للمسؤول، وعناصر العضو نفسه للعضو."""
     if ctx.is_manager:
         return {"family_id": ctx.family_id}
     return {"$and": [{"family_id": ctx.family_id}, {"member_id": ctx.member_id}]}
 
 
 def collection_space(collection: Any) -> str:
-    """The distance function of a collection, from its legacy metadata or its configuration."""
+    """دالة المسافة لمجموعة، من بياناتها الوصفية القديمة أو من إعداداتها."""
     space = (collection.metadata or {}).get("hnsw:space")
     if space:
         return space
@@ -37,22 +36,22 @@ def collection_space(collection: Any) -> str:
 
 
 class ChromaVectorStore:
-    """The ChromaDB server at `host`:`port`; `client` replaces it in the tests."""
+    """خادم ChromaDB على `host`:`port`، ويحل `client` محله في الاختبارات."""
     def __init__(self, host: str, port: int, client: Any | None = None) -> None:
         self._client = client if client is not None else chromadb.HttpClient(host=host, port=port)
 
     def heartbeat(self) -> int:
-        """Chroma's heartbeat (nanoseconds); raises when the server is down (/health and the CLI)."""
+        """نبضة Chroma (بالنانوثانية). ترمي خطأ إذا كان الخادم متوقفاً (يستعملها /health والـ CLI)."""
         return self._client.heartbeat()
 
     def collection(self, name: str) -> Any:
-        """One of the two collections, created with cosine distance if missing; ValueError for any other name."""
+        """إحدى المجموعتين، وتُنشأ بمسافة cosine إن لم تكن موجودة. أي اسم آخر يرمي ValueError."""
         if name not in COLLECTIONS:
             raise ValueError(f"unknown collection {name!r}")
         return self._client.get_or_create_collection(name=name, metadata=COSINE)
 
     def ensure_collections(self) -> dict[str, str]:
-        """Create both collections if needed and check that they use cosine distance."""
+        """تنشئ المجموعتين عند الحاجة وتتأكد أنهما تستعملان مسافة cosine."""
         spaces = {name: collection_space(self.collection(name)) for name in COLLECTIONS}
         wrong = {name: space for name, space in spaces.items() if space != "cosine"}
         if wrong:
@@ -60,7 +59,7 @@ class ChromaVectorStore:
         return spaces
 
     def reset_collections(self) -> int:
-        """Delete both collections with everything in them. Returns how many vectors were removed."""
+        """تحذف المجموعتين بكل ما فيهما، وتعيد عدد المتجهات المحذوفة."""
         existing = {c.name for c in self._client.list_collections()}
         removed = 0
         for name in COLLECTIONS:
@@ -71,18 +70,19 @@ class ChromaVectorStore:
 
     def upsert(self, collection: str, item_id: str, embedding: list[float], document: str,
                metadata: dict[str, Any]) -> None:
-        """Store or replace one item with its vector, document and metadata."""
+        """تخزّن عنصراً أو تستبدله، مع متجهه ونصه وبياناته الوصفية."""
         self.collection(collection).upsert(
             ids=[item_id], embeddings=[embedding], documents=[document], metadatas=[metadata])
 
     def delete(self, collection: str, item_id: str) -> None:
-        """Remove one item from the collection."""
+        """تحذف عنصراً واحداً من المجموعة."""
         self.collection(collection).delete(ids=[item_id])
 
     def query(self, collection: str, ctx: ToolContext, embedding: list[float], n_results: int = 5,
               where: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        """The `n_results` nearest items within the caller's scope (and `where`, when given), nearest first, each
-        with its id, document, metadata and cosine distance."""
+        """أقرب `n_results` عنصراً ضمن نطاق السائل (وضمن `where` إن أُعطي)، الأقرب أولاً، ولكل منها رقمه ونصه وبياناته
+        الوصفية ومسافة cosine.
+        """
         scope = scope_filter(ctx)
         if where:
             conditions = scope["$and"] if "$and" in scope else [scope]

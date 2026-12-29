@@ -1,4 +1,4 @@
-"""Database schema (ARCHITECTURE.md §4). The `events` table is Priority 4 and not created yet."""
+"""مخطط قاعدة البيانات (ARCHITECTURE.md §4). جدول `events` من الأولوية 4 ولم يُنشأ بعد."""
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
@@ -28,8 +28,8 @@ MESSAGE_OUTCOMES = (
     "reply", "clarification", "confirmation", "confirmed", "cancelled", "step_limit", "llm_error", "tool_rejected",
     "confirm_error",
 )
-# `tool_log.tool_name` is free text, so the server's own confirm_action and cancel_action need no list of their own;
-# `conflict` is their status when an action has expired or already ran.
+# الحقل `tool_log.tool_name` نص حر، فلا تحتاج عمليتا الخادم confirm_action وcancel_action إلى قائمة خاصة بهما. وتكون
+# حالتهما `conflict` إذا انتهت مهلة العملية أو نُفِّذت من قبل.
 TOOL_STATUSES = (
     "ok", "error", "invalid_args", "forbidden", "confirmation_required", "not_found", "ungrounded", "conflict",
 )
@@ -39,7 +39,7 @@ Rate = Numeric(20, 10)
 
 
 def utcnow() -> datetime:
-    """The current time, timezone-aware in UTC: the only kind of timestamp the database accepts."""
+    """الوقت الحالي بتوقيت UTC مع المنطقة الزمنية: النوع الوحيد من الأوقات الذي تقبله قاعدة البيانات."""
     return datetime.now(timezone.utc)
 
 
@@ -48,13 +48,13 @@ def _one_of(column: str, values: tuple[str, ...]) -> str:
 
 
 class UTCDateTime(TypeDecorator):
-    """Timezone-aware UTC timestamps. SQLite has no time zones, so values are stored as naive UTC."""
+    """أوقات UTC تحمل منطقتها الزمنية. لا مناطق زمنية في SQLite، فتُخزَّن القيم أوقات UTC مجردة (naive)."""
 
     impl = DateTime
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
-        """Aware → naive UTC on the way in; a naive value raises ValueError, so a local time cannot slip in."""
+        """عند الكتابة: من وقت بمنطقة زمنية إلى UTC مجرد. القيمة بلا منطقة ترمي ValueError، فلا يتسلل وقت محلي."""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -62,17 +62,17 @@ class UTCDateTime(TypeDecorator):
         return value.astimezone(timezone.utc).replace(tzinfo=None)
 
     def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
-        """Naive UTC from SQLite → aware UTC on the way out."""
+        """عند القراءة: من UTC المجرد في SQLite إلى وقت UTC بمنطقته الزمنية."""
         return None if value is None else value.replace(tzinfo=timezone.utc)
 
 
 class Base(DeclarativeBase):
-    """The declarative base of every table; `init_db` creates them from its metadata."""
+    """القاعدة المشتركة لكل الجداول، وتنشئ `init_db` الجداول من بياناتها الوصفية (metadata)."""
     pass
 
 
 class Family(Base):
-    """A family: its income and base currency (§4), and the USD rate that converts dollar expenses."""
+    """العائلة: دخلها وعملتها الأساسية (§4)، وسعر الدولار الذي تُحوَّل به المصاريف الدولارية."""
     __tablename__ = "families"
     __table_args__ = (
         CheckConstraint(_one_of("base_currency", CURRENCIES), name="ck_families_base_currency"),
@@ -84,12 +84,12 @@ class Family(Base):
     name: Mapped[str] = mapped_column(String(100))
     monthly_income: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"))
     base_currency: Mapped[str] = mapped_column(String(8), default="SYP_NEW")
-    usd_rate: Mapped[Decimal | None] = mapped_column(Rate)  # units of new SYP per 1 USD
+    usd_rate: Mapped[Decimal | None] = mapped_column(Rate)  # عدد الليرات الجديدة مقابل دولار واحد
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Member(Base):
-    """An account of a family with its role (§5). Members are stopped (`is_active`), never deleted."""
+    """حساب في عائلة، مع دوره (§5). يوقَف العضو (`is_active`) ولا يُحذف أبداً."""
     __tablename__ = "members"
     __table_args__ = (CheckConstraint(_one_of("role", ROLES), name="ck_members_role"),)
 
@@ -100,13 +100,13 @@ class Member(Base):
     password_hash: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(10))
     is_active: Mapped[bool] = mapped_column(default=True)
-    failed_logins: Mapped[int] = mapped_column(Integer, default=0)  # consecutive; reset by a successful login
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)  # محاولات متتالية، وتُصفَّر عند دخول ناجح
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Invite(Base):
-    """A one-time code that adds a member with a given role to the family until it expires."""
+    """رمز يُستعمل مرة واحدة، يضيف إلى العائلة عضواً بدور محدد، إلى أن تنتهي مدته."""
     __tablename__ = "invites"
     __table_args__ = (CheckConstraint(_one_of("role", ROLES), name="ck_invites_role"),)
 
@@ -122,7 +122,7 @@ class Invite(Base):
 
 
 class Category(Base):
-    """One of the 12 fixed categories (db/categories.py), with its default budget share of the income."""
+    """إحدى الفئات الثابتة الـ 12 (db/categories.py)، مع حصتها الافتراضية من الدخل."""
     __tablename__ = "categories"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -134,7 +134,7 @@ class Category(Base):
 
 
 class SavingsGoal(Base):
-    """A savings goal (§7.2); progress is computed from the linked "ادخار" expenses, not stored."""
+    """هدف ادخار (§7.2). يُحسب تقدمه من مصاريف «ادخار» المرتبطة به، ولا يُخزَّن."""
     __tablename__ = "savings_goals"
     __table_args__ = (
         CheckConstraint(_one_of("status", GOAL_STATUSES), name="ck_savings_goals_status"),
@@ -152,9 +152,10 @@ class SavingsGoal(Base):
 
 
 class Expense(Base):
-    """An expense: the amount in its own currency, and `amount_base` in the family's base currency with the rate
-    used. `source_text` is the user's message when the agent added it; `embedded_at` is empty until it is in the
-    vector store."""
+    """مصروف: المبلغ بعملته، و`amount_base` بالعملة الأساسية للعائلة مع سعر التحويل المستعمل.
+
+    `source_text` هو رسالة المستخدم إذا أضافه الوكيل، ويبقى `embedded_at` فارغاً إلى أن يدخل المصروف مخزن المتجهات.
+    """
     __tablename__ = "expenses"
     __table_args__ = (
         CheckConstraint(_one_of("currency", CURRENCIES), name="ck_expenses_currency"),
@@ -186,7 +187,7 @@ class Expense(Base):
 
 
 class Budget(Base):
-    """A category's limit for one month, or its recurring limit when `month` is NULL (§4)."""
+    """حد فئة في شهر واحد، أو حدها المتكرر إذا كان `month` فارغاً (NULL) (§4)."""
     __tablename__ = "budgets"
     __table_args__ = (
         CheckConstraint("monthly_limit >= 0", name="ck_budgets_limit"),
@@ -198,12 +199,12 @@ class Budget(Base):
     family_id: Mapped[int] = mapped_column(ForeignKey("families.id"))
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     monthly_limit: Mapped[Decimal] = mapped_column(Money)
-    month: Mapped[str | None] = mapped_column(String(7))  # YYYY-MM, or NULL for a recurring default
+    month: Mapped[str | None] = mapped_column(String(7))  # YYYY-MM، أو NULL للحد المتكرر الافتراضي
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Message(Base):
-    """One chat message, the user's or the agent's; the conversation memory reads these (§6.8)."""
+    """رسالة محادثة واحدة من المستخدم أو من الوكيل. تقرأ ذاكرة المحادثة هذا الجدول (§6.8)."""
     __tablename__ = "messages"
     __table_args__ = (
         CheckConstraint(_one_of("role", MESSAGE_ROLES), name="ck_messages_role"),
@@ -217,12 +218,12 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String(10))
     content: Mapped[str] = mapped_column(Text)
     tool_summary: Mapped[str | None] = mapped_column(Text)
-    ended_by: Mapped[str | None] = mapped_column(String(15))  # how the turn ended; assistant messages only
+    ended_by: Mapped[str | None] = mapped_column(String(15))  # كيف انتهى الدور، لرسائل المساعد فقط
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class PendingAction(Base):
-    """An edit or deletion waiting for the member's confirmation (§6.5), with its arguments and expiry."""
+    """تعديل أو حذف ينتظر تأكيد العضو (§6.5)، مع وسائطه ومهلته."""
     __tablename__ = "pending_actions"
     __table_args__ = (CheckConstraint(_one_of("status", ACTION_STATUSES), name="ck_pending_actions_status"),)
 
@@ -238,7 +239,7 @@ class PendingAction(Base):
 
 
 class Correction(Base):
-    """A recorded correction (§6.7): the user's message, the agent's call, and the call as corrected."""
+    """تصحيح مسجَّل (§6.7): رسالة المستخدم، واستدعاء الوكيل، والاستدعاء بعد التصحيح."""
     __tablename__ = "corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -251,7 +252,7 @@ class Correction(Base):
 
 
 class ToolLog(Base):
-    """One tool call of a turn with its arguments, result and status, or the server's confirm and cancel actions."""
+    """استدعاء أداة واحد في دور، مع وسائطه ونتيجته وحالته، أو عمليتا التأكيد والإلغاء اللتان ينفذهما الخادم."""
     __tablename__ = "tool_log"
     __table_args__ = (CheckConstraint(_one_of("status", TOOL_STATUSES), name="ck_tool_log_status"),)
 
@@ -270,7 +271,7 @@ class ToolLog(Base):
 
 
 class LlmCall(Base):
-    """One HTTP attempt to the LLM with its status, latency and tokens (§6.3), written from `on_attempt`."""
+    """محاولة HTTP واحدة إلى النموذج مع حالتها وزمنها ورموزها (§6.3)، تُكتب من `on_attempt`."""
     __tablename__ = "llm_calls"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -283,7 +284,7 @@ class LlmCall(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
-    reasoning_tokens: Mapped[int | None] = mapped_column(Integer)  # part of completion_tokens (§6.3)
-    cached_tokens: Mapped[int | None] = mapped_column(Integer)  # part of prompt_tokens (§6.3)
+    reasoning_tokens: Mapped[int | None] = mapped_column(Integer)  # جزء من completion_tokens (§6.3)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer)  # جزء من prompt_tokens (§6.3)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

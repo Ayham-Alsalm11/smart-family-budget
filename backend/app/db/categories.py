@@ -1,6 +1,7 @@
-"""The 12 expense categories (§3.1, §4), copied from GP1 (baseline/config.py; icons from baseline/src/database/seed.py).
+"""فئات المصاريف الـ 12 (§3.1 و§4)، منسوخة من مشروع التخرج 1 (baseline/config.py، والأيقونات من
+baseline/src/database/seed.py).
 
-Copied rather than imported, so that the baseline stays frozen (D12).
+نُسخت ولم تُستورد حتى يبقى الـ baseline مجمَّداً (D12).
 """
 from app.textnorm import normalise
 
@@ -70,7 +71,7 @@ SAVINGS_CATEGORY = "ادخار"
 
 
 def _stem(word: str) -> str:
-    """Without the definite article: the keywords say "كهربا" and users say "الكهربا"."""
+    """الكلمة بلا «ال» التعريف: الكلمات المفتاحية تقول «كهربا» والمستخدم يقول «الكهربا»."""
     return word[2:] if word.startswith("ال") and len(word) > 3 else word
 
 
@@ -79,7 +80,7 @@ def _words(text: str) -> list[str]:
 
 
 def categories_in_text(text: str) -> list[str]:
-    """The categories with a keyword in `text`, whole words only: "نت" must not match inside another word."""
+    """الفئات التي لها كلمة مفتاحية في `text`، بالكلمات الكاملة فقط: يجب ألا تطابق «نت» جزءاً من كلمة أخرى."""
     words = set(_words(text))
     return [c["name_ar"] for c in CATEGORIES
             if any(set(_words(keyword)) <= words for keyword in c["keywords"])]

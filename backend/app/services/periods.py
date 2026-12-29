@@ -1,7 +1,7 @@
-"""Period keywords → inclusive date ranges (§7.4), resolved from ToolContext.today.
+"""كلمات الفترات ← مدى تواريخ يشمل طرفيه (§7.4)، محسوباً من ToolContext.today.
 
-Calendar periods cover the whole week, month or year, including days after today.
-`last_3_months` = the current month and the two before it.
+فترات التقويم تغطي الأسبوع أو الشهر أو السنة كاملة، ومنها الأيام التي بعد اليوم. `last_3_months` = الشهر الحالي
+والشهران السابقان.
 """
 import re
 from calendar import monthrange
@@ -22,17 +22,17 @@ _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
 @dataclass(frozen=True)
 class Period:
-    """An inclusive range of dates."""
+    """مدى تواريخ يشمل طرفيه."""
     start: date
-    end: date  # inclusive
+    end: date  # داخل في المدى
 
     def as_dict(self) -> dict:
-        """The range as ISO dates, as tool results show it."""
+        """المدى بتواريخ ISO، كما تعرضه نتائج الأدوات."""
         return {"start": self.start.isoformat(), "end": self.end.isoformat()}
 
 
 def parse_month(value: str) -> tuple[int, int]:
-    """'YYYY-MM' → (year, month)."""
+    """'YYYY-MM' ← (السنة، الشهر)."""
     match = _MONTH.match(value) if isinstance(value, str) else None
     if not match or not 1 <= int(match.group(2)) <= 12:
         raise ValidationError(f"invalid month {value!r}: expected YYYY-MM")
@@ -40,23 +40,23 @@ def parse_month(value: str) -> tuple[int, int]:
 
 
 def month_key(year: int, month: int) -> str:
-    """(year, month) → 'YYYY-MM'."""
+    """(السنة، الشهر) ← 'YYYY-MM'."""
     return f"{year:04d}-{month:02d}"
 
 
 def shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
-    """The month `delta` months after (or before, when negative) the given one."""
+    """الشهر الذي يبعد `delta` شهراً بعد الشهر المعطى (أو قبله إذا كان سالباً)."""
     index = year * 12 + month - 1 + delta
     return index // 12, index % 12 + 1
 
 
 def month_period(year: int, month: int) -> Period:
-    """The whole month as a Period, from the 1st to its last day."""
+    """الشهر كله على شكل Period، من اليوم الأول إلى الأخير."""
     return Period(date(year, month, 1), date(year, month, monthrange(year, month)[1]))
 
 
 def parse_date(value: date | str, field: str = "date") -> date:
-    """A date, or an ISO 'YYYY-MM-DD' string as a date; ValidationError for anything else."""
+    """تاريخ، أو نص ISO بصيغة 'YYYY-MM-DD' محوَّلاً إلى تاريخ، وترمي ValidationError لأي شيء آخر."""
     if isinstance(value, date):
         return value
     try:
@@ -72,10 +72,12 @@ def resolve_period(
     end_date: date | str | None = None,
     week_start: str | None = None,
 ) -> Period:
-    """The date range of a period keyword (§7.4): today, yesterday, this_week, last_week, this_month, last_month,
-    last_3_months, this_year, custom (with `start_date` and `end_date`), or a month 'YYYY-MM'. Weeks start on
-    `week_start` (WEEK_START by default). Raises MissingFieldsError when the period, or a custom range's dates,
-    are missing, and ValidationError for an unknown keyword or a start after the end."""
+    """مدى التواريخ لكلمة فترة (§7.4): today وyesterday وthis_week وlast_week وthis_month وlast_month وlast_3_months
+    وthis_year وcustom (مع `start_date` و`end_date`)، أو شهر 'YYYY-MM'.
+
+    يبدأ الأسبوع يوم `week_start` (وهو WEEK_START افتراضياً). ترمي MissingFieldsError إذا غابت الفترة أو تواريخ
+    المدى المخصص، وValidationError لكلمة غير معروفة أو لبداية بعد النهاية.
+    """
     if not period:
         raise MissingFieldsError(["period"])
     today = ctx.today

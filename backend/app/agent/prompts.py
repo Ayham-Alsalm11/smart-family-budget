@@ -1,15 +1,22 @@
-"""System prompt (§6.4). Instructions in English, replies in Syrian Arabic; kept short because every call pays for it (§9.5).
+"""الـ system prompt (§6.4). التعليمات بالإنكليزية والردود بالعربية السورية، والنص قصير لأن كل استدعاء للنموذج يدفع
+ثمنه (§9.5).
 
-The rules come from the token measurement of step 5a, the scenarios of step 6 and the financial assistant of step 8b
-(§7.2). The example is written for the prompt and is not taken from any test data (checked against
-baseline/evaluation/test_dataset.csv and the 20 measurement messages).
+أين يدخل؟ هو أول رسالة في كل طلب إلى النموذج، يُبنى من جديد في كل دور لأن فيه تاريخ اليوم وعملة العائلة وتصحيحاتها
+المشابهة.
+
+ما ليس فيه: الصلاحيات. القاعدة عن forbidden هنا للصياغة اللطيفة فقط، أما المنع نفسه ففي طبقة الخدمات (§5)، لأن النص
+يمكن أن يتجاهله النموذج أو أن يلتف عليه المستخدم.
+
+جاءت القواعد من قياس الرموز في الخطوة 5a، ومن سيناريوهات الخطوة 6، ومن المساعد المالي في الخطوة 8b (§7.2). المثال
+مكتوب خصيصاً للـ prompt وليس من أي بيانات اختبار (قورن مع baseline/evaluation/test_dataset.csv ومع رسائل القياس
+العشرين)، حتى لا يعطي النموذج أفضلية في التقييم.
 """
 from datetime import date, timedelta
 
 from app.db.categories import CATEGORY_NAMES
 
-# 2-4 short keywords per category, taken from db/categories.py. This is the only place the model sees
-# the 12 names: the tool schemas have no category enum (§7.1).
+# 2 إلى 4 كلمات مفتاحية قصيرة لكل فئة، من db/categories.py. هذا هو الموضع الوحيد الذي يرى فيه النموذج أسماء الفئات الـ
+# 12: لا قائمة فئات (enum) في مخططات الأدوات (§7.1).
 CATEGORY_HINTS = {
     "أكل وشرب": ["خضرا", "لحمة", "مطعم", "خبز"],
     "بنزين ومواصلات": ["بنزين", "تكسي", "سرفيس"],
@@ -24,17 +31,17 @@ CATEGORY_HINTS = {
     "صيانة": ["تصليح", "سباك", "دهان"],
     "متفرقات": [],
 }
-# The prompt must list exactly the server's 12 categories in their order (§4); this fails at import otherwise.
+# يجب أن يسرد الـ prompt فئات الخادم الـ 12 نفسها وبترتيبها (§4)، وإلا فشل الاستيراد (import) هنا فوراً.
 assert list(CATEGORY_HINTS) == CATEGORY_NAMES
 
 
 def categories_line() -> str:
-    """The 12 categories with their keywords as one line of the prompt: "أكل وشرب (خضرا، لحمة، …); …"."""
+    """الفئات الـ 12 مع كلماتها المفتاحية في سطر واحد من الـ prompt: "أكل وشرب (خضرا، لحمة، …); …"."""
     return "; ".join(f"{name} ({'، '.join(words)})" if words else f"{name} (anything else)"
                      for name, words in CATEGORY_HINTS.items())
 
 
-# The names the agent says to the user; the codes are only for tool arguments. The web pages use the same names.
+# الأسماء التي يقولها الوكيل للمستخدم، أما الرموز فلوسائط الأدوات فقط. تستعمل صفحات الويب الأسماء نفسها.
 CURRENCY_NAMES = {"SYP_OLD": "ليرة قديمة", "SYP_NEW": "ليرة جديدة", "USD": "دولار"}
 
 SYSTEM_PROMPT = """You are "ميزان", a family budget assistant. Reply in short Syrian Arabic.
@@ -59,17 +66,17 @@ Rules:
 
 
 def build_system_prompt(today: date, base_currency: str, corrections: list[str] | None = None) -> str:
-    """The system prompt of one turn: today's date and weekday, yesterday's date for the example, the family's base
-    currency, the categories and the rules, and the block of past corrections when there are any.
+    """الـ system prompt لدور واحد: تاريخ اليوم واسمه، وتاريخ أمس للمثال، والعملة الأساسية للعائلة، والفئات والقواعد،
+    وكتلة التصحيحات السابقة إن وُجدت.
 
-    `corrections`: up to 3 short lines of retrieved past corrections (§6.7), one per correction, from
-    `services.corrections.example_line`; none when the memory is off or nothing is close enough. Only the first 3 are
-    used.
+    corrections: حتى 3 أسطر قصيرة من التصحيحات السابقة المسترجعة (§6.7)، سطر لكل تصحيح، من
+    services.corrections.example_line. ولا شيء إذا كانت الذاكرة مطفأة أو لم يكن هناك تصحيح قريب بما يكفي. لا
+    يُستعمل إلا أول 3.
     """
     block = ""
     if corrections:
-        # Step 9c, S16: with "follow them" the model kept the keyword list's category (كافيه → ترفيه) over the
-        # family's own correction, so the block says that it wins.
+        # الخطوة 9c، السيناريو S16: مع عبارة "follow them" أبقى النموذج فئة قائمة الكلمات المفتاحية (كافيه → ترفيه)
+        # وتجاهل تصحيح العائلة نفسها، لذلك تنص الكتلة على أن التصحيح هو الأقوى.
         block = ("This family corrected you before. For a similar message use the corrected value, even against the "
                  "keywords above:\n" + "\n".join(f"- {c}" for c in corrections[:3]) + "\n")
     return SYSTEM_PROMPT.format(

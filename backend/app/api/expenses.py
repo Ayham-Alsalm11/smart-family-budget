@@ -1,5 +1,6 @@
-"""The expenses table and direct edits (§8): the same services and permissions as the tools, without a pending
-action, because the user acts on a specific row in the UI."""
+"""جدول المصاريف والتعديل المباشر (§8): الخدمات والصلاحيات نفسها التي تستعملها الأدوات، لكن بلا عملية معلّقة، لأن
+المستخدم هنا اختار بنفسه سطراً محدداً في الواجهة.
+"""
 from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated
@@ -15,7 +16,7 @@ from app.services.expenses import MAX_LIST_LIMIT
 router = APIRouter(tags=["expenses"])
 
 
-# The PATCH body: only the fields sent are changed. A comment, not a docstring, to keep the OpenAPI schema as it is.
+# جسم طلب PATCH: لا تتغير إلا الحقول المرسلة. هذا تعليق لا docstring، ليبقى مخطط OpenAPI كما هو.
 class ExpenseChanges(BaseModel):
     amount: Decimal | None = None
     category: str | None = None
@@ -25,12 +26,13 @@ class ExpenseChanges(BaseModel):
 
 
 def _member_filter(member: str | None) -> int | str | None:
-    """Digits mean a member id; other text is a username, a display name or "me"."""
+    """الأرقام تعني رقم عضو، وأي نص آخر اسم مستخدم أو اسم ظاهر أو "me"."""
     if member and member.isdecimal() and int(member) <= MAX_ID:
         return int(member)
     return member
 
 
+# قائمة المصاريف مع مرشحات اختيارية. الـ docstring بالإنكليزية لأن FastAPI ينشرها في مخطط OpenAPI.
 @router.get("/expenses")
 def list_expenses(
     session: DbSession,
@@ -52,8 +54,7 @@ def list_expenses(
     return {**result, "limit": limit, "offset": offset}
 
 
-# Through update_expense, like a confirmed chat edit, so an edit of an agent-created expense is recorded as a correction
-# (§6.7).
+# يمر بالدالة update_expense مثل التعديل المؤكَّد في المحادثة، فيُسجَّل تعديل المصروف الذي أضافه الوكيل تصحيحاً (§6.7).
 @router.patch("/expenses/{expense_id}")
 def update_expense(expense_id: ResourceId, body: ExpenseChanges, session: DbSession, ctx: Context,
                    rag: SearchServices):
@@ -61,7 +62,7 @@ def update_expense(expense_id: ResourceId, body: ExpenseChanges, session: DbSess
                                    rag.embedder, rag.vector_store)
 
 
-# Deletes at once and returns the expense as it was; its vector is removed too.
+# يحذف فوراً ويعيد المصروف كما كان، ويُحذف متجهه أيضاً.
 @router.delete("/expenses/{expense_id}")
 def delete_expense(expense_id: ResourceId, session: DbSession, ctx: Context, rag: SearchServices):
     return expenses.delete_expense(session, ctx, expense_id, rag.vector_store)

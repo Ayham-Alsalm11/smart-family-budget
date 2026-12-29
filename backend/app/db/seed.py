@@ -1,9 +1,9 @@
-"""Development seed (§4): the 12 categories and a demo family with 3 months of expenses.
+"""بيانات التطوير الأولية (§4): الفئات الـ 12 وعائلة تجريبية مع مصاريف 3 أشهر.
 
     cd backend
-    .venv\\Scripts\\python -m app.db.seed
+    .venv\Scripts\python -m app.db.seed
 
-Passwords come from SEED_MANAGER_PASSWORD and SEED_MEMBER_PASSWORD (backend/.env or the environment).
+تأتي كلمات السر من SEED_MANAGER_PASSWORD وSEED_MEMBER_PASSWORD (في backend/.env أو في متغيرات البيئة).
 """
 import random
 import sys
@@ -20,12 +20,12 @@ from app.db.session import init_db, make_engine, make_session_factory
 from app.settings import get_settings
 
 DEMO_FAMILY = "عائلة السالم"
-DEMO_INCOME = Decimal("500000")  # old SYP, as in GP1
-DEMO_RENT = Decimal("125000")  # 25 % of the income, paid on the 1st of each month
+DEMO_INCOME = Decimal("500000")  # بالليرة القديمة، كما في مشروع التخرج 1
+DEMO_RENT = Decimal("125000")  # 25 % من الدخل، ويُدفع في اليوم الأول من كل شهر
 RNG_SEED = 42
 EXPENSE_COUNT = 60
 
-# Amount range in old SYP and relative frequency for the randomly drawn expenses.
+# مجال المبالغ بالليرة القديمة، والتكرار النسبي للمصاريف المسحوبة عشوائياً.
 DEMO_SPENDING = {
     "أكل وشرب": (2_000, 25_000, 22),
     "بنزين ومواصلات": (3_000, 20_000, 10),
@@ -40,7 +40,7 @@ DEMO_SPENDING = {
 }
 
 
-# Short Syrian descriptions (2-5 words), so that search by meaning has something to find.
+# أوصاف سورية قصيرة (2 إلى 5 كلمات)، حتى يجد البحث بالمعنى ما يبحث فيه.
 DEMO_DESCRIPTIONS = {
     "أكل وشرب": ["خضرا من سوق الهال", "لحمة من عند اللحام", "ربطة خبز وحليب", "غدا بمطعم شاورما",
                  "أغراض من البقالية", "فواكه للبيت", "سندويشات فلافل للعيلة"],
@@ -61,12 +61,12 @@ RENT_DESCRIPTION = "دفعة أجار البيت"
 
 
 class SeedError(Exception):
-    """The seed cannot run as asked, e.g. the demo family already exists."""
+    """لا يمكن تشغيل الزرع كما طُلب، مثلاً لأن العائلة التجريبية موجودة."""
     pass
 
 
 def seed_categories(session: Session) -> int:
-    """Insert the categories that are missing. Returns how many were added."""
+    """تضيف الفئات الناقصة، وتعيد عدد ما أُضيف."""
     existing = set(session.scalars(select(Category.name_ar)))
     added = 0
     for c in CATEGORIES:
@@ -87,7 +87,7 @@ def _first_of_month_back(today: date, months: int) -> date:
 
 
 def seed_demo_family(session: Session, manager_password: str, member_password: str, today: date) -> Family:
-    """The GP1 family with a manager, a member and EXPENSE_COUNT expenses over the current and previous 2 months."""
+    """عائلة مشروع التخرج 1: مسؤول وعضو و EXPENSE_COUNT مصروفاً على الشهر الحالي والشهرين السابقين."""
     if session.scalar(select(func.count()).select_from(Family).where(Family.name == DEMO_FAMILY)):
         raise SeedError(f"the demo family '{DEMO_FAMILY}' already exists")
 
@@ -132,8 +132,9 @@ def seed_demo_family(session: Session, manager_password: str, member_password: s
 
 
 def main() -> int:
-    """The command line: stops (1) when a seed password is not set or the demo family exists; otherwise adds the
-    missing categories and the demo family and returns 0."""
+    """سطر الأوامر: يتوقف (1) إذا لم تُضبط كلمة سر أو كانت العائلة التجريبية موجودة، وإلا يضيف الفئات الناقصة والعائلة
+    التجريبية ويعيد 0.
+    """
     settings = get_settings()
     missing = [name for name, value in (
         ("SEED_MANAGER_PASSWORD", settings.seed_manager_password),

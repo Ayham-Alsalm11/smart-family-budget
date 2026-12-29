@@ -1,4 +1,8 @@
-"""Password rules and bcrypt hashing (§5). The rules apply when a password is chosen, not at login."""
+"""قواعد كلمات السر وتجزئتها بـ bcrypt (§5). تُطبَّق القواعد عند اختيار كلمة السر، لا عند الدخول.
+
+لماذا bcrypt؟ لأنه بطيء عن قصد ويضيف قيمة عشوائية (salt) لكل كلمة سر، فيصعب تخمين الكلمات حتى لو تسربت قاعدة
+البيانات.
+"""
 from functools import lru_cache
 
 import bcrypt
@@ -6,12 +10,12 @@ import bcrypt
 from app.services.errors import ValidationError
 
 MIN_CHARACTERS = 8
-MAX_BYTES = 72  # bcrypt's limit, in UTF-8: an Arabic letter takes 2 bytes
+MAX_BYTES = 72  # حد bcrypt محسوباً بترميز UTF-8: الحرف العربي يأخذ بايتين
 ROUNDS = 12
 
 
 def _encoded(password: str) -> bytes | None:
-    """UTF-8 bytes, or None for text that has no UTF-8 form (a lone surrogate from JSON)."""
+    """بايتات UTF-8، أو None لنص ليس له شكل UTF-8 (نصف زوج surrogate منفرد جاء من JSON)."""
     try:
         return password.encode("utf-8")
     except UnicodeEncodeError:
@@ -19,8 +23,9 @@ def _encoded(password: str) -> bytes | None:
 
 
 def validate_password(password: str) -> None:
-    """The rules for a new password: at least 8 characters, valid UTF-8, and at most 72 bytes (bcrypt's limit).
-    Raises ValidationError with an Arabic message for the user."""
+    """قواعد كلمة السر الجديدة: 8 أحرف على الأقل، وUTF-8 صالح، و72 بايتاً على الأكثر (حد bcrypt). ترمي ValidationError
+    برسالة عربية للمستخدم.
+    """
     if len(password) < MIN_CHARACTERS:
         raise ValidationError(f"كلمة المرور قصيرة: {MIN_CHARACTERS} أحرف على الأقل.", ["password"])
     encoded = _encoded(password)
@@ -31,14 +36,15 @@ def validate_password(password: str) -> None:
 
 
 def hash_password(password: str) -> str:
-    """The bcrypt hash (12 rounds) of a password that passed `validate_password`."""
+    """تجزئة bcrypt (12 دورة) لكلمة سر قبلتها `validate_password`."""
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(ROUNDS)).decode("ascii")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """True if `password` matches the hash; False, without calling bcrypt, for text no valid password could be."""
+    """True إذا طابقت `password` التجزئة. وتعيد False بلا استدعاء bcrypt لنص لا يمكن أن يكون كلمة سر صالحة."""
     encoded = _encoded(password)
-    if encoded is None or len(encoded) > MAX_BYTES:  # bcrypt raises on these; no valid password looks like them
+    # يرمي bcrypt خطأ على هذه النصوص، ولا توجد كلمة سر صالحة بهذا الشكل
+    if encoded is None or len(encoded) > MAX_BYTES:
         return False
     return bcrypt.checkpw(encoded, password_hash.encode("ascii"))
 
@@ -49,5 +55,5 @@ def _unusable_hash(rounds: int) -> str:
 
 
 def burn_verification_time(password: str) -> None:
-    """Spend what a real check costs, so that an unknown username does not answer faster."""
+    """تصرف الزمن الذي يأخذه الفحص الحقيقي، حتى لا يأتي الجواب عن اسم مستخدم غير موجود أسرع فيكشف أنه غير موجود."""
     verify_password(password, _unusable_hash(ROUNDS))

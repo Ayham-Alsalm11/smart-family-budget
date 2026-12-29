@@ -1,4 +1,4 @@
-"""Totals, breakdowns, month comparison and the monthly report (§7.1, §8). Every sum is over `amount_base`."""
+"""المجاميع، والتوزيع، ومقارنة الأشهر، والتقرير الشهري (§7.1 و§8). كل مجموع هو على `amount_base`."""
 from datetime import date
 from decimal import Decimal
 
@@ -26,7 +26,7 @@ def sum_expenses(
     category_id: int | None = None,
     member_id: int | None = None,
 ) -> tuple[Decimal, int]:
-    """Total `amount_base` and number of the family's expenses in `period`, optionally for one category or member."""
+    """مجموع `amount_base` وعدد مصاريف العائلة في `period`، ويمكن حصره بفئة أو بعضو."""
     query = select(func.sum(Expense.amount_base), func.count(Expense.id)).where(
         Expense.family_id == family_id, Expense.expense_date.between(period.start, period.end),
     )
@@ -48,7 +48,7 @@ def get_total(
     category: str | None = None,
     member: int | str | None = None,
 ) -> dict:
-    """Family total by default. A member filter is allowed for managers, or for "me" (§5)."""
+    """مجموع العائلة افتراضياً. التصفية على عضو مسموحة للمسؤولين، أو لـ "me" (§5)."""
     span = resolve_period(ctx, period, start_date, end_date)
     family = get_family(session, ctx)
     cat = get_category(session, category) if category else None
@@ -73,9 +73,9 @@ def get_breakdown(
     start_date: date | str | None = None,
     end_date: date | str | None = None,
 ) -> dict:
-    """Totals of the period grouped by category (everyone) or by member (managers only, §5), largest first, each with
-    its share of the total in percent. Raises ForbiddenError for a member asking by member, and ValidationError
-    for another `by`."""
+    """مجاميع الفترة حسب الفئة (للجميع) أو حسب العضو (للمسؤولين فقط، §5)، الأكبر أولاً، وكل منها مع نسبته المئوية من
+    المجموع. ترمي ForbiddenError لعضو يطلب التوزيع حسب العضو، وValidationError لقيمة `by` أخرى.
+    """
     if by not in ("category", "member"):
         raise ValidationError(f"invalid by {by!r}: expected 'category' or 'member'")
     if by == "member" and not ctx.is_manager:
@@ -119,9 +119,9 @@ def compare_months(
     month_b: str | None,
     category: str | None = None,
 ) -> dict:
-    """The two months are put in time order; the older one is the reference.
+    """يُرتَّب الشهران زمنياً والأقدم هو المرجع.
 
-    difference = newer − older; change_percent = difference ÷ older × 100, or None when the older total is 0.
+    difference = الأحدث − الأقدم؛ وchange_percent = difference ÷ الأقدم × 100، أو None إذا كان مجموع الأقدم 0.
     """
     missing = [name for name, value in (("month_a", month_a), ("month_b", month_b)) if not value]
     if missing:
@@ -145,7 +145,7 @@ def compare_months(
 
 
 def monthly_report(session: Session, ctx: ToolContext, month: str | None = None) -> dict:
-    """Income, total, remaining and every category against its effective budget (for /summary)."""
+    """الدخل والمجموع والباقي، وكل فئة مقابل حدها الساري (من أجل /summary)."""
     from app.services.budgets import budget_alerts, check_budget
 
     year, number = parse_month(month) if month else (ctx.today.year, ctx.today.month)

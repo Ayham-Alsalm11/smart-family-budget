@@ -1,11 +1,11 @@
-"""Ollama embeddings client (§1, A3 in §3.2): BGE-M3, 1024 dimensions.
+"""عميل التضمينات (embeddings) من Ollama (§1، وA3 في §3.2): النموذج BGE-M3 بـ 1024 بُعداً.
 
-The timeout is 120 s with 2 extra attempts, because the first request after a cold start
-takes about 30 s (A3). `warmup()` sends that first request at start-up.
+المهلة 120 ثانية مع محاولتين إضافيتين، لأن أول طلب بعد تشغيل بارد يأخذ نحو 30 ثانية (A3). ترسل `warmup()` ذلك الطلب
+الأول عند الإقلاع.
 
-Every request, the warm-up included, carries `keep_alive` (OLLAMA_KEEP_ALIVE, default 60m). By default Ollama unloads
-the model after 5 idle minutes, and the next expense then waited 13.9 s for it in the student's trial (step 8b). It is
-not "forever", because the laptop has 7.7 GB of memory.
+كل طلب، ومنه طلب التحمية، يحمل `keep_alive` (من OLLAMA_KEEP_ALIVE، وقيمته الافتراضية 60m). يزيل Ollama النموذج من
+الذاكرة افتراضياً بعد 5 دقائق بلا استعمال، فانتظر المصروف التالي 13.9 ثانية في تجربة الطالب (الخطوة 8b). وليست
+القيمة «إلى الأبد» لأن ذاكرة الحاسوب 7.7 GB.
 """
 import logging
 import time
@@ -18,13 +18,14 @@ log = logging.getLogger(__name__)
 
 
 class EmbeddingError(Exception):
-    """Ollama could not give an embedding after every attempt, or gave an empty one."""
+    """لم يستطع Ollama أن يعطي تضميناً بعد كل المحاولات، أو أعطى تضميناً فارغاً."""
     pass
 
 
 class OllamaEmbedder:
-    """Embeds text with Ollama's /api/embed. `retries` extra attempts wait `retry_delay` × the attempt number;
-    `transport` is replaced in the tests."""
+    """يضمّن النص عبر /api/embed في Ollama. المحاولات الإضافية `retries` تنتظر `retry_delay` × رقم المحاولة، وتستبدل
+    الاختبارات `transport`.
+    """
     def __init__(
         self,
         base_url: str,
@@ -43,11 +44,11 @@ class OllamaEmbedder:
 
     @classmethod
     def from_settings(cls, settings: Any, **options: Any) -> "OllamaEmbedder":
-        """An embedder for OLLAMA_BASE_URL, EMBEDDING_MODEL and OLLAMA_KEEP_ALIVE."""
+        """مضمّن من OLLAMA_BASE_URL وEMBEDDING_MODEL وOLLAMA_KEEP_ALIVE."""
         return cls(settings.ollama_base_url, settings.embedding_model, keep_alive=settings.ollama_keep_alive, **options)
 
     def embed(self, text: str) -> list[float]:
-        """The embedding of `text` (1024 floats for BGE-M3). Raises EmbeddingError after the last failed attempt."""
+        """تضمين `text` (1024 رقماً عشرياً مع BGE-M3). ترمي EmbeddingError بعد آخر محاولة فاشلة."""
         last_error: Exception | None = None
         for attempt in range(1 + self.retries):
             try:
@@ -65,7 +66,7 @@ class OllamaEmbedder:
         raise EmbeddingError(f"embedding failed after {1 + self.retries} attempts: {last_error}") from last_error
 
     def warmup(self) -> dict:
-        """One embedding request so that the model is loaded. Never raises."""
+        """طلب تضمين واحد حتى يُحمَّل النموذج في الذاكرة. لا ترمي خطأ أبداً."""
         started = time.perf_counter()
         try:
             dimensions = len(self.embed("warm-up"))
@@ -74,7 +75,7 @@ class OllamaEmbedder:
         return {"ok": True, "seconds": round(time.perf_counter() - started, 1), "dimensions": dimensions}
 
     def status(self) -> dict:
-        """Is Ollama reachable now, and is the model pulled? Checked on every call (A4)."""
+        """هل Ollama متاح الآن، وهل نُزِّل النموذج؟ يُفحص في كل استدعاء (A4)."""
         try:
             response = self._client.get("/api/tags", timeout=3.0)
             response.raise_for_status()

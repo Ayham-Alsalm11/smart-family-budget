@@ -1,11 +1,15 @@
-"""Expenses: add, get, list, update, delete, with the permission rules of §5.
+"""المصاريف: إضافة وقراءة وسرد وتعديل وحذف، مع قواعد الصلاحيات في §5.
 
-Confirmation of edits and deletions (§6.5) is not handled here: `services/pending.py` runs on top of these.
-An edit of an expense the agent created is recorded as a correction (§6.7) by `services/corrections.py`, from
-`update_expense`, the one function both the confirmed chat edit and PATCH go through.
-Which savings goal a new expense goes to is decided in `services/goals.py` (§7.2); this module only checks it.
-The embedder and the vector store are passed in (dependency injection); when embedding fails
-the expense is still recorded, with `embedded_at` left empty for `reindex_missing`.
+الصلاحيات مطبَّقة هنا، على ToolContext الآتي من رمز الدخول: يستعمل الوكيل وصفحة الويب الدوال نفسها، فلا يوجد طريق
+يتجاوز الفحص.
+
+تأكيد التعديل والحذف (§6.5) ليس هنا: يعمل `services/pending.py` فوق هذه الدوال. وتعديل مصروف أضافه الوكيل يُسجَّل
+تصحيحاً (§6.7) في `services/corrections.py`، انطلاقاً من `update_expense`، وهي الدالة الوحيدة التي يمر بها التعديل
+المؤكَّد في المحادثة وPATCH معاً. ويُقرَّر هدف الادخار الذي يذهب إليه المصروف الجديد في `services/goals.py` (§7.2)،
+وهذا الملف يتحقق منه فقط.
+
+يُمرَّر المضمّن (embedder) ومخزن المتجهات من الخارج (dependency injection). وإذا فشل التضمين يُسجَّل المصروف مع
+ذلك، ويبقى `embedded_at` فارغاً لتعالجه `reindex_missing`.
 """
 import logging
 from datetime import date
@@ -25,29 +29,29 @@ from app.services.periods import Period, parse_date, resolve_period
 log = logging.getLogger(__name__)
 
 EDITABLE_FIELDS = frozenset({"amount", "category", "currency", "date", "description"})
-MAX_LIST_LIMIT = 200  # for the API; the tool's own argument stops at 100
+MAX_LIST_LIMIT = 200  # للـ API، أما وسيط الأداة فيتوقف عند 100
 
 
 class Embedder(Protocol):
-    """What the services need from an embedder (rag/embeddings.py, or a fake in the tests)."""
-    # The embedding of `text`; raises when the embedding service fails.
+    """ما تحتاجه الخدمات من المضمّن (rag/embeddings.py، أو بديل وهمي في الاختبارات)."""
+    # تضمين `text`. ترمي خطأ إذا فشلت خدمة التضمين.
     def embed(self, text: str) -> list[float]: ...
 
 
 class VectorStore(Protocol):
-    """What the services need from a vector store (rag/vector_store.py, or a fake in the tests)."""
-    # Store or replace one item of `collection` with its vector, text and metadata.
+    """ما تحتاجه الخدمات من مخزن المتجهات (rag/vector_store.py، أو بديل وهمي في الاختبارات)."""
+    # تخزّن عنصراً في `collection` أو تستبدله، مع متجهه ونصه وبياناته الوصفية.
     def upsert(self, collection: str, item_id: str, embedding: list[float], document: str,
                metadata: dict[str, Any]) -> None: ...
 
-    # Remove one item of `collection`, if it is there.
+    # تحذف عنصراً من `collection` إن كان موجوداً.
     def delete(self, collection: str, item_id: str) -> None: ...
 
 
-# ---------- lookups shared with the other services ----------
+# ---------- عمليات بحث تشترك فيها الخدمات الأخرى ----------
 
 def get_family(session: Session, ctx: ToolContext) -> Family:
-    """The caller's family; NotFoundError if it does not exist (a token of a deleted family)."""
+    """عائلة السائل. ترمي NotFoundError إذا لم تكن موجودة (رمز دخول لعائلة محذوفة)."""
     family = session.get(Family, ctx.family_id)
     if family is None:
         raise NotFoundError("family not found")
@@ -55,7 +59,7 @@ def get_family(session: Session, ctx: ToolContext) -> Family:
 
 
 def get_category(session: Session, name: str | None) -> Category:
-    """Exact match on one of the 12 Arabic names. No fuzzy matching, no fallback (P4)."""
+    """مطابقة تامة لأحد الأسماء العربية الـ 12. لا مطابقة تقريبية ولا فئة بديلة (P4)."""
     if name is None or name == "":
         raise MissingFieldsError(["category"])
     category = session.scalar(select(Category).where(Category.name_ar == name)) if isinstance(name, str) else None
@@ -65,10 +69,10 @@ def get_category(session: Session, name: str | None) -> Category:
 
 
 def resolve_member_filter(session: Session, ctx: ToolContext, member: int | str | None) -> int | None:
-    """None → no filter; "me" → the caller; an id, username or name → that member of the family.
+    """None ← بلا تصفية؛ و"me" ← السائل؛ ورقم أو اسم مستخدم أو اسم ← ذلك العضو في العائلة.
 
-    Members may only filter on themselves (§5: totals by member are manager-only). Anything else is refused
-    before any lookup, so a member cannot even learn whether a name exists in the family.
+    لا يستطيع العضو أن يصفّي إلا على نفسه (§5: المجاميع حسب العضو للمسؤول فقط). وأي شيء آخر يُرفض قبل أي بحث، فلا
+    يعرف العضو حتى إن كان الاسم موجوداً في العائلة.
     """
     if member is None or member == "":
         return None
@@ -97,7 +101,7 @@ def resolve_member_filter(session: Session, ctx: ToolContext, member: int | str 
 
 
 def expense_to_dict(expense: Expense) -> dict:
-    """An expense as tool results and the API show it; `embedded` tells whether it is in the vector store."""
+    """المصروف كما تعرضه نتائج الأدوات والـ API. يقول `embedded` هل هو في مخزن المتجهات."""
     return {
         "id": expense.id,
         "member_id": expense.member_id,
@@ -114,6 +118,8 @@ def expense_to_dict(expense: Expense) -> dict:
     }
 
 
+# قلب الصلاحيات (§5): كل قراءة أو تعديل أو حذف لمصروف محدد يمر من هنا، من الوكيل ومن صفحة الويب. مصروف عائلة أخرى
+# «غير موجود» (حتى لا يُكشف وجوده)، ومصروف عضو آخر «ممنوع» على العضو العادي. ولا يصل النموذج إلى ctx ليغيّره.
 def _load_expense(session: Session, ctx: ToolContext, expense_id: int) -> Expense:
     expense = session.get(Expense, expense_id)
     if expense is None or expense.family_id != ctx.family_id:
@@ -134,7 +140,7 @@ def _check_goal(session: Session, ctx: ToolContext, goal_id: int | None, categor
     return goal.id
 
 
-# ---------- embeddings ----------
+# ---------- التضمينات ----------
 
 def _embedding_text(expense: Expense) -> str:
     return " ".join(part for part in (expense.description, expense.category.name_ar, expense.source_text) if part)
@@ -155,7 +161,7 @@ def _vector_metadata(expense: Expense) -> dict[str, Any]:
 
 
 def index_expense(session: Session, expense: Expense, embedder: Embedder, vector_store: VectorStore) -> bool:
-    """Store the expense in the `expenses` collection. Never raises: a failure leaves `embedded_at` empty."""
+    """تخزّن المصروف في مجموعة `expenses`. لا ترمي خطأ أبداً: الفشل يترك `embedded_at` فارغاً."""
     text = _embedding_text(expense)
     try:
         vector = embedder.embed(text)
@@ -170,7 +176,7 @@ def index_expense(session: Session, expense: Expense, embedder: Embedder, vector
 
 def reindex_missing(session: Session, embedder: Embedder, vector_store: VectorStore,
                     family_id: int | None = None) -> int:
-    """Embed the expenses whose `embedded_at` is empty. Stops at the first failure. Returns how many were stored."""
+    """تضمّن المصاريف التي `embedded_at` فيها فارغ. تتوقف عند أول فشل، وتعيد عدد ما خُزِّن."""
     query = select(Expense).where(Expense.embedded_at.is_(None)).order_by(Expense.id)
     if family_id is not None:
         query = query.where(Expense.family_id == family_id)
@@ -182,7 +188,7 @@ def reindex_missing(session: Session, embedder: Embedder, vector_store: VectorSt
     return stored
 
 
-# ---------- operations ----------
+# ---------- العمليات ----------
 
 def add_expense(
     session: Session,
@@ -199,7 +205,7 @@ def add_expense(
     embedder: Embedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> dict:
-    """Any member may add; the expense is always recorded under the caller (§5)."""
+    """يستطيع أي عضو أن يضيف، ويُسجَّل المصروف دائماً باسم السائل (§5)."""
     missing = [name for name, value in (("amount", amount), ("category", category)) if value is None or value == ""]
     if missing:
         raise MissingFieldsError(missing)
@@ -233,8 +239,7 @@ def add_expense(
 
 
 def get_expense(session: Session, ctx: ToolContext, expense_id: int) -> dict:
-    """One expense the caller may see: NotFoundError outside the family, ForbiddenError for a member's other
-    expenses."""
+    """مصروف واحد يحق للسائل أن يراه: NotFoundError خارج العائلة، وForbiddenError إذا طلب العضو مصروف غيره."""
     return expense_to_dict(_load_expense(session, ctx, expense_id))
 
 
@@ -250,7 +255,7 @@ def list_expenses(
     limit: int = 10,
     offset: int = 0,
 ) -> dict:
-    """Newest first. Members see only their own expenses."""
+    """الأحدث أولاً. لا يرى العضو إلا مصاريفه."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIST_LIMIT:
         raise ValidationError(f"limit must be between 1 and {MAX_LIST_LIMIT}")
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
@@ -284,8 +289,9 @@ def update_expense(
     embedder: Embedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> dict:
-    """Only EDITABLE_FIELDS may change. Changing the amount keeps the stored rate; changing the currency uses today's.
-    A decisive change to an expense the agent created is recorded as a correction (§6.7)."""
+    """لا تتغير إلا الحقول الموجودة في EDITABLE_FIELDS. تغيير المبلغ يبقي السعر المخزَّن، وتغيير العملة يستعمل سعر
+    اليوم. والتغيير الحاسم في مصروف أضافه الوكيل يُسجَّل تصحيحاً (§6.7).
+    """
     if not changes:
         raise ValidationError("no changes given")
     unknown = sorted(set(changes) - EDITABLE_FIELDS)
@@ -293,6 +299,7 @@ def update_expense(
         raise ValidationError(f"these fields cannot be changed: {', '.join(unknown)}")
     expense = _load_expense(session, ctx, expense_id)
     family = get_family(session, ctx)
+    # القيم قبل التعديل: لا بد من أخذها الآن، لأن التصحيح يحتاج إلى الاستدعاء الخاطئ والمصحَّح معاً.
     before = corrections.call_values(expense.category.name_ar, expense.amount, expense.currency, expense.expense_date)
 
     if "category" in changes:
@@ -326,8 +333,9 @@ def delete_expense(
     expense_id: int,
     vector_store: VectorStore | None = None,
 ) -> dict:
-    """Delete an expense the caller may change (§5) and return it as it was. Its vector is removed afterwards; if
-    that fails it is only logged, and search_expenses skips the stale vector, because the expense no longer loads."""
+    """تحذف مصروفاً يحق للسائل أن يغيّره (§5) وتعيده كما كان. يُحذف متجهه بعد ذلك، فإن فشل حذف المتجه يُكتب ذلك في
+    السجل فقط، وتتخطى search_expenses المتجه القديم لأن المصروف لم يعد موجوداً.
+    """
     expense = _load_expense(session, ctx, expense_id)
     deleted = expense_to_dict(expense)
     session.delete(expense)

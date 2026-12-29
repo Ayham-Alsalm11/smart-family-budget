@@ -1,8 +1,5 @@
-"""FastAPI application (§8).
-
-At start-up the schema and the 12 categories are created, and Ollama is warmed up in the background; a failed
-warm-up never stops the application. One Groq client serves the whole application, so that its rate limiter sees
-every request.
+"""تطبيق FastAPI (§8). عند الإقلاع تُنشأ الجداول والفئات الـ 12، ويُحمَّى Ollama في الخلفية، وفشل التحمية لا يوقف
+التطبيق أبداً. يخدم عميل Groq واحد التطبيق كله، حتى يرى محدِّد المعدل (rate limiter) كل الطلبات.
 """
 import asyncio
 import logging
@@ -53,7 +50,7 @@ def create_app(
     vector_store_factory: Callable[[Settings], Any] = _default_vector_store,
     llm_client: Any = None,
 ) -> FastAPI:
-    """`embedder`, `vector_store_factory` and `llm_client` can be injected by tests and scripts."""
+    """تستطيع الاختبارات والسكربتات أن تمرر `embedder` و`vector_store_factory` و`llm_client`."""
     settings = settings or get_settings()
     embedder = embedder or OllamaEmbedder.from_settings(settings)
 

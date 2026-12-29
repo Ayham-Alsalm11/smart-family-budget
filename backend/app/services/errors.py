@@ -1,10 +1,11 @@
-"""Typed service errors. Their `code` becomes the tool result's error code (§7) and the API's (§8)."""
+"""أخطاء الخدمات بأنواعها. يصير `code` فيها رمز الخطأ في نتيجة الأداة (§7) وفي الـ API (§8)."""
 from collections.abc import Iterable
 
 
 class ServiceError(Exception):
-    """The base of every error a service raises on purpose. `message` is for logs and for the model; `fields` names
-    the arguments at fault, when known. The API maps each class to an HTTP status (api/errors.py)."""
+    """أساس كل خطأ ترميه خدمة عن قصد. الحقل `message` للسجلات وللنموذج، و`fields` يسمّي الوسائط المسببة إن عُرفت.
+    يحوّل الـ API كل نوع إلى رمز HTTP (api/errors.py).
+    """
     code = "error"
 
     def __init__(self, message: str = "", fields: Iterable[str] | None = None) -> None:
@@ -13,28 +14,27 @@ class ServiceError(Exception):
         super().__init__(self.message)
 
     def to_dict(self) -> dict:
-        """The error as the tool result's `error` object (§7): code and message."""
+        """الخطأ على شكل كائن `error` في نتيجة الأداة (§7): الرمز والرسالة."""
         return {"code": self.code, "message": self.message}
 
 
 class ForbiddenError(ServiceError):
-    """The caller's role or scope does not allow this (§5)."""
+    """دور السائل أو نطاقه لا يسمح بهذا (§5)."""
     code = "forbidden"
 
 
 class NotFoundError(ServiceError):
-    """No such record in the caller's family; also used for another family's records, so their existence is not
-    revealed."""
+    """لا يوجد سجل كهذا في عائلة السائل. ويُستعمل أيضاً لسجلات عائلة أخرى، حتى لا يُكشف وجودها."""
     code = "not_found"
 
 
 class ValidationError(ServiceError):
-    """An argument is present but wrong: unknown value, bad format or out of range."""
+    """الوسيط موجود لكنه خاطئ: قيمة غير معروفة، أو صيغة سيئة، أو خارج المجال."""
     code = "invalid_args"
 
 
 class MissingFieldsError(ServiceError):
-    """Something the user has to provide (or a manager has to set) before the action can run."""
+    """شيء يجب أن يقدمه المستخدم (أو يضبطه المسؤول) قبل أن تُنفَّذ العملية."""
 
     code = "missing_fields"
 
@@ -43,32 +43,32 @@ class MissingFieldsError(ServiceError):
         super().__init__(message or f"missing: {', '.join(fields)}", fields)
 
     def to_dict(self) -> dict:
-        """The error object with the list of what is missing, so that the agent can ask for it."""
+        """كائن الخطأ مع قائمة ما ينقص، حتى يستطيع الوكيل أن يسأل عنه."""
         return {**super().to_dict(), "missing_fields": self.fields}
 
 
 class ConflictError(ServiceError):
-    """The resource is not in a state that allows this (an invite already used, an action already executed)."""
+    """العنصر ليس في حالة تسمح بهذا (دعوة استُعملت، أو عملية نُفِّذت)."""
 
     code = "conflict"
 
 
 class AuthenticationError(ServiceError):
-    """Wrong credentials, or a token that is missing, invalid or expired, or whose member is inactive."""
+    """بيانات دخول خاطئة، أو رمز دخول غائب أو غير صالح أو منتهٍ، أو صاحبه موقوف."""
     code = "unauthorized"
 
 
 class LockedError(ServiceError):
-    """Too many failed logins for this username."""
+    """محاولات دخول فاشلة كثيرة لاسم المستخدم هذا."""
 
     code = "locked"
 
     def __init__(self, message: str, retry_after: int) -> None:
         super().__init__(message)
-        self.retry_after = retry_after  # seconds
+        self.retry_after = retry_after  # بالثواني
 
 
 class UnavailableError(ServiceError):
-    """The server cannot do this now because of its own configuration (a missing key or secret)."""
+    """لا يستطيع الخادم فعل هذا الآن بسبب إعداداته هو (مفتاح أو سر ناقص)."""
 
     code = "not_available"

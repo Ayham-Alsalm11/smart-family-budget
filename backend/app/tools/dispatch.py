@@ -1,8 +1,20 @@
-"""Tool dispatch: validate the model's arguments, call the services, and wrap the outcome (§7).
+"""توزيع الأدوات (dispatch): التحقق من وسائط النموذج، واستدعاء الخدمات، وتغليف النتيجة (§7).
 
-Every tool returns {"ok": true, "data": …} or {"ok": false, "error": {"code": …, "message": …}}.
-Error codes: invalid_args, missing_fields (+ the field list), forbidden, not_found, conflict,
-confirmation_required (+ preview and confirmation_id), not_available, error.
+أين يدخل في رحلة الرسالة؟ بين قرار النموذج وقاعدة البيانات: تستدعيه الحلقة لكل استدعاء أداة، ولا يصل النموذج إلى أي
+خدمة إلا من هنا.
+
+تعيد كل أداة {"ok": true, "data": …} أو {"ok": false, "error": {"code": …, "message": …}}. رموز الأخطاء:
+invalid_args وmissing_fields (مع قائمة الحقول) وforbidden وnot_found وconflict وconfirmation_required (مع المعاينة
+وconfirmation_id) وnot_available وerror.
+
+جدول الصلاحيات (§5). الفحص الحقيقي في الخدمات، وMANAGER_TOOLS هنا يسبقه فقط ليعطي النموذج جواباً واضحاً:
+- add_expense: الجميع، ودائماً باسم السائل.
+- edit_expense وdelete_expense: العضو لمصاريفه، والمسؤول لكل مصاريف العائلة، وبعد التأكيد.
+- list_expenses وsearch_expenses: العضو يرى مصاريفه، والمسؤول يرى مصاريف العائلة.
+- get_total وget_breakdown وcompare_months: مجاميع العائلة للجميع، والتفصيل حسب عضو آخر للمسؤول فقط.
+- check_budget وcheck_savings_goal وget_insights وconvert_currency: الجميع.
+- set_budget وset_savings_goal: المسؤول فقط.
+- ask_clarification: الجميع، ولا تمس البيانات.
 """
 import json
 import logging
@@ -32,29 +44,30 @@ SEARCH_MEANING_CANDIDATES = 10
 SEARCH_CATEGORY_CANDIDATES = 5
 SEARCH_MAX_RESULTS = 10
 
-# Refused to a member before the arguments are checked: otherwise a missing argument makes the model ask the member
-# for it, for an action they may not take anyway (scenario S12, step 8b).
+# يُرفض طلب العضو قبل فحص الوسائط: وإلا جعل الوسيطُ الناقص النموذجَ يسأل العضو عنه، لعملية لا يحق له أن يجريها أصلاً
+# (السيناريو S12، الخطوة 8b).
 MANAGER_TOOLS = frozenset({"set_budget", "set_savings_goal"})
 FORBIDDEN_FOR_MEMBERS = "only the family manager can do this"
 
-# tool_log.status has no separate value for these codes (§4).
+# ليس لهذه الرموز قيمة خاصة في tool_log.status (§4).
 _LOG_STATUS = {"missing_fields": "invalid_args", "not_available": "error"}
 
 
 @dataclass
 class ToolDeps:
-    """What the handlers need besides the arguments: the database session, the user's message for new expenses, the
-    embedder and vector store (None when Ollama or ChromaDB is down), and the expense ids the turn has seen."""
+    """ما تحتاجه المعالِجات (handlers) غير الوسائط: جلسة قاعدة البيانات، ورسالة المستخدم للمصاريف الجديدة، والمضمّن
+    ومخزن المتجهات (None إذا كان Ollama أو ChromaDB متوقفاً)، وأرقام المصاريف التي رآها الدور.
+    """
     session: Session
-    source_text: str = ""  # stored with expenses the agent adds; after a clarification it holds the whole chain (§6.6)
+    source_text: str = ""  # يُخزَّن مع المصاريف التي يضيفها الوكيل، ويحمل بعد التوضيح السلسلة كلها (§6.6)
     embedder: Any = None
     vector_store: Any = None
-    known_expense_ids: set[int] | None = None  # set by the agent loop; None means no check
+    known_expense_ids: set[int] | None = None  # تضبطها حلقة الوكيل، وNone تعني بلا فحص
 
 
 @dataclass
 class ToolResult:
-    """The outcome of one tool call: `data` when it succeeded, otherwise the `error` object (§7)."""
+    """نتيجة استدعاء أداة واحد: `data` عند النجاح، وإلا كائن `error` (§7)."""
     name: str
     ok: bool
     data: Any = None
@@ -62,20 +75,20 @@ class ToolResult:
 
     @property
     def code(self) -> str:
-        """"ok", or the error code."""
+        """"ok"، أو رمز الخطأ."""
         return "ok" if self.ok else self.error["code"]
 
     @property
     def log_status(self) -> str:
-        """The code as `tool_log.status` stores it: missing_fields counts as invalid_args, not_available as error."""
+        """الرمز كما يخزّنه `tool_log.status`: تُحسب missing_fields ضمن invalid_args، وnot_available ضمن error."""
         return _LOG_STATUS.get(self.code, self.code)
 
     def payload(self) -> dict:
-        """The result as the model receives it: {"ok": true, "data": …} or {"ok": false, "error": …}."""
+        """النتيجة كما يستلمها النموذج: {"ok": true, "data": …} أو {"ok": false, "error": …}."""
         return {"ok": True, "data": self.data} if self.ok else {"ok": False, "error": self.error}
 
     def to_json(self) -> str:
-        """The payload as compact JSON text, for the model's message and the log."""
+        """النتيجة نص JSON مضغوطاً، لرسالة النموذج وللسجل."""
         return dumps(self.payload())
 
 
@@ -88,14 +101,16 @@ def _json_default(value: Any) -> Any:
 
 
 def dumps(value: Any) -> str:
-    """Compact JSON with Arabic kept as is (fewer tokens than escaped Unicode); a whole Decimal becomes an int, other
-    Decimals floats, dates ISO strings."""
+    """JSON مضغوط تبقى فيه العربية كما هي (رموز أقل من Unicode المرمَّز). يصير Decimal الصحيح int، وغيره float،
+    والتواريخ نصوص ISO.
+    """
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=_json_default)
 
 
 class ToolFailure(Exception):
-    """A refusal decided in this module rather than in a service: confirmation_required with its preview,
-    not_available, or an unknown expense id. `extra` adds fields to the error object."""
+    """رفض يُقرَّر في هذا الملف لا في خدمة: confirmation_required مع معاينتها، أو not_available، أو رقم مصروف غير
+    معروف. تضيف `extra` حقولاً إلى كائن الخطأ.
+    """
     def __init__(self, code: str, message: str, **extra: Any) -> None:
         super().__init__(message)
         self.error = {"code": code, "message": message, **extra}
@@ -113,11 +128,12 @@ def _brief(expense: dict, with_member: bool = False) -> dict:
     return row
 
 
-# ---------- handlers ----------
+# ---------- المعالِجات (handlers) ----------
 
 def _add_expense(args: A.AddExpense, ctx: ToolContext, deps: ToolDeps) -> dict:
-    """Add the expense under the caller with the user's message as `source_text`, and return it with the budget
-    alerts of its category and month, and the goal's progress when it went to a savings goal."""
+    """تضيف المصروف باسم السائل مع رسالته في `source_text`، وتعيده مع تنبيهات ميزانية فئته وشهره، ومع تقدم الهدف إذا
+    ذهب إلى هدف ادخار.
+    """
     goal = goals.goal_for_expense(deps.session, ctx, args.category, args.goal_name)
     added = expenses.add_expense(
         deps.session, ctx, amount=args.amount, category=args.category, currency=args.currency,
@@ -129,14 +145,15 @@ def _add_expense(args: A.AddExpense, ctx: ToolContext, deps: ToolDeps) -> dict:
                                period=added["expense_date"][:7])["categories"][0]
     result = {"expense": {**_brief(added), "amount_base": added["amount_base"]}, "alerts": budgets.budget_alerts([row])}
     if goal is not None:
-        # The progress is in the result, so the reply can state it without another call (§7.2).
+        # التقدم موجود في النتيجة، فيستطيع الرد أن يذكره بلا استدعاء آخر (§7.2).
         result["goal"] = goals.brief(goals.progress(deps.session, ctx, goal))
     return result
 
 
 def _require_known_id(expense_id: int, deps: ToolDeps) -> None:
-    """The model must not guess: a guessed id can exist, and the preview then offers to change an unrelated expense
-    (§6.5, scenario S5, where the rent was offered for deletion)."""
+    """يجب ألا يخمّن النموذج: قد يكون الرقم المخمَّن موجوداً، فتعرض المعاينة تغيير مصروف لا علاقة له (§6.5، السيناريو
+    S5، حيث عُرض الإيجار للحذف).
+    """
     if deps.known_expense_ids is not None and expense_id not in deps.known_expense_ids:
         raise ToolFailure("invalid_args", UNKNOWN_EXPENSE_ID)
 
@@ -145,6 +162,7 @@ def _edit_expense(args: A.EditExpense, ctx: ToolContext, deps: ToolDeps) -> dict
     _require_known_id(args.expense_id, deps)
     preview = pending.request_change(deps.session, ctx, "edit_expense", args.expense_id,
                                      args.changes.model_dump(exclude_none=True))
+    # النجاح هنا رفضٌ شكلاً: confirmation_required توقف الحلقة، ولا يتغير المصروف قبل جواب المستخدم.
     raise ToolFailure("confirmation_required", "Show the preview and ask the user to confirm.", **preview)
 
 
@@ -186,7 +204,7 @@ def _search_expenses(args: A.SearchExpenses, ctx: ToolContext, deps: ToolDeps) -
                       {"date_key": {"$lte": int(span.end.strftime("%Y%m%d"))}}]}
     try:
         vector = deps.embedder.embed(args.query)
-        # A fixed number, and the model has no say in it: with limit=1 the closest meaning hid the newest match (S4).
+        # عدد ثابت لا رأي للنموذج فيه: مع limit=1 حجب الأقرب معنىً المصروفَ الأحدث المطابق (S4).
         hits = deps.vector_store.query("expenses", ctx, vector, n_results=SEARCH_MEANING_CANDIDATES, where=where)
     except Exception as exc:
         log.warning("search_expenses failed: %s", exc)
@@ -196,17 +214,17 @@ def _search_expenses(args: A.SearchExpenses, ctx: ToolContext, deps: ToolDeps) -
         try:
             expense = expenses.get_expense(deps.session, ctx, int(hit["metadata"]["expense_id"]))
         except ServiceError:
-            continue  # deleted since it was indexed, or outside the caller's scope
+            continue  # حُذف بعد فهرسته، أو خارج نطاق السائل
         found[expense["id"]] = {**_brief(expense, with_member=ctx.is_manager), "distance": round(hit["distance"], 3),
                                 "match": "meaning"}
-    # Over 12 months the newest expense can sit outside the closest 10 by meaning; its category still reaches it.
+    # في سجل من 12 شهراً قد يكون أحدث مصروف خارج أقرب 10 بالمعنى، لكن البحث بفئته يصل إليه.
     for category in categories_in_text(args.query):
         recent = expenses.list_expenses(deps.session, ctx, period="custom", start_date=span.start, end_date=span.end,
                                         category=category, limit=SEARCH_CATEGORY_CANDIDATES)
         for expense in recent["expenses"]:
             found.setdefault(expense["id"], {**_brief(expense, with_member=ctx.is_manager), "distance": None,
                                              "match": "category"})
-    # Edits and deletions take the newest match (§6.4), which a ranking by meaning does not put first.
+    # يأخذ التعديل والحذف أحدث تطابق (§6.4)، والترتيب بالمعنى لا يضعه أولاً.
     matches = sorted(found.values(), key=lambda row: (row["date"], row["id"]), reverse=True)
     return {"matches": matches[:SEARCH_MAX_RESULTS]}
 
@@ -215,7 +233,7 @@ def _check_budget(args: A.CheckBudget, ctx: ToolContext, deps: ToolDeps) -> dict
     result = budgets.check_budget(deps.session, ctx, category=args.category, period=args.period)
     if args.category:
         return result
-    # Without a category, leave out untouched categories that only have the default limit (saves tokens).
+    # من دون فئة محددة، تُحذف الفئات التي لم يُصرف فيها وليس لها إلا الحد الافتراضي (توفيراً للرموز).
     shown = [r for r in result["categories"] if r["spent"] > 0 or r["limit_source"] != "income_percent"]
     hidden = len(result["categories"]) - len(shown)
     return {**result, "categories": shown, "not_shown": f"{hidden} categories with no spending"}
@@ -244,7 +262,7 @@ def _ask_clarification(args: A.AskClarification, ctx: ToolContext, deps: ToolDep
 
 
 def _convert_currency(args: A.ConvertCurrency, ctx: ToolContext, deps: ToolDeps) -> dict:
-    """Read-only and open to every member: it uses only the family's rates, which every member's expenses use too."""
+    """للقراءة فقط ومفتوحة لكل عضو: لا تستعمل إلا أسعار العائلة، وهي نفسها المستعملة في مصاريف كل الأعضاء."""
     return convert_for_family(expenses.get_family(deps.session, ctx), args.amount, args.from_, args.to)
 
 
@@ -269,12 +287,12 @@ TOOLS: dict[str, tuple[type[A.Arguments], Handler]] = {
 assert list(TOOLS) == TOOL_NAMES, "every schema needs a handler, in the same order"
 
 
-# ---------- dispatch ----------
+# ---------- التوزيع ----------
 
 def _validation_error(name: str, model: type[A.Arguments], exc: pydantic.ValidationError) -> dict:
-    """The error for arguments the model got wrong. Only required fields absent (or null) → missing_fields with their
-    names, so the agent asks the user; anything else → invalid_args with a short message per problem, so the model
-    fixes the call."""
+    """الخطأ عندما يخطئ النموذج في الوسائط. إذا كان الناقص حقولاً مطلوبة فقط (غائبة أو null) فالرمز missing_fields
+    بأسمائها، ليسأل الوكيل المستخدم. وأي خطأ آخر invalid_args مع رسالة قصيرة لكل مشكلة، ليصلح النموذج الاستدعاء.
+    """
     required = {field for field, info in model.model_fields.items() if info.is_required()}
     missing, problems = [], []
     for error in exc.errors():
@@ -293,10 +311,17 @@ def _validation_error(name: str, model: type[A.Arguments], exc: pydantic.Validat
 
 def dispatch(name: str, arguments: dict | None, ctx: ToolContext, deps: ToolDeps,
              parse_error: str | None = None) -> ToolResult:
-    """Run one tool call and never raise. In order: an unknown tool → invalid_args; a manager tool for a member →
-    forbidden, before the arguments are checked; arguments that were not valid JSON → invalid_args with
-    `parse_error`; then validation against the tool's model, and the handler. A ServiceError becomes its error
-    object and an unexpected exception "internal error"; both roll the session back."""
+    """تنفّذ استدعاء أداة واحداً ولا ترمي خطأ أبداً، حتى يعود كل فشل إلى النموذج نتيجةً يقرؤها.
+
+    بالترتيب:
+    1. أداة غير معروفة ← invalid_args.
+    2. أداة للمسؤول يطلبها عضو ← forbidden، قبل فحص الوسائط.
+    3. وسائط ليست JSON صالحاً ← invalid_args مع `parse_error`.
+    4. التحقق من الوسائط بنموذج الأداة، ثم المعالِج.
+
+    يصير ServiceError كائن الخطأ الخاص به، والاستثناء غير المتوقع "internal error"، وكلاهما يتراجع عن تغييرات
+    الجلسة (rollback).
+    """
     if name not in TOOLS:
         return ToolResult(name, False, error={"code": "invalid_args",
                                               "message": f"unknown tool {name!r}; tools: {', '.join(TOOL_NAMES)}"})

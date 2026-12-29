@@ -1,1 +1,1 @@
-"""The agent (§6): the ReAct loop, system prompt, confirmation by chat, grounding check and memories."""
+"""الوكيل (§6): حلقة ReAct، والـ system prompt، والتأكيد في المحادثة، والتحقق من الأرقام (grounding)، وأنواع الذاكرة."""

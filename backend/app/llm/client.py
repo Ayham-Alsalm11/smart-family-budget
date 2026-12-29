@@ -1,18 +1,18 @@
-"""Groq client (§6.3): native tool calling, or a JSON-in-text fallback with the same schemas.
+"""عميل Groq (§6.3): استدعاء أدوات أصلي (native tool calling)، أو بديل احتياطي بنص JSON وبالمخططات نفسها.
 
-- Retries timeouts, connection errors, 5xx and 429 with exponential backoff and jitter; a 429
-  waits for `retry-after` when the header is present. A `retry-after` over a minute is the daily
-  quota: it stops at once.
-- Never returns None (A1): after the last attempt it raises a typed `LLMError`.
-- A limiter per model keeps requests under the tokens-per-minute limit, from a rolling window
-  of its own usage and the `x-ratelimit-*` headers, so that 429s are avoided rather than retried.
-  Each request reserves its prompt estimate plus the whole of `max_tokens`.
-- A reply cut by `max_tokens` is an error (`LLMTruncatedError`), not a short answer.
-- A reply with no content and no tool call is reported as `empty`, with what the response held: the
-  raw body is not kept, so this is the only trace of why it happened (§6.2).
-- One client serves every API request: its shared state is guarded by locks, and a waiting
-  request sleeps outside them.
-- Every attempt is reported through `on_attempt`; the agent loop writes it to `llm_calls`.
+لماذا عميل خاص بنا؟ في مشروع التخرج 1 فشلت جمل كثيرة من التقييم بسبب أخطاء الـ API ثم استُبعدت من الحساب. هنا يُعاد
+الطلب عند الأخطاء المؤقتة، وكل فشل يبقى مسجلاً ومحسوباً. وكل طلبات الوكيل والتقييم إلى النموذج تمر من هنا.
+
+- المحاولات: تُعاد عند انتهاء المهلة، وأخطاء الاتصال، و5xx، و429، بانتظار يتضاعف مع زيادة عشوائية صغيرة (backoff مع
+  jitter). بعد 429 ننتظر قيمة `retry-after` إن وُجدت. وإذا زادت على دقيقة فهي الحصة اليومية، فيتوقف العميل فوراً.
+- لا يعيد None أبداً (A1): بعد آخر محاولة يرمي خطأ `LLMError` من نوع محدد.
+- حد المعدل: محدِّد لكل نموذج يبقي الطلبات تحت حد الرموز في الدقيقة، من نافذة متحركة لاستهلاكه ومن ترويسات
+  `x-ratelimit-*`، فنتجنب 429 بدل أن نعالجه بعد وقوعه. يحجز كل طلب تقدير الـ prompt مع كامل `max_tokens`.
+- الرد المقطوع عند `max_tokens` خطأ (`LLMTruncatedError`)، وليس جواباً قصيراً.
+- الرد بلا نص وبلا استدعاء أداة يُبلَّغ عنه بالحالة `empty` مع ما احتوته الاستجابة: لا نحتفظ بالجسم الخام، فهذا هو
+  الأثر الوحيد لسبب ما حدث (§6.2).
+- عميل واحد يخدم كل طلبات الـ API: حالته المشتركة محمية بأقفال، والطلب المنتظر ينام خارجها حتى لا يوقف غيره.
+- عدّ الفشل: كل محاولة، ناجحة أو فاشلة، يُبلَّغ عنها عبر `on_attempt`، وتكتبها حلقة الوكيل في `llm_calls`.
 """
 import json
 import random
@@ -27,20 +27,21 @@ from typing import Any
 import httpx
 
 GROQ_URL = "https://api.groq.com/openai/v1"
-MAX_RETRY_WAIT = 60.0  # a longer retry-after means the daily quota, not the minute
+MAX_RETRY_WAIT = 60.0  # قيمة retry-after أطول من هذه تعني الحصة اليومية، لا حد الدقيقة
 _PRIVATE_HEADERS = {"authorization", "cookie", "set-cookie"}
 _KNOWN_MESSAGE_FIELDS = {"role", "content", "tool_calls", "reasoning"}
 _UNSET: Any = object()
 
 
-# ---------- errors ----------
+# ---------- الأخطاء ----------
 
 class LLMError(Exception):
-    """The base of every failure `GroqClient.chat` raises. `kind` is the status written to `llm_calls`; `retryable`
-    says whether chat tries again; `http_status` is None when no response arrived."""
+    """أساس كل فشل ترميه `GroqClient.chat`. الحقل `kind` هو الحالة المكتوبة في `llm_calls`، و`retryable` يقول هل تعيد
+    chat المحاولة، و`http_status` يكون None إذا لم تصل استجابة.
+    """
     kind = "error"
     retryable = False
-    usage: "Usage | None" = None  # what the failed call still cost, when known
+    usage: "Usage | None" = None  # ما كلّفه الاستدعاء الفاشل مع ذلك، إن عُرف
 
     def __init__(self, message: str, http_status: int | None = None) -> None:
         super().__init__(message)
@@ -48,20 +49,21 @@ class LLMError(Exception):
 
 
 class LLMTimeoutError(LLMError):
-    """The request timed out: retried."""
+    """انتهت مهلة الطلب: تُعاد المحاولة."""
     kind = "timeout"
     retryable = True
 
 
 class LLMServerError(LLMError):
-    """A 5xx or a connection error: retried."""
+    """خطأ 5xx أو خطأ اتصال: تُعاد المحاولة."""
     kind = "server_error"
     retryable = True
 
 
 class LLMRateLimitError(LLMError):
-    """A 429: retried after `retry_after` seconds (from the header) or the backoff; a `retry_after` over a minute is
-    the daily quota, and chat stops at once."""
+    """خطأ 429: تُعاد المحاولة بعد `retry_after` ثانية (من الترويسة) أو بعد الانتظار المتضاعف. إذا زادت `retry_after`
+    على دقيقة فهي الحصة اليومية، وتتوقف chat فوراً.
+    """
     kind = "rate_limited"
     retryable = True
 
@@ -71,43 +73,46 @@ class LLMRateLimitError(LLMError):
 
 
 class LLMRequestError(LLMError):
-    """A 4xx other than 429 (bad request, unknown model, invalid key): not retried."""
+    """خطأ 4xx غير 429 (طلب خاطئ، أو نموذج غير معروف، أو مفتاح غير صالح): لا تُعاد المحاولة، لأن الطلب نفسه سيفشل
+    ثانية.
+    """
 
     kind = "request_error"
 
 
 class LLMToolValidationError(LLMRequestError):
-    """Groq's 400 `tool_use_failed`: the model's tool call did not match the schema. The loop lets the model fix it."""
+    """خطأ Groq 400 `tool_use_failed`: استدعاء النموذج للأداة لا يطابق المخطط. تترك الحلقة للنموذج أن يصلحه."""
 
     kind = "tool_use_failed"
 
 
 class LLMTruncatedError(LLMError):
-    """finish_reason = length: the reply hit `max_tokens`, so it cannot be trusted as complete. Not retried, because
-    the same request would be cut in the same place."""
+    """finish_reason = length: بلغ الرد حد `max_tokens`، فلا يمكن اعتباره كاملاً. لا تُعاد المحاولة، لأن الطلب نفسه
+    سيُقطع في الموضع نفسه.
+    """
 
     kind = "truncated"
 
 
 class LLMResponseError(LLMError):
-    """HTTP 200 with a body that cannot be read."""
+    """استجابة HTTP 200 بجسم لا يمكن قراءته."""
 
     kind = "bad_response"
 
 
-# ---------- results ----------
+# ---------- النتائج ----------
 
 @dataclass
 class Usage:
-    """The tokens of one call, as Groq reports them; usages add up with `+`."""
+    """رموز (tokens) استدعاء واحد كما يبلّغ عنها Groq، ويمكن جمعها بالعامل `+`."""
     prompt_tokens: int = 0
     completion_tokens: int = 0
     reasoning_tokens: int = 0
-    cached_tokens: int = 0  # part of prompt_tokens: read from Groq's prompt cache
+    cached_tokens: int = 0  # جزء من prompt_tokens: قُرئ من ذاكرة Groq المؤقتة للـ prompt
 
     @property
     def total_tokens(self) -> int:
-        """Prompt plus completion tokens (the reasoning tokens are part of the completion)."""
+        """رموز الـ prompt مع رموز الرد (رموز التفكير (reasoning) جزء من رموز الرد)."""
         return self.prompt_tokens + self.completion_tokens
 
     def __add__(self, other: "Usage") -> "Usage":
@@ -116,7 +121,7 @@ class Usage:
 
     @classmethod
     def from_api(cls, usage: dict | None) -> "Usage":
-        """Reads Groq's `usage` object; missing fields count as 0."""
+        """تقرأ كائن `usage` من Groq، والحقول الناقصة تُحسب 0."""
         usage = usage or {}
         completion = usage.get("completion_tokens_details") or {}
         prompt = usage.get("prompt_tokens_details") or {}
@@ -124,58 +129,60 @@ class Usage:
                    completion.get("reasoning_tokens") or 0, prompt.get("cached_tokens") or 0)
 
     def as_dict(self) -> dict:
-        """The usage as stored in tool results and reports, with its total."""
+        """الاستهلاك مع مجموعه، كما يُحفظ في نتائج الأدوات والتقارير."""
         return {"prompt": self.prompt_tokens, "completion": self.completion_tokens,
                 "reasoning": self.reasoning_tokens, "cached": self.cached_tokens, "total": self.total_tokens}
 
 
 @dataclass
 class ToolCall:
-    """One tool call of the model. `arguments` is None when they are not a JSON object, and `error` then says why;
-    `raw_arguments` keeps the text as sent."""
+    """استدعاء أداة واحد من النموذج. تكون `arguments` فارغة (None) إذا لم تكن كائن JSON، ويقول `error` عندها السبب،
+    وتحفظ `raw_arguments` النص كما أُرسل.
+    """
     id: str
     name: str
-    arguments: dict | None  # None when the model's arguments are not a JSON object
+    arguments: dict | None  # None إذا لم تكن وسائط النموذج كائن JSON
     raw_arguments: str
     error: str | None = None
 
 
 @dataclass
 class Attempt:
-    """One HTTP attempt as reported to `on_attempt`, which the agent loop writes as a row of `llm_calls`."""
+    """محاولة HTTP واحدة كما يُبلَّغ عنها إلى `on_attempt`، وتكتبها حلقة الوكيل سطراً في `llm_calls`."""
     model: str
     attempt: int
-    status: str  # ok, empty, timeout, server_error, rate_limited, request_error, bad_response, truncated
+    status: str  # ok أو empty أو timeout أو server_error أو rate_limited أو request_error أو bad_response أو truncated
     http_status: int | None
     latency_ms: int
     usage: Usage | None = None
     error: str | None = None
-    waited_ms: int = 0  # time the limiter held the request back
-    retry_after: float | None = None  # from a 429
+    waited_ms: int = 0  # الزمن الذي أخّر فيه المحدِّد هذا الطلب
+    retry_after: float | None = None  # من خطأ 429
 
 
 @dataclass
 class LLMResponse:
-    """A successful reply: its text or tool calls, the usage and latency, the number of attempts it took, and the
-    assistant message to append to the conversation before the tool results."""
+    """رد ناجح: نصه أو استدعاءات أدواته، والاستهلاك والزمن، وعدد المحاولات التي احتاجها، ورسالة المساعد التي تُضاف إلى
+    المحادثة قبل نتائج الأدوات.
+    """
     model: str
     content: str | None
     tool_calls: list[ToolCall]
     usage: Usage
     latency_ms: int
     attempts: int
-    assistant_message: dict  # to append to the conversation before the tool results
+    assistant_message: dict  # تُضاف إلى المحادثة قبل نتائج الأدوات
     finish_reason: str | None = None
-    empty_details: dict | None = None  # set when the reply has no content and no tool call
+    empty_details: dict | None = None  # يُملأ إذا لم يكن في الرد نص ولا استدعاء أداة
 
 
-# ---------- rate limiting ----------
+# ---------- حد المعدل (rate limiting) ----------
 
 _DURATION = re.compile(r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$")
 
 
 def parse_duration(value: str | None) -> float | None:
-    """Groq's reset values ('2.25s', '1m26.4s', '7.66ms') or retry-after seconds → seconds."""
+    """قيم إعادة التعيين من Groq ('2.25s' و'1m26.4s' و'7.66ms') أو ثواني retry-after، محوَّلة إلى ثوانٍ."""
     if not value:
         return None
     try:
@@ -190,13 +197,13 @@ def parse_duration(value: str | None) -> float | None:
 
 
 class RateLimiter:
-    """Keeps one model under its tokens-per-minute limit, with as little waiting as possible.
+    """يبقي نموذجاً واحداً تحت حد الرموز في الدقيقة، بأقل انتظار ممكن.
 
-    - After each response, `x-ratelimit-remaining-tokens` gives the free budget; Groq refills it
-      continuously at about limit/60 tokens a second, so a request waits only for the missing part.
-    - Before any header is seen, a rolling 60 s window of the limiter's own usage is used.
-    - Prompt estimates are calibrated per model: a moving average of actual ÷ estimated tokens, plus a
-      small safety margin, because the raw estimate overshot by about 1.7× in step 5a.
+    - بعد كل استجابة تعطي `x-ratelimit-remaining-tokens` الرصيد المتاح، ويعيد Groq ملأه باستمرار بنحو limit/60
+      رمزاً في الثانية، فلا ينتظر الطلب إلا الجزء الناقص.
+    - قبل وصول أول ترويسة تُستعمل نافذة متحركة من 60 ثانية لاستهلاك المحدِّد نفسه.
+    - يُعايَر تقدير الـ prompt لكل نموذج: متوسط متحرك لنسبة الرموز الفعلية إلى المقدَّرة مع هامش أمان صغير، لأن
+      التقدير الخام زاد على الحقيقة بنحو 1.7 مرة في الخطوة 5a.
     """
 
     def __init__(self, tokens_per_minute: int = 8000, window: float = 60.0,
@@ -206,22 +213,22 @@ class RateLimiter:
         self.window = window
         self.margin = margin
         self.smoothing = smoothing
-        self.ratio = 1.0  # moving average of actual / raw estimate
+        self.ratio = 1.0  # متوسط متحرك لنسبة الفعلي إلى التقدير الخام
         self.observations = 0
         self._clock = clock
         self._sleep = sleep
         self._lock = threading.Lock()
-        self._events: deque[list] = deque()  # [timestamp, tokens, seconds waited], used until the first headers
-        self._budget: float | None = None  # free tokens at _budget_at, from the headers
+        self._events: deque[list] = deque()  # [الوقت، الرموز، ثواني الانتظار]، تُستعمل إلى أن تصل أول ترويسات
+        self._budget: float | None = None  # الرموز المتاحة عند _budget_at، من الترويسات
         self._budget_at = 0.0
         self.waited_total = 0.0
 
     def calibrate(self, raw_estimate: int) -> int:
-        """The raw prompt estimate corrected by the observed ratio, plus the safety margin."""
+        """تقدير الـ prompt الخام مصححاً بالنسبة الملاحظة، مع هامش الأمان."""
         return int(raw_estimate * self.ratio * (1 + self.margin)) + 1
 
     def observe(self, raw_estimate: int, actual_tokens: int) -> None:
-        """Moves the ratio towards actual ÷ estimated prompt tokens of one response (never below 0.1)."""
+        """تحرّك النسبة نحو نسبة الرموز الفعلية إلى المقدَّرة في استجابة واحدة (ولا تنزل تحت 0.1)."""
         if raw_estimate <= 0 or actual_tokens <= 0:
             return
         ratio = actual_tokens / raw_estimate
@@ -239,7 +246,7 @@ class RateLimiter:
         return min(self.limit, self._budget + (now - self._budget_at) * self.limit / self.window)
 
     def _delay(self, now: float, estimate: int) -> float:
-        """Seconds until `estimate` tokens fit, or 0 after reserving them from the budget."""
+        """الثواني الباقية حتى تتسع الميزانية لـ `estimate` رمزاً، أو 0 بعد حجزها منها."""
         needed = min(estimate, self.limit)
         if self._budget is not None:
             available = self._available(now)
@@ -252,8 +259,9 @@ class RateLimiter:
         return max(self._events[0][0] + self.window - now, 0.05)
 
     def acquire(self, estimate: int) -> list:
-        """Wait until `estimate` tokens fit, then reserve them. Returns the reservation for `settle`;
-        its third item is the time this request waited."""
+        """تنتظر حتى تتسع الميزانية لـ `estimate` رمزاً ثم تحجزها. تعيد الحجز لتستعمله `settle`، وعنصره الثالث هو
+        الزمن الذي انتظره هذا الطلب.
+        """
         waited = 0.0
         while True:
             with self._lock:
@@ -264,16 +272,17 @@ class RateLimiter:
                     self._events.append(event)
                     return event
                 self.waited_total += delay
+            # النوم خارج القفل: يستطيع طلب أصغر أن يمر في هذه الأثناء.
             self._sleep(delay)
             waited += delay
 
     @staticmethod
     def settle(event: list, tokens: int) -> None:
-        """Replace the reservation with the tokens actually used."""
+        """تضع مكان الحجز الرموز المستهلكة فعلاً."""
         event[1] = tokens
 
     def update(self, headers: httpx.Headers | dict) -> None:
-        """Reads the limit and the remaining tokens from a response's `x-ratelimit-*` headers."""
+        """تقرأ الحد والرموز الباقية من ترويسات `x-ratelimit-*` في الاستجابة."""
         limit = headers.get("x-ratelimit-limit-tokens")
         remaining = headers.get("x-ratelimit-remaining-tokens")
         with self._lock:
@@ -284,11 +293,11 @@ class RateLimiter:
 
 
 def estimate_prompt_tokens(messages: Any, tools: Any = None) -> int:
-    """Rough size: about 3 characters per token."""
+    """حجم تقريبي: نحو 3 محارف لكل رمز."""
     return len(json.dumps([messages, tools], ensure_ascii=False)) // 3
 
 
-# ---------- JSON fallback (TOOL_MODE=json) ----------
+# ---------- بديل JSON (TOOL_MODE=json) ----------
 
 JSON_MODE_INSTRUCTIONS = (
     "Tools are described below as JSON schemas. Answer with one JSON object only: either "
@@ -370,7 +379,7 @@ def _json_mode_message(message: dict) -> tuple[str | None, list[ToolCall], dict]
     return None, calls, {"role": "assistant", "content": None, "tool_calls": wire}
 
 
-# ---------- client ----------
+# ---------- العميل ----------
 
 def _error_code(response: httpx.Response) -> str | None:
     try:
@@ -380,7 +389,7 @@ def _error_code(response: httpx.Response) -> str | None:
 
 
 def _empty_details(choice: dict) -> dict:
-    """What can still explain an empty reply. `unexpected_fields` shows text sent where the client does not look."""
+    """ما قد يفسّر رداً فارغاً. يُظهر `unexpected_fields` نصاً أُرسل في موضع لا ينظر فيه العميل."""
     message = choice["message"]
     return {"finish_reason": choice.get("finish_reason"), "content_length": len(message.get("content") or ""),
             "reasoning_length": len(message.get("reasoning") or ""),
@@ -388,7 +397,7 @@ def _empty_details(choice: dict) -> dict:
 
 
 def _rate_limit_text(response: httpx.Response) -> str:
-    """The error and all the response headers, so that the reason of a 429 can be read later."""
+    """الخطأ وكل ترويسات الاستجابة، حتى يمكن قراءة سبب 429 لاحقاً."""
     headers = {k: v for k, v in response.headers.items() if k.lower() not in _PRIVATE_HEADERS}
     return f"{_error_text(response)} | headers: {json.dumps(headers, ensure_ascii=False)}"
 
@@ -402,11 +411,11 @@ def _error_text(response: httpx.Response) -> str:
 
 
 class GroqClient:
-    """The one HTTP client for Groq's chat completions (OpenAI-compatible), with a rate limiter per model.
+    """عميل HTTP الوحيد لمحادثات Groq (متوافق مع واجهة OpenAI)، مع محدِّد معدل لكل نموذج.
 
-    `tool_mode` "native" sends the schemas as `tools`; "json" puts them in the system prompt and reads a JSON answer.
-    `clock`, `sleep`, `jitter` and `transport` are replaced in the tests, so that no test waits or reaches the network.
-    Raises ValueError for an unknown tool mode.
+    القيمة "native" في `tool_mode` ترسل المخططات في `tools`، والقيمة "json" تضعها في الـ system prompt وتقرأ جواباً
+    بصيغة JSON. تستبدل الاختبارات `clock` و`sleep` و`jitter` و`transport`، فلا ينتظر أي اختبار ولا يصل إلى الشبكة.
+    نمط أدوات غير معروف يرمي ValueError.
     """
     def __init__(
         self,
@@ -444,7 +453,7 @@ class GroqClient:
 
     @classmethod
     def from_settings(cls, settings: Any, **overrides: Any) -> "GroqClient":
-        """A client with the LLM options of the settings (§6.3); LLMRequestError when GROQ_API_KEY is not set."""
+        """عميل بخيارات النموذج من الإعدادات (§6.3)، ويرمي LLMRequestError إذا لم يُضبط GROQ_API_KEY."""
         if not settings.groq_key_present:
             raise LLMRequestError("GROQ_API_KEY is not set")
         options = {"timeout": settings.llm_timeout, "reasoning_effort": settings.reasoning_effort,
@@ -452,7 +461,7 @@ class GroqClient:
         return cls(settings.groq_api_key.get_secret_value(), **options)
 
     def limiter(self, model: str) -> RateLimiter:
-        """The rate limiter of `model`, created on first use."""
+        """محدِّد المعدل للنموذج `model`، ويُنشأ عند أول استعمال."""
         with self._limiters_lock:
             if model not in self.limiters:
                 self.limiters[model] = RateLimiter(self.tokens_per_minute, clock=self._clock, sleep=self._sleep)
@@ -486,13 +495,17 @@ class GroqClient:
         temperature: float = 0.0,
         reasoning_effort: str | None = _UNSET,
     ) -> LLMResponse:
-        """One chat completion with up to `max_retries` + 1 attempts.
+        """طلب محادثة واحد، بعدد محاولات يصل إلى `max_retries` + 1.
 
-        Each attempt first waits for the limiter, then posts. A 200 with a complete reply is returned; a reply cut at
-        `max_tokens` raises LLMTruncatedError. Timeouts, connection errors, 5xx and 429 are retried after the backoff
-        (1, 2, 4 s plus jitter) or the 429's retry-after; other 4xx are raised at once (LLMToolValidationError for
-        Groq's tool_use_failed). Every attempt, failed or not, is reported to `on_attempt`. `reasoning_effort` defaults
-        to the client's; pass None to leave it out. Raises an LLMError after the last attempt; never returns None.
+        تنتظر كل محاولة المحدِّد أولاً ثم ترسل. ثم حسب الاستجابة:
+        - 200 برد كامل: يُعاد الرد.
+        - رد مقطوع عند `max_tokens`: يُرمى LLMTruncatedError.
+        - انتهاء مهلة أو خطأ اتصال أو 5xx أو 429: محاولة جديدة بعد الانتظار المتضاعف (1 ثم 2 ثم 4 ثوانٍ مع زيادة
+          عشوائية)، أو بعد retry-after في حالة 429.
+        - أي 4xx آخر: يُرمى فوراً (وLLMToolValidationError عند tool_use_failed من Groq).
+
+        كل محاولة، فاشلة أو ناجحة، يُبلَّغ عنها إلى `on_attempt`. القيمة الافتراضية لـ `reasoning_effort` هي قيمة
+        العميل، ومرّر None لحذفها من الطلب. ترمي LLMError بعد آخر محاولة، ولا تعيد None أبداً.
         """
         effort = self.reasoning_effort if reasoning_effort is _UNSET else reasoning_effort
         payload = self._payload(model, messages, tools or [], temperature, effort)
@@ -545,13 +558,14 @@ class GroqClient:
                     error = LLMRequestError(_error_text(response), response.status_code)
 
             latency_ms = int((self._clock() - started) * 1000)
-            # With no usage reported: no response or a 429 cost nothing, but a request the server answered may have used
-            # tokens, so its whole estimate stays reserved to keep under the minute's limit.
+            # عندما لا يُبلَّغ عن استهلاك: غياب الاستجابة أو 429 لا يكلّف شيئاً. أما طلب أجاب عنه الخادم فربما استهلك
+            # رموزاً، فيبقى تقديره كله محجوزاً حتى نظل تحت حد الدقيقة.
             if usage is None:
                 limiter.settle(reservation, 0 if response is None or response.status_code == 429 else estimate)
             if on_attempt:
                 on_attempt(Attempt(model, attempt, error.kind, error.http_status, latency_ms, usage, str(error),
                                    waited_ms=waited_ms, retry_after=wait))
+            # هنا يُتخذ قرار الإعادة: الخطأ الدائم أو آخر محاولة يُرمى، وكذلك retry-after الطويلة لأنها الحصة اليومية.
             if not error.retryable or attempt > self.max_retries:
                 raise error
             if wait is not None and wait > self.max_retry_wait:
@@ -569,5 +583,5 @@ class GroqClient:
                            choice.get("finish_reason"), empty)
 
     def close(self) -> None:
-        """Closes the HTTP connection pool."""
+        """تغلق مجمّع اتصالات HTTP."""
         self._http.close()

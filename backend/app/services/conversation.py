@@ -1,8 +1,8 @@
-"""The member's conversation as GET /messages returns it (§8, step 8b decision B).
+"""محادثة العضو كما يعيدها GET /messages (§8، القرار B في الخطوة 8b).
 
-Each assistant message carries what /chat returned with it: `steps`, `alerts` and `pending_action`. Nothing extra is
-stored for this. They are rebuilt from `tool_log` and `pending_actions`, whose `message_id` is the member's message
-just before the reply. A pending action shows its current state, so an old card shows its outcome, not its buttons.
+تحمل كل رسالة من المساعد ما أعاده /chat معها: `steps` و`alerts` و`pending_action`. لا يُخزَّن لهذا شيء إضافي، بل
+يُعاد بناؤه من `tool_log` و`pending_actions`، و`message_id` فيهما هو رقم رسالة العضو التي تسبق الرد مباشرة. وتظهر
+العملية المعلّقة بحالتها الحالية، فتعرض البطاقة القديمة نتيجتها لا أزرارها.
 """
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,13 +10,15 @@ from sqlalchemy.orm import Session
 from app.agent.context import ToolContext
 from app.db.models import Message, PendingAction, ToolLog, utcnow
 
-# The server's own checks in tool_log: /chat does not list them as steps either.
+# فحوص الخادم نفسه في tool_log: لا يعرضها /chat ضمن الخطوات أيضاً.
 INTERNAL_ROWS = frozenset({"year_corrected", "grounding", "grounding_repair"})
 PENDING_KEYS = ("confirmation_id", "action", "expense", "changes")
 
 
 def _status(row: ToolLog) -> str:
-    """The code /chat shows: tool_log folds a few codes together (missing_fields → invalid_args), the result does not."""
+    """الرمز الذي يعرضه /chat: يجمع tool_log بعض الرموز معاً (missing_fields تصير invalid_args)، أما النتيجة المحفوظة
+    فلا.
+    """
     result = row.result
     if isinstance(result, dict) and result.get("ok") is False and isinstance(result.get("error"), dict):
         return result["error"].get("code", row.status)
@@ -24,7 +26,7 @@ def _status(row: ToolLog) -> str:
 
 
 def _action_status(action: PendingAction | None) -> str:
-    """A pending action past its time is shown as expired; the row itself changes only when someone answers it."""
+    """العملية المعلّقة التي مضى وقتها تظهر منتهية، أما السطر نفسه فلا يتغير إلا حين يجيب عنها أحد."""
     if action is None:
         return "expired"
     if action.status == "pending" and action.expires_at <= utcnow():
@@ -63,11 +65,11 @@ def _turn_details(session: Session, ctx: ToolContext, user_ids: set[int]) -> dic
 
 
 def recent_conversation(session: Session, ctx: ToolContext, limit: int) -> list[dict]:
-    """The caller's own last `limit` messages, oldest first. Never another member's, steps included."""
+    """آخر `limit` رسالة للسائل نفسه، من الأقدم إلى الأحدث. ولا شيء لعضو آخر أبداً، ولا خطواته."""
     own = (Message.family_id == ctx.family_id, Message.member_id == ctx.member_id)
     rows = list(reversed(session.scalars(select(Message).where(*own).order_by(Message.id.desc()).limit(limit)).all()))
 
-    # The member's message before each reply; the first reply of the window may answer a message outside it.
+    # رسالة العضو التي تسبق كل رد. قد يكون أول رد في النافذة جواباً عن رسالة خارجها.
     asked_by: dict[int, int] = {}
     previous = None
     if rows and rows[0].role == "assistant":

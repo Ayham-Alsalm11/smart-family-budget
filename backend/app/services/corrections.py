@@ -1,13 +1,23 @@
-"""Correction memory (§6.7, RQ3): recording a correction and retrieving similar past ones.
+"""ذاكرة التصحيحات (§6.7، RQ3): تسجيل التصحيح، واسترجاع التصحيحات السابقة المشابهة.
 
-A correction is recorded when an expense the agent created is changed in a decisive field (category, amount,
-currency or date), through chat after the confirmation or through PATCH: both run `services.expenses.update_expense`,
-which calls `record_edit` here. The RQ3 runner records its simulated corrections through `record_correction` too, so
-the rows and the vectors have one shape whatever made them.
+لماذا؟ لكل عائلة عاداتها في التصنيف: قد تعدّ القهوة في الكافيه «أكل وشرب» لا «ترفيه». لا نعيد تدريب النموذج، بل
+نتذكر تصحيح العائلة ونضعه مثالاً في الـ prompt عندما تصل رسالة مشابهة.
 
-Each correction is a row in `corrections` and a vector of its message in the Chroma collection `corrections`
-(cosine). Retrieval returns the closest `CORRECTIONS_K` under `max_distance`, scoped like every other query (§5): a
-manager sees the family's corrections, a member only their own, because a message can reveal another member's expense.
+متى يُسجَّل التصحيح؟ عندما يتغير حقل حاسم (الفئة أو المبلغ أو العملة أو التاريخ) في مصروف أضافه الوكيل، من المحادثة
+بعد التأكيد أو من PATCH. كلا الطريقين يستدعي `services.expenses.update_expense`، وهي تستدعي `record_edit` هنا، فلا
+يمكن أن ينساه أحدهما. ويسجّل برنامج RQ3 تصحيحاته المحاكاة عبر `record_correction` أيضاً، فيكون للأسطر والمتجهات شكل
+واحد أياً كان مصدرها.
+
+كيف يُخزَّن؟ سطر في جدول `corrections`، ومتجه لنص الرسالة في مجموعة Chroma المسماة `corrections` (مسافة cosine).
+
+كيف يُسترجع؟ في بداية كل دور تأخذ الحلقة أقرب تصحيحات إلى الرسالة الجديدة، بشرطين:
+- `CORRECTIONS_K` = 3 على الأكثر: كل مثال يكلّف نحو 50 رمزاً في كل طلب من الدور (§6.7).
+- المسافة لا تزيد على `max_distance` (الإعداد CORRECTIONS_MAX_DISTANCE = 0.54). اختيرت القيمة على قسم التطوير (dev)
+  وحده، بإعادة تمثيل الاسترجاع بلا نموذج لغوي (eval/tune_corrections.py): أصغر حد يبلغ أعلى عدد من خطوات العادات
+  التي وصلها تصحيح من عادتها، وهو 8 من 12. ولم يُلمس قسم الاختبار.
+
+الخصوصية: النطاق مثل كل استعلام آخر (§5). يرى المسؤول تصحيحات العائلة، والعضو تصحيحاته وحده، لأن نص الرسالة قد يكشف
+مصروف عضو آخر.
 """
 import logging
 from dataclasses import dataclass
@@ -28,7 +38,7 @@ CORRECTIONS_K = 3
 
 
 def _plain(value: Any) -> Any:
-    """JSON-friendly values for the JSON columns and the Chroma metadata (Decimal and date are neither)."""
+    """قيم تناسب JSON لأعمدة JSON ولبيانات Chroma الوصفية (لا يقبلان Decimal ولا date)."""
     if isinstance(value, Decimal):
         return int(value) if value == value.to_integral_value() else float(value)
     if isinstance(value, date):
@@ -37,14 +47,12 @@ def _plain(value: Any) -> Any:
 
 
 def call_values(category: str, amount: Any, currency: str, day: Any) -> dict[str, Any]:
-    """The four decisive fields of an add_expense call as JSON-friendly values: the shape of `wrong_call` and
-    `corrected_call`."""
+    """الحقول الحاسمة الأربعة من استدعاء add_expense بقيم تناسب JSON: شكل `wrong_call` و`corrected_call`."""
     return {"category": category, "amount": _plain(amount), "currency": currency, "date": _plain(day)}
 
 
 def changed_fields(wrong: dict[str, Any], corrected: dict[str, Any]) -> list[str]:
-    """The decisive fields (category, amount, currency, date) whose values differ between the two calls, in that
-    order."""
+    """الحقول الحاسمة (الفئة والمبلغ والعملة والتاريخ) التي تختلف قيمها بين الاستدعاءين، بهذا الترتيب."""
     return [name for name in DECISIVE_FIELDS if wrong.get(name) != corrected.get(name)]
 
 
@@ -59,8 +67,9 @@ def record_correction(
     embedder: Any = None,
     vector_store: Any = None,
 ) -> Correction:
-    """Store one correction and mirror its message in Chroma. A failed embedding is logged and the row stays: the
-    correction then simply cannot be retrieved, and the edit that caused it is not undone."""
+    """تخزّن تصحيحاً واحداً وتنسخ رسالته إلى Chroma. فشل التضمين يُسجَّل في السجل ويبقى السطر: لا يمكن استرجاع هذا
+    التصحيح عندها، لكن التعديل الذي سببه لا يُلغى.
+    """
     row = Correction(family_id=family_id, member_id=member_id, message=message,
                      wrong_call={k: _plain(v) for k, v in wrong_call.items()},
                      corrected_call={k: _plain(v) for k, v in corrected_call.items()})
@@ -80,16 +89,15 @@ def record_correction(
 
 def record_edit(session: Session, expense: Any, before: dict[str, Any], embedder: Any = None,
                 vector_store: Any = None) -> Correction | None:
-    """Called by update_expense after it saved `expense`. Records a correction only for an expense the agent created,
-    with its original message, and only when a decisive field changed: a new description alone teaches nothing about
-    how the agent reads a message."""
+    """تستدعيها update_expense بعد أن تحفظ `expense`. تسجّل تصحيحاً فقط لمصروف أضافه الوكيل ومعه رسالته الأصلية، وفقط
+    إذا تغير حقل حاسم: الوصف الجديد وحده لا يعلّم شيئاً عن طريقة قراءة الوكيل للرسالة.
+    """
     if not expense.created_by_agent or not (expense.source_text or "").strip():
         return None
     after = call_values(expense.category.name_ar, expense.amount, expense.currency, expense.expense_date)
     if not changed_fields(before, after):
         return None
-    # member_id is the author of the message (the expense's owner), not the editor: the privacy rule is about whose
-    # words the message holds.
+    # member_id هو كاتب الرسالة (صاحب المصروف)، لا من عدّلها: قاعدة الخصوصية تتعلق بصاحب الكلام الذي في الرسالة.
     return record_correction(session, family_id=expense.family_id, member_id=expense.member_id,
                              message=expense.source_text, wrong_call=before, corrected_call=after,
                              embedder=embedder, vector_store=vector_store)
@@ -97,19 +105,20 @@ def record_edit(session: Session, expense: Any, before: dict[str, Any], embedder
 
 @dataclass(frozen=True)
 class Retrieved:
-    """One retrieved correction and its cosine distance to the new message."""
+    """تصحيح مسترجع واحد، مع مسافة cosine بينه وبين الرسالة الجديدة."""
     correction: Correction
     distance: float
 
     @property
     def line(self) -> str:
-        """The correction as one line of the system prompt (`example_line`)."""
+        """التصحيح على شكل سطر واحد في الـ system prompt (`example_line`)."""
         return example_line(self.correction)
 
 
 def example_line(correction: Correction) -> str:
-    """One short line per correction, to keep the prompt cheap (§9.5): «message» → the corrected fields (not the old).
-    A wrong call without the field (in RQ3, the model asked or called another tool) shows the category alone."""
+    """سطر قصير لكل تصحيح، ليبقى الـ prompt رخيصاً (§9.5): «الرسالة» ← الحقول المصححة (لا القديمة). إذا خلا الاستدعاء
+    الخاطئ من الحقل (في RQ3، سأل النموذج أو استدعى أداة أخرى) تظهر الفئة وحدها.
+    """
     wrong, right = correction.wrong_call, correction.corrected_call
     fields = [name for name in DECISIVE_FIELDS if name in wrong and wrong[name] != right.get(name)] or ["category"]
     parts = [f"{name}: {right.get(name)}" + (f" (not {wrong[name]})" if wrong.get(name) is not None else "")
@@ -119,8 +128,9 @@ def example_line(correction: Correction) -> str:
 
 def similar_corrections(session: Session, ctx: ToolContext, message: str, embedder: Any, vector_store: Any,
                         max_distance: float, k: int = CORRECTIONS_K) -> list[Retrieved]:
-    """The closest `k` corrections under `max_distance`, nearest first, within the caller's scope. Never raises: the
-    memory is an aid, and a turn must not fail because Ollama or ChromaDB is down."""
+    """أقرب `k` تصحيحات تحت `max_distance`، الأقرب أولاً، ضمن نطاق السائل. لا ترمي خطأ أبداً: الذاكرة عون إضافي، ويجب
+    ألا يفشل الدور لأن Ollama أو ChromaDB متوقف.
+    """
     if embedder is None or vector_store is None:
         return []
     try:
@@ -133,7 +143,7 @@ def similar_corrections(session: Session, ctx: ToolContext, message: str, embedd
         if hit["distance"] is None or hit["distance"] > max_distance:
             continue
         row = session.get(Correction, int(hit["metadata"]["correction_id"]))
-        # Checked again in SQL, so that the scope never depends on the vector store's filter alone.
+        # يُعاد فحص النطاق في SQL، حتى لا يعتمد أبداً على مرشح مخزن المتجهات وحده.
         if row is None or row.family_id != ctx.family_id or (not ctx.is_manager and row.member_id != ctx.member_id):
             continue
         found.append(Retrieved(row, float(hit["distance"])))

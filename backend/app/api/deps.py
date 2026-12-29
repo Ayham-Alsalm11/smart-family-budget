@@ -1,27 +1,27 @@
-"""Shared pieces of the routers (§8): id types, and the search services for the current request.
+"""أجزاء مشتركة بين المسارات (§8): أنواع الأرقام المعرِّفة (ids)، وخدمات البحث للطلب الحالي.
 
-Route functions have no return annotation on purpose: with `-> dict`, FastAPI would send Decimal money values as
-strings instead of numbers.
+لا يُكتب نوع الإرجاع لدوال المسارات عن قصد: مع `-> dict` يرسل FastAPI المبالغ من نوع Decimal نصوصاً لا أرقاماً.
 """
 from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import Depends, Path, Request
 
-MAX_ID = 2 ** 63 - 1  # SQLite's INTEGER; a larger number would fail in the driver instead of returning 404
+MAX_ID = 2 ** 63 - 1  # حد INTEGER في SQLite. الرقم الأكبر يفشل في برنامج التشغيل (driver) بدل أن يعطي 404
 ResourceId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
 @dataclass(frozen=True)
 class Rag:
-    """The embedder and vector store for one request; both None when either service is down."""
+    """المُضمِّن (embedder) ومخزن المتجهات لطلب واحد، وكلاهما None إذا كانت إحدى الخدمتين متوقفة."""
     embedder: Any = None
     vector_store: Any = None
 
 
 def get_rag(request: Request) -> Rag:
-    """Checked on every call (A4). When Ollama or ChromaDB is down the expense is still recorded, and
-    `search_expenses` answers not_available."""
+    """يُفحص في كل استدعاء (A4). إذا كان Ollama أو ChromaDB متوقفاً يُسجَّل المصروف مع ذلك، وتجيب `search_expenses` بـ
+    not_available.
+    """
     state = request.app.state
     if not state.embedder.status()["ok"]:
         return Rag()

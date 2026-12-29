@@ -1,4 +1,4 @@
-"""Engine and session factory for SQLite (§4)."""
+"""المحرك (engine) ومصنع الجلسات لـ SQLite (§4)."""
 from pathlib import Path
 
 from sqlalchemy import Engine, create_engine, event
@@ -10,8 +10,9 @@ _SQLITE_PREFIX = "sqlite:///"
 
 
 def make_engine(url: str) -> Engine:
-    """An engine for `url`. For SQLite it creates the file's folder, allows use from FastAPI's threads, and turns on
-    foreign keys on every connection (SQLite leaves them off)."""
+    """محرك للعنوان `url`. في حالة SQLite ينشئ مجلد الملف، ويسمح بالاستعمال من خيوط (threads) FastAPI، ويفعّل المفاتيح
+    الأجنبية في كل اتصال (SQLite يتركها مطفأة).
+    """
     if not url.startswith(_SQLITE_PREFIX):
         return create_engine(url)
 
@@ -30,10 +31,10 @@ def make_engine(url: str) -> Engine:
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
-    """Sessions whose objects stay readable after a commit (`expire_on_commit=False`)."""
+    """جلسات تبقى كائناتها قابلة للقراءة بعد commit (`expire_on_commit=False`)."""
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def init_db(engine: Engine) -> None:
-    """Creates the tables that do not exist yet; existing ones are not changed (there are no migrations)."""
+    """تنشئ الجداول غير الموجودة، ولا تغيّر الموجودة (لا يوجد نظام ترحيل (migrations))."""
     Base.metadata.create_all(engine)

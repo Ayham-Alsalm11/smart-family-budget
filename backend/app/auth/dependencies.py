@@ -1,7 +1,8 @@
-"""FastAPI dependencies (§5, §6.2): the database session, the current member and the ToolContext.
+"""اعتماديات (dependencies) FastAPI (§5 و§6.2): جلسة قاعدة البيانات، والعضو الحالي، وToolContext.
 
-The context comes only from the token and the database (D7). No request body or query can set the family,
-the member or the role.
+لماذا هنا؟ هذا هو الموضع الوحيد الذي تتحدد فيه هوية السائل، قبل أن يبدأ الوكيل. يأتي السياق من رمز الدخول ومن قاعدة
+البيانات فقط (D7): لا يستطيع جسم الطلب ولا عنوانه، ولا النموذج، أن يحدد العائلة أو العضو أو الدور. ومن هنا يمر
+ToolContext إلى طبقة الخدمات، وهي التي تطبق الصلاحيات عليه.
 """
 from collections.abc import Iterator
 from typing import Annotated
@@ -20,12 +21,12 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
-    """The settings the app was created with (tests pass their own to `create_app`)."""
+    """الإعدادات التي أُنشئ بها التطبيق (تمرر الاختبارات إعداداتها إلى `create_app`)."""
     return request.app.state.settings
 
 
 def get_session(request: Request) -> Iterator[Session]:
-    """A database session for one request, closed when the request ends."""
+    """جلسة قاعدة بيانات لطلب واحد، تُغلق عند نهايته."""
     with request.app.state.session_factory() as session:
         yield session
 
@@ -35,7 +36,7 @@ DbSession = Annotated[Session, Depends(get_session)]
 
 
 def jwt_configured(settings: AppSettings) -> None:
-    """Login paths refuse to work without a usable JWT_SECRET, before they change anything."""
+    """ترفض مسارات الدخول العمل بلا JWT_SECRET صالح، قبل أن تغيّر أي شيء."""
     require_secret(settings)
 
 
@@ -44,10 +45,12 @@ def current_member(
     session: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Member:
-    """The member of the Bearer token. Raises AuthenticationError when there is no token, it is invalid or expired,
-    or its member no longer exists or is stopped."""
+    """العضو صاحب رمز الدخول (Bearer). ترمي AuthenticationError إذا لم يوجد رمز، أو كان غير صالح أو منتهياً، أو لم يعد
+    عضوه موجوداً أو أوقف حسابه.
+    """
     if credentials is None:
         raise AuthenticationError("سجّل الدخول أولاً.")
+    # يُقرأ العضو من قاعدة البيانات في كل طلب، فيسري إيقاف الحساب أو تغيير الدور فوراً، لا عند انتهاء الرمز.
     member = session.get(Member, read_token(settings, credentials.credentials))
     if member is None or not member.is_active:
         raise AuthenticationError(INVALID_TOKEN)
@@ -58,7 +61,7 @@ CurrentMember = Annotated[Member, Depends(current_member)]
 
 
 def tool_context(settings: AppSettings, member: CurrentMember) -> ToolContext:
-    """The ToolContext of the current member: family, id, role, today (AGENT_TODAY when set) and the chat model."""
+    """سياق ToolContext للعضو الحالي: العائلة والرقم والدور واليوم (AGENT_TODAY إن ضُبط) ونموذج المحادثة."""
     return ToolContext(family_id=member.family_id, member_id=member.id, role=member.role, today=settings.today(),
                        model=settings.model_id(settings.agent_model))
 

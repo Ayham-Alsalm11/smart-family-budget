@@ -1,7 +1,7 @@
-"""Budgets: the effective limit rule of §4, set_budget (managers) and check_budget.
+"""الميزانيات: قاعدة الحد الساري في §4، وset_budget (للمسؤولين)، وcheck_budget.
 
-Effective limit for category c in month m: the budgets row for (c, m); else the recurring row
-(month IS NULL); else monthly_income × budget_percent / 100 (the GP1 rule).
+الحد الساري للفئة c في الشهر m: سطر الميزانية لـ (c, m)؛ وإلا فالسطر المتكرر (month IS NULL)؛ وإلا monthly_income ×
+budget_percent / 100 (قاعدة مشروع التخرج 1).
 """
 from decimal import Decimal
 
@@ -21,7 +21,7 @@ PERCENT_STEP = Decimal("0.1")
 
 
 def effective_limit(session: Session, family: Family, category: Category, month: str) -> tuple[Decimal, str]:
-    """Returns (limit in base currency, source) with source ∈ {month, recurring, income_percent}."""
+    """تعيد (الحد بالعملة الأساسية، المصدر)، والمصدر أحد: month أو recurring أو income_percent."""
     query = select(Budget.monthly_limit).where(Budget.family_id == family.id, Budget.category_id == category.id)
     limit = session.scalar(query.where(Budget.month == month))
     if limit is not None:
@@ -33,7 +33,7 @@ def effective_limit(session: Session, family: Family, category: Category, month:
 
 
 def list_budgets(session: Session, ctx: ToolContext, month: str | None = None) -> dict:
-    """The effective limit of every category and where it comes from. Family level (§5)."""
+    """الحد الساري لكل فئة ومن أين أتى. على مستوى العائلة (§5)."""
     key = _month_of(ctx, month or "this_month")
     family = get_family(session, ctx)
     budgets = []
@@ -52,7 +52,7 @@ def set_budget(
     month: str | None = None,
     currency: str | None = None,
 ) -> dict:
-    """Managers only. Without `month` the limit is the recurring default for the category."""
+    """للمسؤولين فقط. من دون `month` يكون الحد هو المتكرر الافتراضي للفئة."""
     if not ctx.is_manager:
         raise ForbiddenError("only a manager can set budgets")
     family = get_family(session, ctx)
@@ -97,7 +97,7 @@ def _status(spent: Decimal, limit: Decimal) -> tuple[Decimal | None, str]:
 
 
 def budget_alerts(rows: list[dict]) -> list[dict]:
-    """The rows of `check_budget` at `warning` or `over`."""
+    """أسطر `check_budget` التي حالتها `warning` أو `over`."""
     return [{key: row[key] for key in ("category", "status", "spent", "limit", "percent_used")}
             for row in rows if row["status"] != "ok"]
 
@@ -109,7 +109,7 @@ def check_budget(
     category: str | None = None,
     period: str = "this_month",
 ) -> dict:
-    """Spent against the effective limit, per category (all categories when none is given). Family level (§5)."""
+    """المصروف مقابل الحد الساري لكل فئة (كل الفئات إذا لم تُحدَّد واحدة). على مستوى العائلة (§5)."""
     key = _month_of(ctx, period or "this_month")
     family = get_family(session, ctx)
     categories = [get_category(session, category)] if category else list(

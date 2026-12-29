@@ -1,8 +1,11 @@
-"""Conversation memory (§6.8) and the link between a clarification and its answer (§6.6).
+"""ذاكرة المحادثة (§6.8)، والربط بين سؤال التوضيح وجوابه (§6.6).
 
-The model sees the member's own recent messages, in time order, between the system prompt and the new message.
-Assistant messages carry their `tool_summary` in brackets, so that "امسح التاني" can be resolved to an expense id.
-The ids that reach the model this way are also what `known_expense_ids` accepts for an edit or a deletion (§6.5).
+لماذا؟ النموذج لا يتذكر شيئاً بين طلب وآخر. في مشروع التخرج 1 كانت كل رسالة مستقلة، فإذا سأل النظام عن المبلغ ضاع
+السياق عند وصول الجواب.
+
+أين تدخل؟ في بداية كل دور: يرى النموذج رسائل العضو الأخيرة نفسها، بترتيب الزمن، بين الـ system prompt والرسالة
+الجديدة. وتحمل رسائل المساعد ملخص أدواتها (tool_summary) بين قوسين، حتى يمكن ربط «امسح التاني» برقم مصروف. وهذه
+الأرقام نفسها هي ما تقبله known_expense_ids في التعديل والحذف (§6.5).
 """
 import re
 from datetime import timedelta
@@ -17,12 +20,14 @@ from app.llm.client import estimate_prompt_tokens
 MAX_REPLY_CHARS = 300
 LINK = " ← "
 _SUMMARY_ID = re.compile(r"#(\d+)")
-# Only a marked number is an id: a bare one in "امسح مصروف 5000" is an amount.
+# الرقم المعلَّم وحده رقم مصروف: الرقم المجرد في «امسح مصروف 5000» مبلغ.
 _NAMED_ID = re.compile(r"(?:#|رقم|\bid\b)\s*:?\s*(\d+)", re.IGNORECASE)
 
 
 def recent_messages(session: Session, ctx: ToolContext, count: int, hours: int) -> list[Message]:
-    """The member's last `count` messages of the last `hours` hours, oldest first. No other member's, ever."""
+    """آخر count رسالة للعضو خلال آخر hours ساعة، من الأقدم إلى الأحدث. ولا رسائل لأي عضو آخر أبداً، ولو كان السائل
+    مسؤول العائلة.
+    """
     if count <= 0:
         return []
     rows = session.scalars(
@@ -35,8 +40,9 @@ def recent_messages(session: Session, ctx: ToolContext, count: int, hours: int) 
 
 
 def _to_chat(row: Message) -> dict:
-    """One stored message as a chat message for the model. A long reply is cut to MAX_REPLY_CHARS, and the tool
-    summary is added in brackets, so that the model sees which expense ids the reply was about."""
+    """رسالة محفوظة على شكل رسالة محادثة للنموذج. يُقصّ الرد الطويل عند MAX_REPLY_CHARS، ويضاف ملخص الأدوات بين قوسين
+    حتى يرى النموذج أي المصاريف كان الرد عنها.
+    """
     if row.role == "user":
         return {"role": "user", "content": row.content}
     content = row.content
@@ -48,7 +54,9 @@ def _to_chat(row: Message) -> dict:
 
 
 def memory_for_model(history: list[Message], max_tokens: int) -> list[dict]:
-    """`history` as chat messages, without the oldest ones when they pass the rough token ceiling."""
+    """history على شكل رسائل محادثة، وتُحذف أقدمها إذا تجاوزت السقف التقريبي للرموز: كل طلب يدفع ثمن الذاكرة من حد
+    الرموز في الدقيقة.
+    """
     chat = [_to_chat(row) for row in history]
     while chat and estimate_prompt_tokens(chat) > max_tokens:
         chat.pop(0)
@@ -56,17 +64,19 @@ def memory_for_model(history: list[Message], max_tokens: int) -> list[dict]:
 
 
 def known_expense_ids(history: list[Message], memory: list[dict], message: str) -> set[int]:
-    """The ids the conversation has shown so far: in the summaries of the messages actually sent, and in the user's
-    own words. `memory` may be shorter than `history`, because the token ceiling drops the oldest messages."""
+    """أرقام المصاريف التي أظهرتها المحادثة حتى الآن: في ملخصات الرسائل المرسلة فعلاً، وفي كلام المستخدم نفسه. قد تكون
+    memory أقصر من history، لأن سقف الرموز يُسقط أقدم الرسائل.
+    """
     sent = history[-len(memory):] if memory else []
     ids = {int(found) for row in sent for found in _SUMMARY_ID.findall(row.tool_summary or "")}
     return ids | {int(found) for found in _NAMED_ID.findall(message)}
 
 
 def linked_source_text(history: list[Message], message: str) -> str:
-    """After a clarification: "<the original message> ← <the answer>", kept for the correction memory (§6.7).
+    """بعد سؤال التوضيح: "<الرسالة الأصلية> ← <الجواب>"، ويُحفظ لذاكرة التصحيحات (§6.7). الجواب وحده («لأبو أحمد») لا
+    يكفي لاحقاً للتعرف على رسالة مشابهة.
 
-    A second question in a row adds to the chain: "دفعت 50 ← لأبو أحمد ← كانت حق خضرا".
+    السؤال الثاني المتتالي يطيل السلسلة: «دفعت 50 ← لأبو أحمد ← كانت حق خضرا».
     """
     parts = [message]
     index = len(history) - 1

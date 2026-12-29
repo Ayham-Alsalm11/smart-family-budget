@@ -1,1 +1,1 @@
-"""Accounts security (§5): password hashing, JWT tokens and the FastAPI dependencies of the current member."""
+"""أمن الحسابات (§5): تجزئة (hashing) كلمات السر، ورموز JWT، واعتماديات FastAPI للعضو الحالي."""

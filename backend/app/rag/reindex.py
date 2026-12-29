@@ -1,11 +1,13 @@
 """Bring ChromaDB in line with the development database (§1, §4).
 
-    cd backend
-    .venv\\Scripts\\python -m app.rag.reindex          # embed the expenses that have no vector yet
-    .venv\\Scripts\\python -m app.rag.reindex --reset  # wipe the server's collections and embed every expense again
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__).
 
-Run it with --reset after every re-creation of backend/data/fba.db: the ChromaDB server keeps its data apart from
-the database, so old vectors would stay under ids that now mean other expenses. Needs ChromaDB and Ollama running.
+    cd backend
+    .venv\Scripts\python -m app.rag.reindex          # يضمّن المصاريف التي ليس لها متجه بعد
+    .venv\Scripts\python -m app.rag.reindex --reset  # يمسح مجموعتي الخادم ويضمّن كل المصاريف من جديد
+
+شغّله مع --reset بعد كل إعادة إنشاء لـ backend/data/fba.db: يحفظ خادم ChromaDB بياناته بمعزل عن قاعدة البيانات،
+فتبقى المتجهات القديمة تحت أرقام صارت تعني مصاريف أخرى. يحتاج إلى أن يكون ChromaDB وOllama يعملان.
 """
 import argparse
 import sys
@@ -22,7 +24,7 @@ from app.settings import get_settings
 
 
 def reindex(session: Session, embedder, store: ChromaVectorStore, reset: bool = False) -> dict:
-    """Returns how many vectors were removed, how many expenses exist and how many are stored now."""
+    """تعيد عدد المتجهات المحذوفة، وعدد المصاريف الموجودة، وعدد المخزَّن منها الآن."""
     removed = 0
     if reset:
         removed = store.reset_collections()
@@ -36,8 +38,9 @@ def reindex(session: Session, embedder, store: ChromaVectorStore, reset: bool = 
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line: stops before changing anything when Ollama is not ready, then embeds what is missing (after
-    wiping the collections with --reset). Returns 1 when expenses are still missing, else 0."""
+    """سطر الأوامر: يتوقف قبل أن يغيّر شيئاً إذا لم يكن Ollama جاهزاً، ثم يضمّن الناقص (بعد مسح المجموعتين مع
+    --reset). يعيد 1 إذا بقيت مصاريف ناقصة، وإلا 0.
+    """
     parser = argparse.ArgumentParser(prog="python -m app.rag.reindex", description=__doc__.splitlines()[0])
     parser.add_argument("--reset", action="store_true", help="wipe the ChromaDB collections first")
     args = parser.parse_args(argv)

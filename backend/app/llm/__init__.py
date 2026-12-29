@@ -1,1 +1,1 @@
-"""The LLM client (§6.3): Groq chat completions with retries and a rate limiter per model."""
+"""عميل النموذج اللغوي (§6.3): استدعاءات Groq مع إعادة المحاولة، ومحدِّد معدل (rate limiter) لكل نموذج."""

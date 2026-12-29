@@ -1,8 +1,9 @@
-"""Accounts: registration, invites, login with lockout, members and family settings (§5).
+"""الحسابات: التسجيل، والدعوات، والدخول مع قفل الحساب، والأعضاء وإعدادات العائلة (§5).
 
-Messages are in Arabic here because the API shows them to the user as they are. Steps that two requests could
-race on are written as a single conditional UPDATE, or checked after the change inside the same transaction:
-an invite is used once, and a family never loses its last active manager.
+الرسائل هنا بالعربية لأن الـ API يعرضها للمستخدم كما هي.
+
+الخطوات التي قد يتسابق عليها طلبان تُكتب أمر UPDATE واحداً مشروطاً، أو تُفحص بعد التغيير داخل المعاملة
+(transaction) نفسها: تُستعمل الدعوة مرة واحدة، ولا تفقد العائلة آخر مسؤول نشط فيها أبداً.
 """
 import math
 import re
@@ -27,15 +28,15 @@ USERNAME = re.compile(r"[a-zA-Z0-9_.]{3,30}")
 MAX_NAME = 50
 MAX_FAMILY_NAME = 100
 INVITE_CODE_LENGTH = 8
-INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0, O, 1, I or L
+INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # بلا 0 وO و1 وI وL لأنها تتشابه
 BAD_LOGIN = "اسم المستخدم أو كلمة المرور غير صحيحة."
 FAMILY_FIELDS = frozenset({"name", "monthly_income", "base_currency", "usd_rate"})
 
 
-# ---------- validation ----------
+# ---------- التحقق من المدخلات ----------
 
 def normalise_username(username: str) -> str:
-    """The username in lower case; ValidationError unless it is 3–30 English letters, digits, _ or '.'."""
+    """اسم المستخدم بأحرف صغيرة. ترمي ValidationError ما لم يكن من 3 إلى 30 محرفاً: أحرف إنكليزية وأرقام و_ و '.'."""
     if not USERNAME.fullmatch(username):
         raise ValidationError("اسم المستخدم من 3 إلى 30 حرفاً: أحرف إنكليزية وأرقام و_ و. فقط.", ["username"])
     return username.lower()
@@ -59,7 +60,7 @@ def _require_free_username(session: Session, username: str) -> None:
 
 
 def _flush_new_member(session: Session, member: Member) -> None:
-    """The unique index decides when two requests register the same username at once."""
+    """الفهرس الفريد (unique index) هو الحكم إذا سجّل طلبان اسم المستخدم نفسه في اللحظة نفسها."""
     session.add(member)
     try:
         session.flush()
@@ -68,33 +69,33 @@ def _flush_new_member(session: Session, member: Member) -> None:
         raise ConflictError("اسم المستخدم مأخوذ.", ["username"]) from None
 
 
-# ---------- views ----------
+# ---------- أشكال العرض ----------
 
 def member_to_dict(member: Member) -> dict:
-    """A member as the API shows it; the password hash and the login counters are never included."""
+    """العضو كما يعرضه الـ API. لا تظهر فيه تجزئة كلمة السر ولا عدّادات الدخول أبداً."""
     return {"id": member.id, "name": member.name, "username": member.username, "role": member.role,
             "is_active": member.is_active, "created_at": member.created_at.isoformat()}
 
 
 def family_to_dict(family: Family) -> dict:
-    """The family's settings as the API shows them: name, income, base currency and USD rate."""
+    """إعدادات العائلة كما يعرضها الـ API: الاسم والدخل والعملة الأساسية وسعر الدولار."""
     return {"id": family.id, "name": family.name, "monthly_income": family.monthly_income,
             "base_currency": family.base_currency, "usd_rate": family.usd_rate}
 
 
 def invite_to_dict(invite: Invite) -> dict:
-    """An invite with its code, role, creator and expiry."""
+    """الدعوة برمزها ودورها ومنشئها وموعد انتهائها."""
     return {"id": invite.id, "code": invite.code, "role": invite.role, "created_by": invite.created_by,
             "expires_at": invite.expires_at.isoformat()}
 
 
 def profile(session: Session, ctx: ToolContext) -> dict:
-    """The caller's own account and family settings (GET /me)."""
+    """حساب السائل وإعدادات عائلته (GET /me)."""
     member = session.get(Member, ctx.member_id)
     return {"member": member_to_dict(member), "family": family_to_dict(get_family(session, ctx))}
 
 
-# ---------- registration and login ----------
+# ---------- التسجيل والدخول ----------
 
 def register_family(
     session: Session,
@@ -107,7 +108,7 @@ def register_family(
     username: str,
     password: str,
 ) -> Member:
-    """A new family and its first account, which is a manager (§5)."""
+    """عائلة جديدة مع حسابها الأول، وهو مسؤول (§5)."""
     family = Family(
         name=_clean_name(family_name, MAX_FAMILY_NAME, "family_name", "اسم العائلة"),
         monthly_income=parse_amount(monthly_income, "monthly_income", allow_zero=True),
@@ -138,7 +139,7 @@ def _require_open(invite: Invite) -> None:
 
 
 def join_with_code(session: Session, *, code: str, name: str, username: str, password: str) -> Member:
-    """The family and the role come from the invite, never from the request."""
+    """العائلة والدور يأتيان من الدعوة، لا من الطلب أبداً."""
     invite = session.scalar(select(Invite).where(Invite.code == code.strip().upper()))
     if invite is None:
         raise NotFoundError("كود الدعوة غير صحيح.", ["code"])
@@ -163,7 +164,7 @@ def join_with_code(session: Session, *, code: str, name: str, username: str, pas
 
 
 def _record_failed_login(session: Session, member: Member, max_failures: int, lock_minutes: int) -> None:
-    member.failed_logins = Member.failed_logins + 1  # in SQL, so that parallel guesses are all counted
+    member.failed_logins = Member.failed_logins + 1  # داخل SQL، حتى تُحسب كل محاولات التخمين المتوازية
     session.flush()
     session.refresh(member)
     if member.failed_logins >= max_failures:
@@ -172,7 +173,7 @@ def _record_failed_login(session: Session, member: Member, max_failures: int, lo
 
 
 def login(session: Session, username: str, password: str, *, max_failures: int = 5, lock_minutes: int = 5) -> Member:
-    """The same message for an unknown username, a wrong password and a stopped account (§5)."""
+    """الرسالة نفسها لاسم مستخدم غير موجود، ولكلمة سر خاطئة، ولحساب موقوف (§5)، فلا يعرف المخمّن أيها أخطأ."""
     member = session.scalar(select(Member).where(Member.username == username.strip().lower()))
     if member is None or not member.is_active:
         burn_verification_time(password)
@@ -184,7 +185,7 @@ def login(session: Session, username: str, password: str, *, max_failures: int =
             seconds = (member.locked_until - now).total_seconds()
             raise LockedError(f"الدخول مقفل مؤقتاً بعد عدة محاولات فاشلة. حاول بعد {math.ceil(seconds / 60)} دقيقة.",
                               math.ceil(seconds))
-        member.failed_logins, member.locked_until = 0, None  # the lock has passed: a fresh count
+        member.failed_logins, member.locked_until = 0, None  # انتهى القفل: عدّ جديد
         session.commit()
 
     if not verify_password(password, member.password_hash):
@@ -195,7 +196,7 @@ def login(session: Session, username: str, password: str, *, max_failures: int =
     return member
 
 
-# ---------- invites ----------
+# ---------- الدعوات ----------
 
 def _new_code(session: Session) -> str:
     while True:
@@ -205,8 +206,9 @@ def _new_code(session: Session) -> str:
 
 
 def create_invite(session: Session, ctx: ToolContext, role: str = "member", days: int = 7) -> dict:
-    """Managers only: a new invite code for a role, valid for `days` days. Raises ForbiddenError for a member and
-    ValidationError for an unknown role."""
+    """للمسؤولين فقط: رمز دعوة جديد لدور محدد، صالح `days` يوماً. ترمي ForbiddenError للعضو، وValidationError لدور غير
+    معروف.
+    """
     _require_manager(ctx, "create invites")
     if role not in ROLES:
         raise ValidationError(f"الدور واحد من: {', '.join(ROLES)}.", ["role"])
@@ -218,7 +220,7 @@ def create_invite(session: Session, ctx: ToolContext, role: str = "member", days
 
 
 def list_invites(session: Session, ctx: ToolContext) -> dict:
-    """Open invites only: not used, not revoked and not expired."""
+    """الدعوات المفتوحة فقط: لم تُستعمل ولم تُلغَ ولم تنتهِ."""
     _require_manager(ctx, "see invites")
     rows = session.scalars(select(Invite).where(
         Invite.family_id == ctx.family_id, Invite.used_by.is_(None), Invite.revoked_at.is_(None),
@@ -228,8 +230,9 @@ def list_invites(session: Session, ctx: ToolContext) -> dict:
 
 
 def revoke_invite(session: Session, ctx: ToolContext, invite_id: int) -> dict:
-    """Managers only: revoke an open invite of the family. Raises NotFoundError for an unknown invite, and
-    ConflictError when it is already used, revoked or expired, including one used while this request ran."""
+    """للمسؤولين فقط: إلغاء دعوة مفتوحة في العائلة. ترمي NotFoundError لدعوة غير معروفة، وConflictError إذا استُعملت
+    أو أُلغيت أو انتهت، ومن ذلك أن تُستعمل أثناء تنفيذ هذا الطلب.
+    """
     _require_manager(ctx, "revoke invites")
     invite = session.get(Invite, invite_id)
     if invite is None or invite.family_id != ctx.family_id:
@@ -246,10 +249,10 @@ def revoke_invite(session: Session, ctx: ToolContext, invite_id: int) -> dict:
     return {"id": invite_id, "revoked": True}
 
 
-# ---------- members ----------
+# ---------- الأعضاء ----------
 
 def list_members(session: Session, ctx: ToolContext) -> dict:
-    """Managers only (§5): every member of the family, active or stopped, in the order they joined."""
+    """للمسؤولين فقط (§5): كل أعضاء العائلة، النشط والموقوف، بترتيب انضمامهم."""
     _require_manager(ctx, "see the members")
     rows = session.scalars(select(Member).where(Member.family_id == ctx.family_id).order_by(Member.id)).all()
     return {"members": [member_to_dict(m) for m in rows]}
@@ -265,7 +268,7 @@ def _active_member_of_family(session: Session, ctx: ToolContext, member_id: int)
 
 
 def _keep_one_manager(session: Session, family_id: int) -> None:
-    """Runs after the change, in the same transaction, so two managers cannot remove each other at once."""
+    """تعمل بعد التغيير وداخل المعاملة نفسها، فلا يستطيع مسؤولان أن يزيل كل منهما الآخر في اللحظة نفسها."""
     session.flush()
     managers = session.scalar(select(func.count()).select_from(Member).where(
         Member.family_id == family_id, Member.role == "manager", Member.is_active.is_(True)))
@@ -282,7 +285,7 @@ def _revoke_open_invites(session: Session, member_id: int) -> None:
 
 
 def deactivate_member(session: Session, ctx: ToolContext, member_id: int) -> dict:
-    """No row is deleted: the expenses stay in every total under the member's name (§5)."""
+    """لا يُحذف أي سطر: تبقى المصاريف في كل المجاميع باسم العضو (§5)."""
     _require_manager(ctx, "stop members")
     member = _active_member_of_family(session, ctx, member_id)
     was_manager = member.role == "manager"
@@ -298,8 +301,9 @@ def deactivate_member(session: Session, ctx: ToolContext, member_id: int) -> dic
 
 
 def change_role(session: Session, ctx: ToolContext, member_id: int, role: str) -> dict:
-    """Managers only: give an active member of the family another role. Demoting a manager also revokes the open
-    invites they created, and fails with ConflictError if the family would have no active manager left."""
+    """للمسؤولين فقط: إعطاء عضو نشط في العائلة دوراً آخر. إنزال مسؤول إلى عضو يلغي أيضاً الدعوات المفتوحة التي أنشأها،
+    ويفشل بـ ConflictError إذا كانت العائلة ستبقى بلا مسؤول نشط.
+    """
     _require_manager(ctx, "change roles")
     if role not in ROLES:
         raise ValidationError(f"الدور واحد من: {', '.join(ROLES)}.", ["role"])
@@ -313,11 +317,12 @@ def change_role(session: Session, ctx: ToolContext, member_id: int, role: str) -
     return member_to_dict(member)
 
 
-# ---------- family ----------
+# ---------- العائلة ----------
 
 def _convert_family_amounts(session: Session, family: Family, currency: str, usd_rate: Any) -> None:
-    """Budget limits and savings targets are stored in the base currency, so they move with it. A target never
-    rounds down to zero, which the table refuses."""
+    """حدود الميزانية ومبالغ أهداف الادخار مخزَّنة بالعملة الأساسية، فتتحول معها. ولا يُقرَّب مبلغ الهدف إلى الصفر
+    أبداً، لأن الجدول يرفضه.
+    """
     for row in session.scalars(select(Budget).where(Budget.family_id == family.id)):
         row.monthly_limit, _rate = convert(row.monthly_limit, family.base_currency, currency, usd_rate)
     for goal in session.scalars(select(SavingsGoal).where(SavingsGoal.family_id == family.id)):
@@ -325,10 +330,12 @@ def _convert_family_amounts(session: Session, family: Family, currency: str, usd
 
 
 def update_family(session: Session, ctx: ToolContext, changes: dict[str, Any]) -> dict:
-    """Base currency: only while the family has no expenses, because `amount_base` is computed in it. The income,
-    the budget limits and the savings targets are converted with it; a conversion that involves USD needs a rate.
-    An income sent in the same request is already in the new currency.
-    The USD rate: freely, because each expense keeps its own `rate_to_base`."""
+    """العملة الأساسية: تتغير فقط ما دامت العائلة بلا مصاريف، لأن `amount_base` محسوب بها. يتحول معها الدخل وحدود
+    الميزانية ومبالغ الأهداف، والتحويل الذي يمر بالدولار يحتاج إلى سعر. والدخل المرسل في الطلب نفسه يُعدّ بالعملة
+    الجديدة.
+
+    سعر الدولار: يتغير بحرية، لأن كل مصروف يحتفظ بسعره `rate_to_base`.
+    """
     _require_manager(ctx, "change the family settings")
     if not changes:
         raise ValidationError("no changes given")

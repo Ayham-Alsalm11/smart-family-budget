@@ -1,14 +1,16 @@
-"""Insights for the financial assistant (§7.2, D8, D9): budget alerts, trend alerts and the month's top categories.
+"""تحليلات المساعد المالي (§7.2، D8، D9): تنبيهات الميزانية، وتنبيهات الاتجاه، وأعلى فئات الشهر.
 
-The agent's `get_insights` and the API's /summary use the same functions here, so their alerts cannot differ.
-Budget alerts come from `check_budget` itself (warning from 80 %, over from 100 %). Trend alert (step 8b, decision G):
-a category's spending from the first of the month to today is at least (1 + TREND_THRESHOLD) × its average over the
-same number of days in each of the 3 months before; a past month is compared whole. It needs the family to have
-spent something in at least 2 of those 3 months, and a category whose average is 0 gets no trend alert.
-The average divides by the months of those 3 that have any spending, not by 3: a family that began 2 months ago
-would otherwise get an average a third too low and false alerts (S13 on Groq). It is rounded to a whole amount,
-so that the user never sees "13333.33".
-The top 3 categories come with their share and the same average, so that advice needs one tool call, not two (§9.5).
+تستعمل الأداة `get_insights` والمسار /summary في الـ API الدوال نفسها هنا، فلا يمكن أن تختلف تنبيهاتهما. تأتي
+تنبيهات الميزانية من `check_budget` نفسها (تحذير من 80 %، وتجاوز من 100 %).
+
+تنبيه الاتجاه (الخطوة 8b، القرار G): إنفاق فئة من أول الشهر إلى اليوم يساوي (1 + TREND_THRESHOLD) على الأقل ×
+متوسطها في العدد نفسه من الأيام في كل من الأشهر الثلاثة السابقة. والشهر الماضي يُقارن كاملاً. يشترط أن تكون العائلة
+قد صرفت شيئاً في شهرين على الأقل من الثلاثة، والفئة التي متوسطها 0 لا تأخذ تنبيه اتجاه.
+
+يُقسم المتوسط على عدد الأشهر التي فيها إنفاق من هذه الثلاثة، لا على 3: وإلا حصلت عائلة بدأت قبل شهرين على متوسط أقل
+بالثلث وتنبيهات كاذبة (السيناريو S13 على Groq). ويُقرَّب إلى عدد صحيح، حتى لا يرى المستخدم «13333.33» أبداً.
+
+تأتي أعلى 3 فئات مع حصتها والمتوسط نفسه، فتحتاج النصيحة إلى استدعاء أداة واحد لا اثنين (§9.5).
 """
 from calendar import monthrange
 from datetime import date
@@ -32,7 +34,7 @@ PERCENT_STEP = Decimal("0.1")
 
 
 def _first_days(year: int, month: int, days: int | None) -> Period:
-    """The first `days` days of a month (the whole month for None), never past its end."""
+    """أول `days` يوماً من الشهر (الشهر كله إذا كانت None)، ولا تتجاوز نهايته أبداً."""
     length = monthrange(year, month)[1]
     return Period(date(year, month, 1), date(year, month, min(days or length, length)))
 
@@ -55,8 +57,7 @@ def _percent(part: Decimal, whole: Decimal) -> Decimal | None:
 
 
 class _Month:
-    """The month asked about, the day span compared, and the averages over that span of the months before it that
-    have spending (at most 3)."""
+    """الشهر المسؤول عنه، ومدى الأيام المقارن، ومتوسطات ذلك المدى في الأشهر السابقة التي فيها إنفاق (3 على الأكثر)."""
 
     def __init__(self, session: Session, ctx: ToolContext, month: str | None) -> None:
         year, number = _resolve_month(ctx, month)
@@ -72,7 +73,7 @@ class _Month:
         for y, m in earlier:
             for name, total in _by_category(session, ctx.family_id, _first_days(y, m, days)).items():
                 totals[name] = totals.get(name, Decimal(0)) + total
-        months = max(self.history_months, 1)  # with no spending at all every total is 0 anyway
+        months = max(self.history_months, 1)  # بلا أي إنفاق تكون كل المجاميع 0 على أي حال
         self.average = {name: to_money((total / months).quantize(Decimal(1), rounding=ROUND_HALF_UP))
                         for name, total in totals.items()}
 
@@ -100,12 +101,12 @@ def _trend_alerts(data: _Month, threshold: float) -> list[dict]:
 
 def trend_alerts(session: Session, ctx: ToolContext, month: str | None = None,
                  threshold: float | None = None) -> list[dict]:
-    """The trend alerts of a month alone (for /summary)."""
+    """تنبيهات الاتجاه لشهر واحد وحدها (من أجل /summary)."""
     return _trend_alerts(_Month(session, ctx, month), get_settings().trend_threshold if threshold is None else threshold)
 
 
 def get_insights(session: Session, ctx: ToolContext, month: str | None = None, threshold: float | None = None) -> dict:
-    """Everything the advice needs, in one result. Family level (§5)."""
+    """كل ما تحتاجه النصيحة في نتيجة واحدة. على مستوى العائلة (§5)."""
     threshold = get_settings().trend_threshold if threshold is None else threshold
     data = _Month(session, ctx, month)
     total = to_money(sum(data.spent.values(), Decimal(0)))

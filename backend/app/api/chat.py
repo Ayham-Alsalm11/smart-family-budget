@@ -1,7 +1,9 @@
-"""POST /chat and GET /messages (§8). The model is reached through the one client in app.state.
+"""المساران POST /chat وGET /messages (§8). يُوصَل إلى النموذج بالعميل الواحد الموجود في app.state.
 
-GET /messages gives each earlier reply the same steps, alerts and pending action that /chat gave it
-(services/conversation.py), so the web page can show them after a reload."""
+POST /chat هو بداية رحلة الرسالة: يبني ToolContext من رمز الدخول ثم يستدعي run_turn. أما GET /messages فيعطي كل رد
+سابق خطواته وتنبيهاته وعمليته المعلّقة كما أعطاها /chat (services/conversation.py)، حتى تعرضها صفحة الويب بعد إعادة
+التحميل.
+"""
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -23,8 +25,8 @@ class Chat(BaseModel):
     message: MessageText
 
 
-# One agent turn (§6.1): the reply, its tool steps, budget alerts, the message id, and the pending action when an edit
-# or deletion awaits confirmation. 503 when the server has no Groq key.
+# دور واحد من الوكيل (§6.1): الرد، وخطوات الأدوات، وتنبيهات الميزانية، ورقم الرسالة، والعملية المعلّقة إن كان هناك
+# تعديل أو حذف ينتظر التأكيد. الجواب 503 إذا لم يكن في الخادم مفتاح Groq.
 @router.post("/chat")
 def chat(body: Chat, request: Request, session: DbSession, ctx: Context, settings: AppSettings,
          rag: SearchServices):
@@ -40,6 +42,7 @@ def chat(body: Chat, request: Request, session: DbSession, ctx: Context, setting
     return reply
 
 
+# محادثة السائل نفسه، من الأقدم إلى الأحدث. الـ docstring بالإنكليزية لأن FastAPI ينشرها في مخطط OpenAPI.
 @router.get("/messages")
 def messages(session: DbSession, ctx: Context, limit: Annotated[int, Query(ge=1, le=200)] = 50):
     """The caller's own conversation: the last `limit` messages, oldest first."""
