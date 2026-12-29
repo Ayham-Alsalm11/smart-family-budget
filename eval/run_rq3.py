@@ -6,7 +6,7 @@ free-tier Groq quota.
 ماذا يقيس RQ3؟ هل يقلّل تذكّر تصحيحات العائلة أخطاء التصنيف في عاداتها، وبلا ضرر على الرسائل الأخرى؟ يقارن ذاكرة
 التصحيحات مطفأة (off) ومفعّلة (on) على عادات مخفية للعائلة. يستهلك من حصة Groq المجانية.
 
-    backend\\.venv\\Scripts\\python -m eval.run_rq3 [--seeds 42] [--model main] [--max-distance 0.3]
+    backend\\.venv\\Scripts\\python -m eval.run_rq3 [--seeds 42] [--model main] [--max-distance 0.54]
     backend\\.venv\\Scripts\\python -m eval.run_rq3 --resume <run_id>
     backend\\.venv\\Scripts\\python -m eval.run_rq3 --limit 6        (تجربة صغيرة: أول 6 خطوات من كل ترتيب)
 

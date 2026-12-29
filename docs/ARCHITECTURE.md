@@ -2,7 +2,7 @@
 
 **Project:** Family Budget Agent (Graduation Project 2)
 **Author:** Ayham Al-Salem · **Supervisors:** Dr. Nisreen Sulayman, Eng. Zainab Baghdadi
-**Version:** 2.8 · 29 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
+**Version:** 2.9 · 29 December 2026 · **Branch:** `gp2-agent` · Changes since 1.0 are listed in §14.
 
 This document turns the methodology of *Report Part 1* (Chapter 4) into a specification that the code is written from. It records every architectural decision taken after Seminar 1. When the code and this document disagree, fix one of them; do not leave them out of sync.
 
@@ -16,7 +16,7 @@ This document turns the methodology of *Report Part 1* (Chapter 4) into a specif
 | D2 | The fixed pipeline is replaced by a ReAct tool-calling agent. **`openai/gpt-oss-120b`** through the Groq API is the main model; **`openai/gpt-oss-20b`**, from the same family, is compared in the same agent. No fine-tuning. *Why not Llama, as planned in Report Part 1:* Groq withdrew Llama 3.3 70B and Llama 3.1 8B from its free and developer tiers on 16 August 2026 (enterprise only); the project's key gets 404 for both. Groq names the two gpt-oss models as their replacements. |
 | D14 | The project runs on **Groq's free tier** only (no payment possible). Every design and evaluation choice must fit its per-model limits (§9.5). |
 | D3 | Every number is computed by SQL inside a tool. The LLM never produces a number that a tool did not return. |
-| D4 | Four services under Docker Compose: `web` (React), `agent-api` (FastAPI), `vector-db` (ChromaDB), `embeddings` (Ollama + BGE-M3). |
+| D4 | Three services under Docker Compose: `web` (React behind nginx), `api` (FastAPI) and `chroma` (ChromaDB). Ollama, which serves BGE-M3, runs on the host outside the containers, because of the laptop's memory (§1.1). |
 | D5 | Family accounts: one family, several members. Two roles: **manager** and **member**. Members join with an invite code created by a manager. |
 | D6 | Visibility: a manager sees and manages everything. A member sees and edits only their own expenses, and sees family-level totals, budgets and goals (not other members' expenses). |
 | D7 | Permissions are enforced inside the service layer. The family and the member are injected by the server from the login token; the LLM can never choose them. |
@@ -34,28 +34,28 @@ This document turns the methodology of *Report Part 1* (Chapter 4) into a specif
 ```mermaid
 flowchart LR
     U[Family member<br/>browser] --> W[web<br/>React + nginx]
-    W -- HTTPS / JSON --> A[agent-api<br/>FastAPI]
+    W -- HTTPS / JSON --> A[api<br/>FastAPI]
     A --> DB[(SQLite<br/>volume)]
-    A -- HTTP --> V[vector-db<br/>ChromaDB server]
-    A -- HTTP --> E[embeddings<br/>Ollama · BGE-M3]
+    A -- HTTP --> V[chroma<br/>ChromaDB server]
+    A -- HTTP --> E[Ollama on the host<br/>BGE-M3]
     A -- HTTPS --> G[Groq API · free tier<br/>gpt-oss-120b / gpt-oss-20b]
 ```
 
-| Service | Contents | Port (dev) | Persistent volume |
+| Service | Contents | Host port | Persistent data |
 |---|---|---|---|
-| `web` | React SPA built with Vite, served by nginx; Arabic, right-to-left | 8080 | — |
-| `agent-api` | FastAPI: auth, REST API, agent loop, tools, services, SQLite access, Groq client | 8000 | `sqlite_data` |
-| `vector-db` | ChromaDB in server mode; collections `expenses` and `corrections` | 8001 (internal) | `chroma_data` |
-| `embeddings` | Ollama serving `bge-m3` (1024-dimensional vectors) | 11434 (internal) | `ollama_models` |
+| `web` | React SPA built with Vite, served by nginx; Arabic, right-to-left | 5173 | — |
+| `api` | FastAPI: auth, REST API, agent loop, tools, services, SQLite access, Groq client | 8000 | the folder `backend/data` (`fba.db`) |
+| `chroma` | ChromaDB in server mode; collections `expenses` and `corrections` | 8001 | named volume `chroma-data` |
+| Ollama (not a container) | Serves `bge-m3` (1024-dimensional vectors) on the host machine | 11434 | Ollama's own model folder |
 
-Only `web` and `agent-api` are exposed to the host. Secrets (`GROQ_API_KEY`, `JWT_SECRET`) come from `.env`, never from the UI and never from the repository.
+The three containers publish their ports on the host. Secrets (`GROQ_API_KEY`, `JWT_SECRET`) come from `backend/.env`, never from the UI and never from the repository.
 
 **During development** the services run without Docker: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Every `/api/embed` request, the warm-up included, sends `keep_alive` from `OLLAMA_KEEP_ALIVE` (default `60m`): by default Ollama unloads the model after 5 idle minutes, and the first expense after that took 13.9 s in the student's trial. It is not "forever", because the laptop has 7.7 GB of memory. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
 
 ### 1.1 Deployment with Docker (step 10a)
 
 `docker-compose.yml` at the root, `backend/Dockerfile`, `web/Dockerfile` with `web/nginx.conf`, and a `.dockerignore`
-in each folder. **It differs from D4 and the table above in one point: there are three containers, not four.**
+in each folder. There are three containers, as in D4 and the table above.
 
 | Compose service | Image | Host port | Persistent data |
 |---|---|---|---|
@@ -117,6 +117,7 @@ smart-family-budget/
 │   ├── data/                  # fba.db (untracked)
 │   ├── .venv/                 # GP2's Python environment (untracked)
 │   ├── .env                   # GROQ_API_KEY, JWT_SECRET (untracked, never printed or committed)
+│   ├── .env.example           # every setting with its default and empty secrets; copied to backend/.env
 │   ├── requirements.txt       # exact versions (==)
 │   └── Dockerfile
 ├── web/                       # React interface, first version in step 9a (web/README.md)
@@ -156,7 +157,6 @@ smart-family-budget/
 ├── gp2_docs/                  # kept where it is (already shared with the supervisors)
 ├── pytest.ini                 # testpaths = backend/tests eval/tests (never collect baseline/tests)
 ├── docker-compose.yml
-├── .env.example
 └── README.md                  # GP2 README; GP1's README moves to baseline/
 ```
 
@@ -971,7 +971,7 @@ Every run writes `results/<run_id>/` with its configuration, model, git commit, 
 | 8 · Experiments RQ2, RQ1 + financial basic | 23 Nov – 6 Dec | Eval runners; RQ2; RQ1; sampling clarification; savings goals; `get_insights` | Result tables for RQ2 and RQ1 |
 | 9 · RQ3, currency, React | 7–20 Dec | Correction memory and its experiment; currency; React app | RQ3 result; web app usable end to end |
 | Priority 4 (if time) | 21 Dec – 1 Jan | Events, forecast, anomalies; results chapter; Seminar 2 slides | Seminar 2 ready |
-| 10 · Deployment and report | 6–15 Jan | Docker Compose (4 services), README, clean-up, final report | `docker compose up` runs everything; report submitted 16–19 Jan |
+| 10 · Deployment and report | 6–15 Jan | Docker Compose (3 services; Ollama on the host), README, clean-up, final report | `docker compose up` runs everything; report submitted 16–19 Jan |
 
 **Revised plan after the pause (step 8c, 12 December 2026):**
 
@@ -991,6 +991,20 @@ the agent tagged `eval-agent-v1`), and step 9b is built. Next: **9c** (correctio
 **Sampling clarification (§6.6, Priority 2) is postponed** (step 8c, decision F): whether to build it is decided from the RQ1 results, by D11, because its cost (3–5 extra samples per message) only pays if structural clarification proves weak.
 
 **Fixed dates:** Seminar 2, 2–5 January · reports, 16–19 January · code committee, 23–26 January · final defence, 13–16 February.
+
+---
+
+### 11.1 Known technical debt
+
+Recorded in step 10b and left as it is: `run_rq1` and `run_rq2` produced the official results, so they are not changed.
+- `git_commit`, `read_items` and the exception `DailyQuota` have the same code in `eval/run_rq1.py` and
+  `eval/run_rq2.py`. `eval/run_rq3.py` already imports them from `run_rq1`. After the project they belong in one shared
+  module.
+- `run_items`, `write_summary`, `summarise`, `summary_markdown` and `main` have the same names in several evaluation
+  scripts but different code, so they are not duplicates.
+- `agent_check` compares every file under `backend/app`, comments included. After the Arabic comments of step 10b, a new
+  RQ3 run on this branch would warn that `backend/app` differs from `eval-agent-v2`, although the code without comments
+  is the same. To repeat RQ3 without the warning, check out the tag.
 
 ---
 
@@ -1023,7 +1037,7 @@ Fine-tuning · enterprise microservices (API gateway, message broker, one databa
 | Ollama with `bge-m3` | Ollama 0.32.3, 1024-dimensional vectors. Warm-up with the model unloaded: 12.2 s; next request 0.5 s. `GET /health`: database, ChromaDB and Ollama `ok` |
 | Node.js and npm | **Installed** (step 9a, 17 November 2026): Node.js 26.13, npm 11.20 |
 | Docker | **Not installed on the laptop.** The images and compose file were verified on GitHub Actions instead (step 10a, §1.1): build, `api` and `chroma` up, `/health` 200 |
-| Ollama reachable from the `agent-api` container | Open. Compose points the `api` at `host.docker.internal:11434`, with `host-gateway` added for Linux, but CI has no Ollama, so this is untested (§1.1) |
+| Ollama reachable from the `api` container | Open. Compose points the `api` at `host.docker.internal:11434`, with `host-gateway` added for Linux, but CI has no Ollama, so this is untested (§1.1) |
 | Correction memory and `convert_currency` on Groq (step 9c) | `gpt-oss-120b` at `low`, date 2026-11-04, `backend/data/measurements/scenarios_20261225_184006.json` and `_184144.json` (untracked). **S16** (the manager): "دفعت 30 الف قهوة مع الشباب بالكافيه" → `add_expense` (ترفيه); "غيّر فئة هالمصروف لأكل وشرب" → `list_expenses`, `edit_expense`, preview; «اي» → confirmed without the model, **one correction recorded**; then, **without the conversation memory**, so that only the correction memory could carry the habit, "قعدنا بكافيه بالشعلان ب 45 الف". **First run: the correction was retrieved (distance 0.354) and in the prompt, and the model still chose ترفيه**, the category of the keyword كافيه. **S17** (the member, the demo family given `usd_rate` 120): "قديش 50 دولار بالليرة الجديدة؟" → the model **asked the user for the exchange rate**. Two prompt changes followed (§6.7, §7.3): the corrections header now says the family's correction wins over the keywords, and a conversion rule says the tool has the rates. **Second run: all 5 checks passed.** S16.4 → `add_expense(45000, أكل وشرب)` with the correction retrieved at 0.354; S17 → `convert_currency(50, USD, SYP_NEW)` and "٦٠٠٠ ليرة جديدة", grounded. In S16.2 the model first sent `search_expenses` with an empty query (`invalid_args`) and recovered with `list_expenses`. **Tokens: 14,627 (first run) + 18,875 (second) = 33,502 in 16 model calls**, no 429, no cut or empty reply, largest completion 114. **Prompt on Groq:** a first call without memory 1,926–1,928 tokens (1,840–1,849 with 14 tools in step 8b), 1,977 with one correction example, 1,997 with memory. **New: Groq now answers `x-ratelimit-limit-requests: 100`** for `gpt-oss-120b` (1,000 until 13 December): after 16 requests `reset-requests` was 3h50m, i.e. about 14.4 minutes a request, so **100 requests a day**. The token limits did not change (8,000 a minute) |
 | Size of the RQ3 run (step 9c estimate) | One order (seed 42): 64 steps × 2 conditions = **128 requests**. A step is one request as in part 1 of RQ1 (1,942 tokens an item), plus about 80 prompt tokens for the 15th tool and the new rule, so about 2,020 with the memory off and about 2,100–2,170 on, with 2–3 examples of about 50 tokens. **About 265,000 tokens on `gpt-oss-120b`.** Tokens are not the limit (723,136 ran in one day on 13 December); **requests are, if the new 100 a day holds: about 2 days**, or 1 day if it goes back to 1,000. A second order (`--seeds 42,7`) doubles it: about 530,000 tokens and 256 requests, about 3 days. The tuning uses Ollama only |
 | RQ3 data and threshold (step 9c, 25 December) | **Frozen and tuned.** The data check found no problem (§9.1); the pair tuning gave 0.4598 with F1 only 0.154, and the replay of the run's retrieval (decision F2) gave **0.54**, at which 8 of 12 dev habit steps reach their habit and a neutral step gets 2.25 examples (§9.4): BGE-M3 barely separates the four habits from each other and from neutral messages. The run is finished: §13.2 |
@@ -1205,8 +1219,7 @@ Habit errors after the first correction, by kind:
 - **Limits.** One order of one synthetic family, and a simulated user who corrects the category at once. Most retrieved
   examples were of another kind (see the retrieval precision above).
 
-**How the run went: 128 of 128 steps, in three starts** (`segments` in `config.json`), because the day's quota was 100
-requests:
+**How the run went: 128 of 128 steps, in three starts** (`segments` in `config.json`):
 1. **25 December, 22:18:** 99 steps.
 2. **29 December, 14:16:** the laptop's network refused every request (`403: Access denied`, 0 tokens), so nothing
    reached Groq. The run had recorded its five attempts as failures (42/49/on to 42/51/on). They are network failures,
@@ -1220,6 +1233,20 @@ after two lines and is kept with a `NOTE.md`; it is not a result.
 ---
 
 ## 14. Changes
+
+### Version 2.9 (29 December 2026)
+
+Clean-up (step 10b).
+- **D4, §1, §11:** the deployment is described as `docker-compose.yml` has it: `api`, `chroma` and `web` (port 5173),
+  with Ollama on the host. Until now D4 and the §1 table described four containers.
+- **§2:** the example file is `backend/.env.example`; there is none at the root.
+- **§11.1 (new):** known technical debt in the evaluation scripts, recorded and not changed.
+- **§13.2:** the sentence that explained the three starts by the daily quota is removed: the logs do not show why the
+  first start ended.
+- **Comments in the code are now in Arabic**, with the same code: the syntax trees, the OpenAPI document and
+  `TOOL_SCHEMAS` are identical. `docs/CODE_GUIDE_AR.md` is the code guide in Arabic.
+- **Scripts:** `api_smoke` stops at once with a message when there is no Groq key; the example command of `run_rq3` uses
+  the threshold 0.54.
 
 ### Version 2.8 (29 December 2026)
 

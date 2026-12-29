@@ -13,7 +13,7 @@
 
 تُكتب النتائج بعد كل خطوة في backend/data/measurements/api_smoke_<timestamp>.json (غير متتبَّع في git). يعيد العميل
 المحاولة بعد 429 قصير، أما retry-after فوق 60 ثانية أو محاولات فاشلة فيوقفان التشغيل. لا يُطبع مفتاح الـ API ولا
-كلمات السر ولا رموز الدخول ولا تُحفظ أبداً.
+كلمات السر ولا رموز الدخول ولا تُحفظ أبداً. وإذا لم يوجد مفتاح Groq يتوقف التشغيل قبل أن يبدأ أي شيء.
 """
 import argparse
 import json
@@ -238,13 +238,19 @@ def _vector_store() -> ChromaVectorStore:
 
 def main(argv: list[str] | None = None) -> int:
     """تشغّل السيناريو ثم فحص الذاكرة المؤقتة على قاعدة بيانات مؤقتة. تعيد 0 إذا سارت كل الخطوات كما هو متوقع، و1 إذا
-    لم تسر إحداها، و2 إذا أوقف 429 أو خطأ API التشغيل.
+    لم تسر إحداها، و2 إذا أوقف 429 أو خطأ API التشغيل، أو إذا لم يوجد مفتاح Groq.
     """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--today", type=date.fromisoformat, default=date(2026, 11, 4))
     args = parser.parse_args(argv)
+
+    # يُفحص المفتاح أولاً: من دونه يفشل أول استدعاء للنموذج بعد أن تكون العائلة والملفات قد أُنشئت. لا يُطبع المفتاح.
+    if not get_settings().groq_key_present:
+        print("Stopped before starting: GROQ_API_KEY is missing. Set it in backend/.env or in the environment.",
+              file=sys.stderr)
+        return 2
 
     folder = BACKEND_DIR / "data" / "measurements"
     folder.mkdir(parents=True, exist_ok=True)
