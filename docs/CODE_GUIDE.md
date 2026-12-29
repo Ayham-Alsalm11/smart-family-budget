@@ -1,5 +1,7 @@
 # Code Guide — Family Budget Agent (GP2)
 
+Arabic version of this guide: [CODE_GUIDE_AR.md](CODE_GUIDE_AR.md).
+
 A guide to reading the code: where each file is, what happens to a message, and where each rule lives. Everything here
 is taken from the code on branch `gp2-agent`. The specification it implements is
 [ARCHITECTURE.md](ARCHITECTURE.md); the § numbers below refer to it.
