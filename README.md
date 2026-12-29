@@ -11,6 +11,24 @@ cd baseline
 
 The architecture is specified in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Quick start
+
+On Windows, with `backend/.venv`, `backend/.env` and `web/node_modules` in place, and Ollama running with `bge-m3`:
+
+```
+.\start.ps1
+```
+
+It checks Ollama and `backend/.env`, opens ChromaDB (port 8001), the server (port 8000) and the web interface (port 5173)
+in three windows, waits until `/health` answers, and opens http://localhost:5173 in the browser. To close the three
+windows:
+
+```
+.\stop.ps1
+```
+
+If PowerShell refuses to run the scripts, use `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
+
 ## Demo family for presentations
 
 `backend/scripts/seed_demo.py` creates «عائلة أبو سامر» in the development database: the manager `demo_abu_samer` and the

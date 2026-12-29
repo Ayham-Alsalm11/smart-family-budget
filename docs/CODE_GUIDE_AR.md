@@ -80,6 +80,7 @@
 | `web/src/test/` | إعداد Vitest وfetch وهمي (`http.ts`): بلا خادم وبلا Groq |
 | `baseline/` | مشروع التخرج 1 بلا تغيير (خط الأساس في RQ2) |
 | `docker-compose.yml` و`backend/Dockerfile` و`web/Dockerfile` | النشر (§1.1) |
+| `start.ps1` و`stop.ps1` | تشغيل النظام كله وإيقافه على Windows بأمر واحد، بلا Docker |
 | `.github/workflows/ci.yml` | الفحص الآلي (CI): اختبارات الخادم، واختبارات الويب وبناؤه، وبناء Docker و`/health` |
 
 ---
@@ -318,7 +319,7 @@
 
 - لا يستدعي أي اختبار Groq. يستبعد `pytest.ini` اختبارات `integration` ولا يجمع `baseline/tests` أبداً.
 - وقت كتابة هذا الدليل:
-  - pytest: نجح 1238، واستُبعد 2؛
+  - pytest: نجح 1253، واستُبعد 2؛
   - الويب: 76 اختباراً في 11 ملفاً.
 - يشغّل الفحص الآلي (`.github/workflows/ci.yml`) المجموعتين عند كل push إلى `gp2-agent` و`comments-app`.
 

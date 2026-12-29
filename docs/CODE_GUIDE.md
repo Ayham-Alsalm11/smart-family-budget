@@ -78,6 +78,7 @@ is taken from the code on branch `gp2-agent`. The specification it implements is
 | `web/src/test/` | Vitest setup and a fake fetch (`http.ts`): no backend, no Groq |
 | `baseline/` | GP1, unchanged (the RQ2 baseline) |
 | `docker-compose.yml`, `backend/Dockerfile`, `web/Dockerfile` | Deployment (§1.1) |
+| `start.ps1`, `stop.ps1` | Start and stop the whole system on Windows with one command, without Docker |
 | `.github/workflows/ci.yml` | CI: backend tests, web tests and build, Docker build and `/health` |
 
 ---
@@ -320,7 +321,7 @@ scripts, which run in GP1's root `venv`. The official commands are in `eval/READ
 
 - No test calls Groq. `pytest.ini` deselects `integration` and never collects `baseline/tests`.
 - At the time of writing:
-  - pytest: 1238 passed, 2 deselected;
+  - pytest: 1253 passed, 2 deselected;
   - web: 76 tests in 11 files.
 - CI (`.github/workflows/ci.yml`) runs both suites on every push to `gp2-agent` and `comments-app`.
 

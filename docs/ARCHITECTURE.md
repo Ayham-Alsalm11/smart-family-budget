@@ -50,7 +50,7 @@ flowchart LR
 
 The three containers publish their ports on the host. Secrets (`GROQ_API_KEY`, `JWT_SECRET`) come from `backend/.env`, never from the UI and never from the repository.
 
-**During development** the services run without Docker: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Every `/api/embed` request, the warm-up included, sends `keep_alive` from `OLLAMA_KEEP_ALIVE` (default `60m`): by default Ollama unloads the model after 5 idle minutes, and the first expense after that took 13.9 s in the student's trial. It is not "forever", because the laptop has 7.7 GB of memory. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
+**During development** the services run without Docker, all at once with `start.ps1` (`stop.ps1` closes them) or one by one: `uvicorn` for the API, `chroma run` for ChromaDB (from `backend/.venv`), `ollama serve`, and `npm run dev` for React. Ollama is warmed up at API start-up with one embedding request, because the first request after a cold start takes about 30 seconds. Every `/api/embed` request, the warm-up included, sends `keep_alive` from `OLLAMA_KEEP_ALIVE` (default `60m`): by default Ollama unloads the model after 5 idle minutes, and the first expense after that took 13.9 s in the student's trial. It is not "forever", because the laptop has 7.7 GB of memory. Until React exists, the agent is tested through a small CLI (`python -m app.cli`) and FastAPI's built-in Swagger page (`/docs`). GP1's Streamlit app remains available inside `baseline/` for demonstrating the old system.
 
 ### 1.1 Deployment with Docker (step 10a)
 
@@ -158,6 +158,7 @@ smart-family-budget/
 ├── gp2_docs/                  # kept where it is (already shared with the supervisors)
 ├── pytest.ini                 # testpaths = backend/tests eval/tests (never collect baseline/tests)
 ├── docker-compose.yml
+├── start.ps1  stop.ps1        # start and stop the whole system on Windows, without Docker
 └── README.md                  # GP2 README; GP1's README moves to baseline/
 ```
 
@@ -1252,6 +1253,8 @@ Clean-up (step 10b).
   three months of expenses that end today in all 12 categories and three currencies, five budget limits with one near
   its end, and one savings goal. Passwords come from `DEMO_MANAGER_PASSWORD` and `DEMO_MEMBER_PASSWORD`. `--reset`
   deletes that family only. `app/db/seed.py` stays as it is, because its tests and the measurements of §13 use its family.
+- **`start.ps1` and `stop.ps1` (new):** one command opens ChromaDB, the server and the web interface in three windows and
+  waits for `/health`; the other closes those windows only. Ollama is checked, not started.
 
 ### Version 2.8 (29 December 2026)
 
