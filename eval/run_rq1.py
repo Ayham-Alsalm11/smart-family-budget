@@ -1,23 +1,26 @@
 """The RQ1 runner (§9.4): gpt-oss-120b against gpt-oss-20b inside the same agent. Spends free-tier Groq quota.
 
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__).
+
+ماذا يقيس RQ1؟ هل يقترب نموذج أصغر (gpt-oss-20b) من الأكبر (gpt-oss-120b) داخل الوكيل نفسه؟ لا يتغير بين التشغيلين
+إلا النموذج: الـ prompt والأدوات ومستوى التفكير واحدة. يستهلك من حصة Groq المجانية.
+
     backend\\.venv\\Scripts\\python -m eval.run_rq1 [--part expenses|tool_cases|all] [--models main,small]
     backend\\.venv\\Scripts\\python -m eval.run_rq1 --resume <run_id>
-    backend\\.venv\\Scripts\\python -m eval.run_rq1 --limit 8 --only G-C03,G-C28,G-C07     (a small trial)
+    backend\\.venv\\Scripts\\python -m eval.run_rq1 --limit 8 --only G-C03,G-C28,G-C07     (تجربة صغيرة)
 
-Part 1, expenses.jsonl, one step (§9.5 item 4): one request with the system prompt and the tool schemas that
-run_turn builds, no memory; the calls are recorded and never run. Right = exactly one add_expense; its four arguments
-are then compared. A schema rejection by Groq (tool_use_failed) is an invalid call, apart from API failures, and both
-count as wrong.
+الجزء 1، expenses.jsonl، خطوة واحدة (§9.5 البند 4): طلب واحد بالـ system prompt ومخططات الأدوات التي تبنيها
+run_turn، بلا ذاكرة. تُسجَّل الاستدعاءات ولا تُنفَّذ أبداً. الصحيح = add_expense واحد تماماً، ثم تُقارن وسائطه
+الأربعة. رفض Groq للمخطط (tool_use_failed) استدعاء غير صالح، ويُعدّ منفصلاً عن فشل الـ API، وكلاهما خطأ.
 
-Part 2, tool_cases.jsonl: each conversation goes through run_turn, as in scripts/run_scenarios.py, on a new database
-holding the family of decision D and the case's setup expenses; memory 10 messages within the conversation only.
-Each message is judged by eval/expectations.py, and the conversation succeeds when every message is right and the
-final database holds what it should.
+الجزء 2، tool_cases.jsonl: تمر كل محادثة عبر run_turn كما في scripts/run_scenarios.py، على قاعدة بيانات جديدة فيها
+عائلة القرار D ومصاريف التهيئة، مع ذاكرة 10 رسائل داخل المحادثة فقط. يحكم eval/expectations.py على كل رسالة
+بحُكمين: strict (الأداة المصممة للطلب بعينها) وlenient (أي أداة تحقق الغرض). وتنجح المحادثة إذا صحت كل رسائلها
+وكانت قاعدة البيانات في النهاية كما يجب.
 
-The agent is frozen at commit 9a708b3 (decision A); every run records the commit, and writes a warning into
-config.json and the summary if backend/app differs from it. Dates are fixed at 2026-12-12 (decision C). Items are
-saved one line at a time to results/<run_id>/items.jsonl; a model that reaches its daily quota stops cleanly, the
-other model goes on, and --resume continues whatever is missing.
+الوكيل مجمَّد عند commit 9a708b3 (القرار A). يسجّل كل تشغيل رقم الـ commit، ويكتب تحذيراً في config.json وفي الملخص
+إذا اختلف backend/app عنه. التواريخ ثابتة على 2026-12-12 (القرار C). تُحفظ العناصر سطراً سطراً في
+results/<run_id>/items.jsonl. النموذج الذي يبلغ حصته اليومية يتوقف بنظافة ويتابع الآخر، ويكمل --resume كل ما ينقص.
 """
 import argparse
 import json
@@ -52,37 +55,37 @@ from app.textnorm import normalise  # noqa: E402
 from app.tools.schemas import TOOL_SCHEMAS  # noqa: E402
 from scripts.run_scenarios import CachedEmbedder, _vector_store  # noqa: E402
 
-TODAY = date(2026, 12, 12)  # decision C, a Saturday
+TODAY = date(2026, 12, 12)  # القرار C، يوم سبت
 EFFORT = "low"
 BASE_CURRENCY = "SYP_OLD"
-USD_RATE = Decimal("120")  # a fixed test value (new pounds per dollar), not a market rate (decision D)
-INCOME = Decimal("5000000")  # old pounds; the amounts in the data are of this size
+USD_RATE = Decimal("120")  # قيمة اختبار ثابتة (ليرات جديدة لكل دولار)، وليست سعر السوق (القرار D)
+INCOME = Decimal("5000000")  # ليرات قديمة، ومبالغ البيانات من هذا الحجم
 MEMORY_MESSAGES = 10
 PARTS = ("expenses", "tool_cases")
 DAILY_QUOTA_EXIT = 2
 
 
 class DailyQuota(Exception):
-    """This model stops here; the item that hit the limit is not written."""
+    """يتوقف هذا النموذج هنا، ولا يُكتب العنصر الذي بلغ الحد."""
 
 
 def read_items(path: Path) -> list[dict[str, Any]]:
-    """The lines of an items.jsonl written so far; an empty list if the file does not exist yet."""
+    """أسطر items.jsonl المكتوبة حتى الآن، وقائمة فارغة إذا لم يوجد الملف بعد."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _daily(error: LLMError) -> bool:
-    """True for a 429 whose retry-after is longer than the client waits: the daily quota, not the minute's limit."""
+    """True لخطأ 429 قيمة retry-after فيه أطول مما ينتظره العميل: الحصة اليومية لا حد الدقيقة."""
     return isinstance(error, LLMRateLimitError) and (error.retry_after or 0) > MAX_RETRY_WAIT
 
 
 def agent_check(reference: str = EVALUATED_COMMIT) -> dict[str, Any]:
-    """Decision A: the evaluated agent is commit 9a708b3. Any change under backend/app since then is reported.
+    """القرار A: الوكيل المقيَّم هو commit 9a708b3، ويُبلَّغ عن أي تغيير تحت backend/app بعده.
 
-    RQ3 passes its own reference, the tag eval-agent-v2 (§9.4): its agent has the correction memory, so comparing it
-    with 9a708b3 would always warn. A reference git cannot resolve is a warning too, never a silent "unchanged".
+    يمرر RQ3 مرجعه الخاص، العلامة eval-agent-v2 (§9.4): ففي وكيله ذاكرة التصحيحات، ومقارنته مع 9a708b3 تعطي تحذيراً
+    دائماً. والمرجع الذي لا يستطيع git أن يجده تحذير أيضاً، وليس «بلا تغيير» صامتة أبداً.
     """
     diff = subprocess.run(["git", "diff", "--name-only", reference, "--", "backend/app"], cwd=ROOT,
                           capture_output=True, text=True)
@@ -98,21 +101,21 @@ def agent_check(reference: str = EVALUATED_COMMIT) -> dict[str, Any]:
 
 
 def git_commit() -> str:
-    """The commit checked out now (HEAD), recorded in each run segment."""
+    """الـ commit الحالي (HEAD)، ويُسجَّل في كل مقطع من التشغيل."""
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
-# ---------- choosing items ----------
+# ---------- اختيار العناصر ----------
 
 def _spread(items: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
-    """`count` items spread evenly over the list, so a trial is not only the first, easiest ones."""
+    """عدد `count` من العناصر موزعة بالتساوي على القائمة، حتى لا تكون التجربة من العناصر الأولى الأسهل فقط."""
     if count >= len(items):
         return items
     return [items[round(i * (len(items) - 1) / max(count - 1, 1))] for i in range(count)] if count > 1 else items[:1]
 
 
 def choose(items: list[dict[str, Any]], limit: int | None, only: set[str]) -> list[dict[str, Any]]:
-    """--only names ids; a part with none of them takes --limit items, half from each source, spread evenly."""
+    """يحدد --only أرقام العناصر، والجزء الذي ليس فيه أي منها يأخذ --limit عنصراً، نصفها من كل مصدر وموزعة بالتساوي."""
     named = [item for item in items if item["id"] in only]
     if named:
         return named
@@ -124,14 +127,14 @@ def choose(items: list[dict[str, Any]], limit: int | None, only: set[str]) -> li
     return [item for item in items if item["id"] in chosen][:limit]
 
 
-# ---------- part 1: one step per expense ----------
+# ---------- الجزء 1: خطوة واحدة لكل مصروف ----------
 
 def run_expense(item: dict[str, Any], client: Any, model: str) -> dict[str, Any]:
-    """Part 1 for one expense item: one request with the system prompt and the 15 schemas, nothing executed.
+    """الجزء 1 لعنصر مصروف واحد: طلب واحد بالـ system prompt والمخططات الـ 15، ولا يُنفَّذ شيء.
 
-    Returns the item's line: the calls, the outcome (ok, no_call, wrong_tool, invalid_call or api_failure), whether
-    exactly one add_expense came back, each argument compared with the labels, tokens, requests and time. Raises
-    DailyQuota at the daily quota, so that the item is not written and is tried again on --resume.
+    تعيد سطر العنصر: الاستدعاءات، والنتيجة (ok أو no_call أو wrong_tool أو invalid_call أو api_failure)، وهل جاء
+    add_expense واحد تماماً، ومقارنة كل وسيط مع الوسوم، والرموز والطلبات والزمن. ترمي DailyQuota عند الحصة اليومية،
+    فلا يُكتب العنصر ويُجرَّب من جديد مع --resume.
     """
     messages = [{"role": "system", "content": build_system_prompt(TODAY, BASE_CURRENCY)},
                 {"role": "user", "content": item["text"]}]
@@ -169,10 +172,10 @@ def run_expense(item: dict[str, Any], client: Any, model: str) -> dict[str, Any]
     }
 
 
-# ---------- part 2: whole conversations ----------
+# ---------- الجزء 2: محادثات كاملة ----------
 
 def _family(session: Any) -> dict[str, dict[str, Any]]:
-    """Adds the evaluation family of decision D and its two members; returns the family id and each role's member."""
+    """تضيف عائلة التقييم من القرار D وعضويها، وتعيد رقم العائلة وصاحب كل دور."""
     family = Family(name="عائلة التقييم", monthly_income=INCOME, base_currency=BASE_CURRENCY, usd_rate=USD_RATE)
     session.add(family)
     session.flush()
@@ -187,7 +190,7 @@ def _family(session: Any) -> dict[str, dict[str, Any]]:
 
 
 def _candidates(case: dict[str, Any], turn_index: int, refs: dict[str, int]) -> frozenset[int]:
-    """For an ask about which expense: the setup expenses with the same description as the one the next answer names."""
+    """لسؤال «أي مصروف؟»: مصاريف التهيئة التي لها وصف المصروف نفسه الذي يسمّيه الجواب التالي."""
     for turn in case["turns"][turn_index + 1:]:
         for meaning in turn["expect"].get("meanings", []):
             if meaning["meaning"] in ("change", "remove"):
@@ -197,8 +200,9 @@ def _candidates(case: dict[str, Any], turn_index: int, refs: dict[str, int]) -> 
 
 
 def _actual_state(session: Any, family_id: int, refs: dict[str, int]) -> dict[str, Any]:
-    """What the case's database holds now, in the shape `compare_state` expects: setup rows by ref, added expenses,
-    budgets."""
+    """ما تحويه قاعدة بيانات الحالة الآن، بالشكل الذي تتوقعه `compare_state`: أسطر التهيئة حسب المرجع، والمصاريف
+    المضافة، والميزانيات.
+    """
     session.expire_all()
     names = {c.id: c.name_ar for c in session.scalars(select(Category))}
 
@@ -217,19 +221,20 @@ def _actual_state(session: Any, family_id: int, refs: dict[str, int]) -> dict[st
 
 
 def turn_options(settings: Any) -> TurnOptions:
-    """Decision D: memory within the conversation, and the correction memory off, said here explicitly so that the
-    application's default (on, from step 9c) can never reach RQ1."""
+    """القرار D: ذاكرة داخل المحادثة، وذاكرة التصحيحات مطفأة، ويُقال ذلك هنا صراحة حتى لا يصل الإعداد الافتراضي
+    للتطبيق (مفعّلة منذ الخطوة 9c) إلى RQ1 أبداً.
+    """
     return TurnOptions(memory_messages=MEMORY_MESSAGES, memory_hours=settings.memory_hours,
                        memory_max_tokens=settings.memory_max_tokens, grounding_repair=settings.grounding_repair,
                        corrections_enabled=False)
 
 
 def run_case(case: dict[str, Any], client: Any, model: str, settings: Any, embedder: Any) -> dict[str, Any]:
-    """Part 2 for one conversation: a new temporary database with the family and the setup expenses, then every turn
-    through run_turn, each judged on its own, and the final database compared with the expected state.
+    """الجزء 2 لمحادثة واحدة: قاعدة بيانات مؤقتة جديدة فيها العائلة ومصاريف التهيئة، ثم يمر كل دور عبر run_turn ويُحكم
+    عليه وحده، ثم تُقارن قاعدة البيانات النهائية بالحالة المتوقعة.
 
-    Returns the case's line (turns with their verdicts, state, task success strict and lenient, tokens, time). Raises
-    DailyQuota when a turn's last request hit the daily quota.
+    تعيد سطر الحالة (الأدوار مع أحكامها، والحالة، ونجاح المهمة strict وlenient، والرموز والزمن). ترمي DailyQuota
+    إذا بلغ آخر طلب في دور ما الحصة اليومية.
     """
     options = turn_options(settings)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -290,11 +295,11 @@ def run_case(case: dict[str, Any], client: Any, model: str, settings: Any, embed
     }
 
 
-# ---------- running ----------
+# ---------- التشغيل ----------
 
 def run_items(work: list[tuple[str, dict[str, Any]]], model_name: str, model: str, runner: Any,
               items_path: Path) -> int:
-    """Appends every missing (part, id, model). Returns how many were added; DailyQuota passes through."""
+    """تضيف كل (جزء، رقم، نموذج) ناقص، وتعيد عدد ما أُضيف. يمر DailyQuota إلى المستدعي."""
     done = {(i["part"], i["id"], i["model"]) for i in read_items(items_path)}
     added = 0
     for part, item in work:
@@ -311,7 +316,7 @@ def run_items(work: list[tuple[str, dict[str, Any]]], model_name: str, model: st
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
-    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
+    """تكتب summary.json وsummary.md للتشغيل في `folder` من ملف items.jsonl، وتعيد الملخص."""
     from eval.rq1_summary import summarise, summary_markdown
     summary = summarise(read_items(folder / "items.jsonl"), config)
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -320,8 +325,9 @@ def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0 when every item ran, 1 when the key is missing or
-    Ollama is not ready, and DAILY_QUOTA_EXIT (2) when a model stopped at its quota (continue with --resume)."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0 إذا عملت كل العناصر، و1 إذا غاب المفتاح أو لم يكن Ollama جاهزاً،
+    وDAILY_QUOTA_EXIT (2) إذا توقف نموذج عند حصته (تابع بـ --resume).
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

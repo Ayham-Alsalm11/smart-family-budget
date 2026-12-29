@@ -1,11 +1,10 @@
-"""The 10 numeric question types and their reference answers (§9.1, §9.2).
+"""أنواع الأسئلة الرقمية العشرة وأجوبتها المرجعية (§9.1 و§9.2).
 
-Each reference is computed with pandas from the neutral records file only: not through the agent's tools and not through
-GP1's code, otherwise a system would be tested against itself. The reference is computed when the run starts, so it
-always belongs to that day's database and is never written by hand.
+يُحسب كل جواب مرجعي بـ pandas من ملف السجلات المحايد وحده: لا بأدوات الوكيل ولا بكود مشروع التخرج 1، وإلا اختُبر
+النظام بنفسه. يُحسب المرجع عند بدء التشغيل، فيكون دائماً لقاعدة بيانات ذلك اليوم، ولا يُكتب بيد أحد أبداً.
 
-Periods follow §7.4: a week starts on Saturday (WEEK_START), and "the last 3 months" are the current month and the two
-before it. A month given by name or number is its latest occurrence that is not in the future.
+الفترات كما في §7.4: يبدأ الأسبوع يوم السبت (WEEK_START)، و«آخر 3 أشهر» هي الشهر الحالي والشهران السابقان. والشهر
+المذكور باسمه أو رقمه هو آخر مرة جاء فيها وليست في المستقبل.
 """
 import json
 from collections.abc import Callable
@@ -24,7 +23,7 @@ PILOT_SOURCE = "pilot"
 
 
 def records_frame(records: dict[str, Any]) -> pd.DataFrame:
-    """The records file's expenses as a pandas frame (date, category, amount), with real dates."""
+    """مصاريف ملف السجلات في جدول pandas (التاريخ والفئة والمبلغ) بتواريخ حقيقية."""
     frame = pd.DataFrame(records["expenses"], columns=["date", "category", "amount"])
     frame["date"] = pd.to_datetime(frame["date"])
     return frame
@@ -80,7 +79,7 @@ def _difference_this_last(frame, today, records, params):
 
 
 def _budget_remaining(frame, today, records, params):
-    """The limit is income × budget_percent, in both systems: no budget rows exist (§9.2)."""
+    """الحد هو الدخل × budget_percent في النظامين: لا توجد أسطر ميزانية (§9.2)."""
     percent = next(c["budget_percent"] for c in records["categories"] if c["name"] == params["category"])
     limit = records["family"]["monthly_income"] * percent / 100
     spent = _total(_in_category(_in_month(frame, *_month(today, 0)), params["category"]))
@@ -92,7 +91,7 @@ def _top_category(frame, today, records, params):
     totals = _in_month(frame, *_month(today, 0)).groupby("category")["amount"].sum()
     if totals.empty:
         return {"value": 0, "detail": ""}
-    # A tie must not depend on the order of the rows.
+    # يجب ألا يعتمد التعادل على ترتيب الأسطر.
     ordered = totals.sort_index().sort_values(ascending=False, kind="stable")
     return {"value": int(ordered.iloc[0]), "detail": ordered.index[0]}
 
@@ -126,13 +125,13 @@ assert tuple(REFERENCES) == TYPES, "every type needs a reference"
 
 
 def reference(question: dict[str, Any], records: dict[str, Any]) -> dict[str, Any]:
-    """{"value": the number, "detail": how it was reached, when that helps a reader}."""
+    """{"value": الرقم، "detail": كيف حُسب، عندما يفيد ذلك القارئ}."""
     today = date.fromisoformat(records["today"])
     return REFERENCES[question["type"]](records_frame(records), today, records, question.get("params") or {})
 
 
 def load_questions(path: Path) -> list[dict[str, Any]]:
-    """Pilot questions are written by Claude Code, so they must never reach the student's final set (§9.1)."""
+    """كتب Claude Code أسئلة التجربة الأولية، فيجب ألا تصل أبداً إلى مجموعة الطالب النهائية (§9.1)."""
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     questions = [json.loads(line) for line in lines if line.strip()]
     for question in questions:

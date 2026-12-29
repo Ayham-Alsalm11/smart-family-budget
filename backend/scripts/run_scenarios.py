@@ -1,26 +1,26 @@
-"""Multi-turn development scenarios on the real models (step 6, §9.5, §13). This script spends free-tier Groq quota.
+"""سيناريوهات تطوير متعددة الأدوار على النماذج الحقيقية (الخطوة 6، §9.5 و§13). يستهلك هذا السكربت من حصة Groq
+المجانية.
 
     cd backend
     .venv\\Scripts\\python -m scripts.run_scenarios [--today 2026-11-04] [--models main,small] [--only S1,S3]
     .venv\\Scripts\\python -m scripts.run_scenarios --resume data\\measurements\\scenarios_<timestamp>.json
 
-Each scenario gets a new seed database and an in-process ChromaDB (never the development data), so that memory and
-expenses cannot leak from one scenario into the next. Setup expenses go in through the services, without the model.
-Results are saved after every turn to backend/data/measurements/scenarios_<timestamp>.json (untracked), and a scenario
-is marked `done` as soon as it ends. The `checks` of each turn come from `expect` in dev_scenarios.json; `judgement` is
-left for the person reading the results.
+يأخذ كل سيناريو قاعدة بيانات أولية جديدة وChromaDB داخل العملية نفسها (لا بيانات التطوير أبداً)، حتى لا تتسرب
+الذاكرة أو المصاريف من سيناريو إلى التالي. وتدخل مصاريف التهيئة عبر الخدمات، بلا النموذج. تُحفظ النتائج بعد كل دور
+في backend/data/measurements/scenarios_<timestamp>.json (غير متتبَّع في git)، ويُعلَّم السيناريو بـ `done` فور
+انتهائه. تأتي فحوص (`checks`) كل دور من `expect` في dev_scenarios.json، ويُترك `judgement` لمن يقرأ النتائج.
 
-A turn is either `text` (a message to the agent) or `button` ("confirm" or "cancel"): the button answers the member's
-pending action through the same two functions as POST /actions/{id}/confirm and /cancel (§6.5, step 8b), without the
-model. A scenario may set `"corrections": true` to switch the correction memory on for itself whatever the settings say
-(§6.7), and `"family": {"usd_rate": …}` to give the demo family a dollar rate (§7.3); a text turn may set
-`"memory": false` to send it without the conversation memory, so that only the correction memory can carry what an
-earlier turn taught (S16). All three from step 9c.
+الدور إما `text` (رسالة إلى الوكيل) أو `button` ("confirm" أو "cancel"): يجيب الزر عن عملية العضو المعلّقة
+بالدالتين نفسيهما في المسارين POST /actions/{id}/confirm و/cancel (§6.5، الخطوة 8b)، بلا النموذج.
 
-A short 429 is retried by the client. A retry-after over 60 s (the daily quota), or retries that fail, stop the run
-cleanly: `stopped` in the file says why and where, with the error text and all the headers. --resume continues the same
-file from the first unfinished scenario, on a new database; its finished turns move to `abandoned`, so that the tokens
-they cost stay counted. These scenarios are not evaluation data.
+يستطيع السيناريو أن يضع `"corrections": true` ليشغّل ذاكرة التصحيحات لنفسه مهما قالت الإعدادات (§6.7)، و`"family":
+{"usd_rate": …}` ليعطي العائلة التجريبية سعر دولار (§7.3). ويستطيع دور النص أن يضع `"memory": false` ليُرسل بلا
+ذاكرة المحادثة، فلا ينقل ما علّمه دور سابق إلا ذاكرة التصحيحات (S16). والثلاثة من الخطوة 9c.
+
+يعيد العميل المحاولة بعد 429 قصير. أما retry-after فوق 60 ثانية (الحصة اليومية) أو محاولات فاشلة فيوقفان التشغيل
+بنظافة: يقول `stopped` في الملف لماذا وأين، مع نص الخطأ وكل الترويسات. يكمل --resume الملف نفسه من أول سيناريو لم
+ينتهِ، على قاعدة بيانات جديدة، وتنتقل أدواره المنتهية إلى `abandoned` حتى تبقى رموزها محسوبة. هذه السيناريوهات ليست
+بيانات تقييم.
 """
 import argparse
 import json
@@ -58,21 +58,21 @@ SCENARIOS = Path(__file__).with_name("dev_scenarios.json")
 
 
 class CachedEmbedder:
-    """The same 60 seed expenses are embedded for every scenario; Ollama only needs to see them once."""
+    """تُضمَّن مصاريف البداية الـ 60 نفسها في كل سيناريو، ويكفي أن يراها Ollama مرة واحدة."""
 
     def __init__(self, embedder: OllamaEmbedder) -> None:
         self.embedder = embedder
         self.vectors: dict[str, list[float]] = {}
 
     def embed(self, text: str) -> list[float]:
-        """The vector of `text`, from Ollama the first time and from memory afterwards."""
+        """متجه `text`، من Ollama في المرة الأولى ومن الذاكرة بعدها."""
         if text not in self.vectors:
             self.vectors[text] = self.embedder.embed(text)
         return self.vectors[text]
 
 
 class RateLimited(Exception):
-    """The client gave up on a 429: the run ends here."""
+    """استسلم العميل عند 429: ينتهي التشغيل هنا."""
 
     def __init__(self, details: dict) -> None:
         super().__init__(f"{details['reason']} in {details['scenario']}.{details['turn']}")
@@ -80,14 +80,14 @@ class RateLimited(Exception):
 
 
 def _stop_details(scenario: dict, number: int, call: dict) -> dict:
-    """Why a turn's last call stopped the run (the daily quota or failed retries), with where and the error text."""
+    """لماذا أوقف آخرُ استدعاء في الدور التشغيلَ (الحصة اليومية أو محاولات فاشلة)، مع الموضع ونص الخطأ."""
     daily = call["retry_after"] is not None and call["retry_after"] > MAX_RETRY_WAIT
     return {"reason": "daily_quota" if daily else "retries_failed", "scenario": scenario["id"], "turn": number,
             "retry_after": call["retry_after"], "error": call["error"]}
 
 
 def _vector_store() -> ChromaVectorStore:
-    """An in-process ChromaDB with empty collections, new for each scenario."""
+    """ChromaDB داخل العملية نفسها بمجموعتين فارغتين، جديد لكل سيناريو."""
     client = chromadb.EphemeralClient()
     for name in COLLECTIONS:
         try:
@@ -100,8 +100,9 @@ def _vector_store() -> ChromaVectorStore:
 
 
 def _matches(expected: Any, actual: Any, refs: dict[str, int]) -> bool:
-    """True if `actual` fits `expected` from dev_scenarios.json: dicts match key by key, a list means any of its
-    options, and "$ref" stands for the id of a setup expense."""
+    """True إذا وافق `actual` القيمة `expected` من dev_scenarios.json: تُقارن القواميس مفتاحاً مفتاحاً، والقائمة تعني
+    أياً من خياراتها، و"$ref" ينوب عن رقم مصروف من التهيئة.
+    """
     if isinstance(expected, dict):
         return isinstance(actual, dict) and all(_matches(v, actual.get(k), refs) for k, v in expected.items())
     if isinstance(expected, list):
@@ -112,7 +113,7 @@ def _matches(expected: Any, actual: Any, refs: dict[str, int]) -> bool:
 
 
 def _check_expense(session: Any, wanted: dict, refs: dict[str, int]) -> bool:
-    """True if the setup expense `ref` exists (or not) as expected, and has the expected amount if one is given."""
+    """True إذا كان مصروف التهيئة `ref` موجوداً (أو غير موجود) كما هو متوقع، وبالمبلغ المتوقع إن ذُكر."""
     session.expire_all()
     row = session.get(Expense, refs[wanted["ref"]])
     if (row is not None) != wanted["exists"]:
@@ -121,13 +122,13 @@ def _check_expense(session: Any, wanted: dict, refs: dict[str, int]) -> bool:
 
 
 def _used(steps: list, wanted: dict, refs: dict[str, int]) -> bool:
-    """True if some step called the expected tool with the expected status and matching arguments."""
+    """True إذا استدعت خطوة ما الأداة المتوقعة بالحالة المتوقعة وبوسائط مطابقة."""
     return any(s.tool == wanted["tool"] and s.status == wanted["status"] and _matches(wanted["args"], s.arguments, refs)
                for s in steps)
 
 
 def _reference_total(session: Any, ctx: ToolContext, wanted: dict) -> Decimal:
-    """The answer computed here in SQL, not through the tools, so that they are not tested against themselves."""
+    """الجواب محسوباً هنا بـ SQL لا عبر الأدوات، حتى لا تُختبر الأدوات بنفسها."""
     span = resolve_period(ctx, wanted["period"])
     query = select(func.sum(Expense.amount_base)).where(
         Expense.family_id == ctx.family_id, Expense.expense_date.between(span.start, span.end))
@@ -137,13 +138,16 @@ def _reference_total(session: Any, ctx: ToolContext, wanted: dict) -> Decimal:
 
 
 def _in_reply(value: Decimal, reply: str) -> bool:
-    """True if the value appears among the numbers written in the reply."""
+    """True إذا ظهرت القيمة بين الأرقام المكتوبة في الرد."""
     return value in {number.normalize() for number in extract_numbers(reply)}
 
 
 def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int], ctx: ToolContext) -> list[dict]:
-    """What the turn was expected to do, each as a separate check. Behaviour and result are judged, not the name of
-    one tool: `achieved_by` lists every tool call that serves the purpose, and `reply_total` checks the answer."""
+    """ما كان متوقعاً من الدور، كل بند فحص مستقل.
+
+    الحكم على السلوك والنتيجة، لا على اسم أداة بعينها: يسرد `achieved_by` كل استدعاء أداة يحقق الغرض، ويفحص
+    `reply_total` الجواب.
+    """
     steps = turn.steps
     checks = [{"check": "ended_by", "ok": _matches(expect["ended_by"], turn.ended_by, refs)}]
     for wanted in expect.get("tools", []):
@@ -193,7 +197,7 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
         checks.append({"check": f"reply has one of {expect['reply_number_any']}",
                        "ok": any(_in_reply(n, turn.reply) for n in wanted)})
     if "args_allowed" in expect:
-        # Every call of these tools must match; null means "not sent" (S14: a search period only if it is the default).
+        # يجب أن يطابق كل استدعاء لهذه الأدوات. القيمة null تعني «لم يُرسل» (S14: فترة البحث فقط إذا كانت الافتراضية).
         rule = expect["args_allowed"]
         checks.append({"check": f"arguments allowed: {rule}",
                        "ok": all(_matches(rule[s.tool], s.arguments, refs) for s in steps if s.tool in rule)})
@@ -221,8 +225,9 @@ def evaluate(expect: dict, turn: TurnResult, session: Any, refs: dict[str, int],
 
 
 def _turn_record(number: int, text: str, turn: TurnResult, memory: list[dict], seconds: float, checks: list[dict]) -> dict:
-    """The saved record of one turn: reply, tools, model calls and tokens, memory size, repair, ungrounded numbers,
-    corrections used, pending action, the checks and whether all passed; `judgement` is left for a person."""
+    """السجل المحفوظ لدور واحد: الرد، والأدوات، واستدعاءات النموذج والرموز، وحجم الذاكرة، والإصلاح، والأرقام التي بلا
+    سند، والتصحيحات المستعملة، والعملية المعلّقة، والفحوص وهل نجحت كلها. ويُترك `judgement` للإنسان.
+    """
     return {
         "turn": number, "text": text, "reply": turn.reply, "ended_by": turn.ended_by,
         "tools": [{"tool": s.tool, "arguments": s.arguments, "status": s.status} for s in turn.steps],
@@ -246,7 +251,7 @@ def _turn_record(number: int, text: str, turn: TurnResult, memory: list[dict], s
 
 
 def press_button(session: Any, ctx: ToolContext, button: str, embedder: Any, store: Any) -> TurnResult:
-    """The confirm or cancel button on the member's newest pending action, as the API route runs it."""
+    """زر التأكيد أو الإلغاء على أحدث عملية معلّقة للعضو، كما ينفّذه مسار الـ API."""
     action = session.scalar(select(PendingAction).where(
         PendingAction.member_id == ctx.member_id, PendingAction.status == "pending").order_by(PendingAction.id.desc()))
     if action is None:
@@ -263,7 +268,7 @@ def press_button(session: Any, ctx: ToolContext, button: str, embedder: Any, sto
 
 def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqClient, model: str,
                  embedder: CachedEmbedder, today: date, save: Any) -> None:
-    """Fills `result`, which is already in the report, so that a stopped scenario keeps its finished turns."""
+    """تملأ `result`، وهو موجود في التقرير من قبل، حتى يحتفظ السيناريو المتوقف بأدواره المنتهية."""
     result.update(who=scenario["who"], done=False, turns=[])
     options = TurnOptions.from_settings(settings)
     if scenario.get("corrections"):
@@ -274,7 +279,7 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
         init_db(engine)
         with make_session_factory(engine)() as session:
             seed.seed_categories(session)
-            seed.seed_demo_family(session, "dev-only", "dev-only", today)  # throwaway database
+            seed.seed_demo_family(session, "dev-only", "dev-only", today)  # قاعدة بيانات تُرمى بعد الاستعمال
             store = _vector_store()
             result["indexed"] = reindex_missing(session, embedder, store)
             who = session.scalar(select(Member).where(Member.username == scenario["who"]))
@@ -320,8 +325,9 @@ def run_scenario(scenario: dict, result: dict, settings: Settings, client: GroqC
 
 
 def _summary(run: dict) -> dict:
-    """Totals of a run for the report: turns, calls, tokens (abandoned turns apart), waits, retries, repairs, checks
-    passed."""
+    """مجاميع التشغيل للتقرير: الأدوار، والاستدعاءات، والرموز (الأدوار المتروكة وحدها)، والانتظار، والمحاولات المعادة،
+    والإصلاحات، والفحوص الناجحة.
+    """
     turns = [t for s in run["scenarios"] for t in s["turns"]]
     abandoned = [t for s in run.get("abandoned", []) for t in s["turns"]]
     calls = [c for t in turns + abandoned for c in t["calls"]]
@@ -347,8 +353,9 @@ def _summary(run: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0 when every scenario finished, 1 when Ollama is not
-    ready, and 2 when a 429 stopped the run (continue with --resume)."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0 إذا انتهت كل السيناريوهات، و1 إذا لم يكن Ollama جاهزاً، و2 إذا
+    أوقف 429 التشغيل (تابع بـ --resume).
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()

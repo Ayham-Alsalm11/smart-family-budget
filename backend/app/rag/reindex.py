@@ -3,8 +3,8 @@
 السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__).
 
     cd backend
-    .venv\Scripts\python -m app.rag.reindex          # يضمّن المصاريف التي ليس لها متجه بعد
-    .venv\Scripts\python -m app.rag.reindex --reset  # يمسح مجموعتي الخادم ويضمّن كل المصاريف من جديد
+    .venv\\Scripts\\python -m app.rag.reindex          # يضمّن المصاريف التي ليس لها متجه بعد
+    .venv\\Scripts\\python -m app.rag.reindex --reset  # يمسح مجموعتي الخادم ويضمّن كل المصاريف من جديد
 
 شغّله مع --reset بعد كل إعادة إنشاء لـ backend/data/fba.db: يحفظ خادم ChromaDB بياناته بمعزل عن قاعدة البيانات،
 فتبقى المتجهات القديمة تحت أرقام صارت تعني مصاريف أخرى. يحتاج إلى أن يكون ChromaDB وOllama يعملان.

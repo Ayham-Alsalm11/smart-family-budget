@@ -1,2 +1,3 @@
-"""Development scripts of the backend (steps 4b to 9c, §13): smoke tests and measurements on the real Groq models, and
-the multi-turn scenarios. Run from backend/ as python -m scripts.<name>; none of them is part of the application."""
+"""سكربتات تطوير الخادم (الخطوات 4b إلى 9c، §13): اختبارات سريعة وقياسات على نماذج Groq الحقيقية، والسيناريوهات متعددة
+الأدوار. تُشغَّل من backend/ بالشكل python -m scripts.<name>، وليس أي منها جزءاً من التطبيق.
+"""

@@ -1,19 +1,19 @@
-"""One real run on Groq through the API itself (step 5b, §13). This script spends free-tier Groq quota.
+"""تشغيل حقيقي واحد على Groq عبر الـ API نفسه (الخطوة 5b، §13). يستهلك هذا السكربت من حصة Groq المجانية.
 
     cd backend
     .venv\\Scripts\\python -m scripts.api_smoke [--today 2026-11-04]
 
-One family on a new temporary database and an in-process ChromaDB (never the development data),
-with a fixed date, gpt-oss-120b and reasoning_effort=low:
+عائلة واحدة على قاعدة بيانات مؤقتة جديدة وChromaDB داخل العملية نفسها (لا بيانات التطوير أبداً)، بتاريخ ثابت،
+وgpt-oss-120b، وreasoning_effort=low:
 
-1. The scenario: register, invite, join, then chat and direct API calls in order. Each step states what is expected.
-2. The prompt-cache question: the same full request 3 times. The rate-limit bucket is left to refill completely
-   before each request, so that remaining-before is the limit and remaining-after shows what the request was charged.
-   Its date differs from the scenario's, so that the first request cannot find the prompt in the cache.
+1. السيناريو: تسجيل ودعوة وانضمام، ثم محادثة واستدعاءات مباشرة للـ API بالترتيب. تذكر كل خطوة ما هو متوقع منها.
+2. سؤال ذاكرة الـ prompt المؤقتة (prompt cache): الطلب الكامل نفسه 3 مرات. يُترك رصيد حد المعدل ليمتلئ تماماً قبل
+   كل طلب، فيكون remaining-before هو الحد، ويُظهر remaining-after ما حُسب على الطلب. وتاريخه غير تاريخ السيناريو،
+   حتى لا يجد الطلب الأول الـ prompt في الذاكرة المؤقتة.
 
-Results go to backend/data/measurements/api_smoke_<timestamp>.json (untracked), after every step. A short 429 is
-retried by the client; a retry-after over 60 s, or retries that fail, stop the run. The API key, passwords and tokens
-are never printed or saved.
+تُكتب النتائج بعد كل خطوة في backend/data/measurements/api_smoke_<timestamp>.json (غير متتبَّع في git). يعيد العميل
+المحاولة بعد 429 قصير، أما retry-after فوق 60 ثانية أو محاولات فاشلة فيوقفان التشغيل. لا يُطبع مفتاح الـ API ولا
+كلمات السر ولا رموز الدخول ولا تُحفظ أبداً.
 """
 import argparse
 import json
@@ -46,22 +46,22 @@ EIGHT_THOUSAND = ("8000", "8,000", "8٬000", "٨٠٠٠", "8 آلاف", "8 الا
 
 
 class Stop(Exception):
-    """A 429 the client gave up on: the run ends here."""
+    """خطأ 429 استسلم عنده العميل: ينتهي التشغيل هنا."""
 
 
 class Run:
-    """The state of one smoke run: the API test client, and the report, saved to `path` after every step."""
+    """حالة تشغيل واحد: عميل اختبار الـ API، والتقرير الذي يُحفظ في `path` بعد كل خطوة."""
     def __init__(self, api: TestClient, path: Path, report: dict) -> None:
         self.api = api
         self.path = path
         self.report = report
 
     def save(self) -> None:
-        """Writes the report to its JSON file (UTF-8, readable indentation)."""
+        """تكتب التقرير في ملف JSON (UTF-8 وبمسافات بادئة تسهّل القراءة)."""
         self.path.write_text(json.dumps(self.report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
     def record(self, step: dict) -> dict:
-        """Appends a step to the report, saves it, and prints one line saying whether it went as expected."""
+        """تضيف خطوة إلى التقرير وتحفظه، وتطبع سطراً يقول هل سارت كما هو متوقع."""
         self.report["steps"].append(step)
         self.save()
         mark = "OK " if step.get("as_expected") else "NOT AS EXPECTED"
@@ -69,8 +69,9 @@ class Run:
         return step
 
     def _logs(self, message_id: int) -> tuple[list[dict], list[dict], list[str]]:
-        """The model calls, the tool results and the ungrounded numbers logged for one chat message, read from the
-        database."""
+        """استدعاءات النموذج ونتائج الأدوات والأرقام التي بلا سند المسجَّلة لرسالة محادثة واحدة، مقروءة من قاعدة
+        البيانات.
+        """
         with self.api.app.state.session_factory() as session:
             calls = session.scalars(select(LlmCall).where(LlmCall.message_id == message_id).order_by(LlmCall.id)).all()
             tools = session.scalars(select(ToolLog).where(ToolLog.message_id == message_id).order_by(ToolLog.id)).all()
@@ -83,9 +84,9 @@ class Run:
         return llm, results, ungrounded
 
     def chat(self, n: int, who: str, headers: dict, text: str) -> dict:
-        """Sends `text` to POST /chat as `who` and returns the step: the reply, the tools and their results, the
-        model calls and tokens, alerts and any pending action. Raises Stop after recording the step if its last
-        call was rate-limited."""
+        """ترسل `text` إلى POST /chat باسم `who` وتعيد الخطوة: الرد، والأدوات ونتائجها، واستدعاءات النموذج والرموز،
+        والتنبيهات، وأي عملية معلّقة. إذا أوقف حدُّ المعدل آخرَ استدعاء ترمي Stop بعد تسجيل الخطوة.
+        """
         started = time.perf_counter()
         response = self.api.post("/chat", json={"message": text}, headers=headers)
         seconds = round(time.perf_counter() - started, 1)
@@ -118,8 +119,7 @@ def _added(step: dict) -> dict | None:
 
 
 def scenario(run: Run, password: str) -> None:
-    """The 8 steps of the API scenario in order (register, invite, join, chat, permissions, confirmation), each
-    recorded."""
+    """خطوات سيناريو الـ API الثماني بالترتيب (تسجيل، دعوة، انضمام، محادثة، صلاحيات، تأكيد)، وتُسجَّل كل منها."""
     api = run.api
     response = api.post("/auth/register-family", json={
         "family_name": "عائلة التجربة", "monthly_income": 500000, "base_currency": "SYP_OLD", "name": MANAGER_NAME,
@@ -198,7 +198,7 @@ def _wait_for_full_bucket(client: GroqClient, model: str, limit_per_minute: int)
 
 
 def cache_probe(run: Run, client: GroqClient, model: str, today: date) -> None:
-    """The same request CACHE_REPEATS times. charged = remaining before + refill during the call - remaining after."""
+    """الطلب نفسه CACHE_REPEATS مرة. المحسوب = الباقي قبل الطلب + ما امتلأ أثناءه - الباقي بعده."""
     messages = [{"role": "system", "content": build_system_prompt(today + timedelta(days=1), "SYP_OLD")},
                 {"role": "user", "content": CACHE_MESSAGE}]
     probe = {"model": model, "message": CACHE_MESSAGE, "calls": []}
@@ -237,8 +237,9 @@ def _vector_store() -> ChromaVectorStore:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Runs the scenario then the cache probe on a temporary database. Returns 0 when every step went as expected, 1
-    when one did not, and 2 when a 429 or an API error stopped the run."""
+    """تشغّل السيناريو ثم فحص الذاكرة المؤقتة على قاعدة بيانات مؤقتة. تعيد 0 إذا سارت كل الخطوات كما هو متوقع، و1 إذا
+    لم تسر إحداها، و2 إذا أوقف 429 أو خطأ API التشغيل.
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()

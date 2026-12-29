@@ -1,23 +1,24 @@
 """Tunes CORRECTIONS_MAX_DISTANCE on the RQ3 dev split (§6.7, §9.4, step 9c decision F2). No LLM; Ollama only.
 
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__). يضبط هذا الملف حد المسافة لذاكرة التصحيحات على
+قسم dev من RQ3، بلا نموذج لغوي وبـ Ollama فقط.
+
     backend\\.venv\\Scripts\\python -m eval.tune_corrections [--sequences data\\eval\\correction_sequences.jsonl]
 
-The dev messages of data/eval/correction_sequences.jsonl (4 per habit, and the dev neutral messages) are embedded with
-BGE-M3, and the cosine distance (1 − cosine similarity, as the Chroma collection computes it) of every pair is taken.
-A pair of two messages of the same habit should be retrieved (positive); a pair of two habits, or of a habit and a
-neutral message, should not (negative). Two neutral messages are left out: a neutral message is never a stored
-correction of a habit. The pair distance with the highest F1 for "same habit" (decision F, the first tuning) is still
-reported, but pairs are not how the run retrieves.
+تُضمَّن رسائل dev في data/eval/correction_sequences.jsonl (4 لكل عادة، ورسائل dev المحايدة) بـ BGE-M3، وتؤخذ مسافة
+cosine لكل زوج (1 − تشابه cosine، كما تحسبها مجموعة Chroma). الزوج من العادة نفسها يجب أن يُسترجع (موجب)، والزوج من
+عادتين، أو من عادة ورسالة محايدة، يجب ألا يُسترجع (سالب). ويُترك زوج رسالتين محايدتين: الرسالة المحايدة ليست
+تصحيحاً مخزَّناً لعادة أبداً. ما زالت تُعرض المسافة ذات أعلى F1 لـ «العادة نفسها» (القرار F، الضبط الأول)، لكن
+الأزواج ليست الطريقة التي يسترجع بها التشغيل.
 
-The value chosen (decision F2 of the student, 25 December 2026) comes from a replay of the run's real retrieval: the
-dev steps in the run's order (sorted by id, shuffled with seed 42, as `run_rq3.step_order` does for test); every habit
-step leaves a correction, as with the memory off; each step retrieves the nearest 3 earlier corrections, then keeps
-those at or under the threshold, as services/corrections.py does. For every threshold of REPLAY_THRESHOLDS, and with
-none, it counts (1) the share of habit steps with an earlier correction of the same habit whose nearest 3 kept one of
-them, and (2) the mean number of corrections a neutral step receives. The smallest threshold with the highest (1) is
-chosen, because a wrong example in the prompt can do harm. The test split is never read.
+القيمة المختارة (القرار F2 للطالب، 25 كانون الأول 2026) تأتي من إعادة تمثيل الاسترجاع الحقيقي للتشغيل: خطوات dev
+بترتيب التشغيل (مرتبة حسب الرقم ثم مخلوطة بالبذرة 42، كما تفعل `run_rq3.step_order` لقسم test)؛ وكل خطوة عادة تترك
+تصحيحاً، كما يحدث والذاكرة مطفأة؛ وتسترجع كل خطوة أقرب 3 تصحيحات سابقة ثم تُبقي ما هو عند الحد أو تحته، كما تفعل
+services/corrections.py. لكل حد في REPLAY_THRESHOLDS، ومن دون حد، يُحسب (1) نسبة خطوات العادات التي سبقها تصحيح من
+عادتها وبقي أحدها ضمن أقرب 3، و(2) متوسط عدد التصحيحات التي تصل إلى خطوة محايدة. يُختار أصغر حد له أعلى (1)، لأن
+المثال الخاطئ في الـ prompt قد يضر. ولا يُقرأ قسم الاختبار أبداً.
 
-Output: results/tune_corrections_<timestamp>/summary.json and summary.md.
+الخرج: results/tune_corrections_<timestamp>/ وفيه summary.json وsummary.md.
 """
 import argparse
 import json
@@ -38,22 +39,21 @@ from app.rag.embeddings import OllamaEmbedder  # noqa: E402
 from app.settings import get_settings  # noqa: E402
 
 ROUND_VALUES = (0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5)
-REPLAY_THRESHOLDS = tuple(round(0.40 + 0.02 * n, 2) for n in range(12))  # 0.40 … 0.62, the student's grid
-REPLAY_SEED = 42  # the run's default order (run_rq3 --seeds 42)
-REPLAY_K = 3  # services.corrections.CORRECTIONS_K
-# Other orders, reported for their spread only: the dev split has 12 eligible habit steps, so one order is noisy.
+REPLAY_THRESHOLDS = tuple(round(0.40 + 0.02 * n, 2) for n in range(12))  # من 0.40 إلى 0.62، القيم التي حددها الطالب
+REPLAY_SEED = 42  # الترتيب الافتراضي للتشغيل (run_rq3 --seeds 42)
+REPLAY_K = 3  # القيمة نفسها في services.corrections.CORRECTIONS_K
+# ترتيبات أخرى، تُعرض لبيان التشتت فقط: في قسم dev 12 خطوة عادة صالحة، فالترتيب الواحد كثير الضجيج.
 SPREAD_SEEDS = range(1, 201)
 
 
 def cosine_distance(a: list[float], b: list[float]) -> float:
-    """1 − cosine similarity of two vectors, the distance the Chroma `corrections` collection uses."""
+    """1 − تشابه cosine بين متجهين، وهي المسافة التي تستعملها مجموعة `corrections` في Chroma."""
     dot = sum(x * y for x, y in zip(a, b))
     return 1 - dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
 
 
 def pairs(items: list[dict[str, Any]], vectors: dict[str, list[float]]) -> list[dict[str, Any]]:
-    """Every pair of dev messages except two neutral ones, with whether they are of the same habit and their
-    distance."""
+    """كل زوج من رسائل dev إلا زوجَ المحايدتين، مع هل هما من العادة نفسها والمسافة بينهما."""
     rows = []
     for a, b in combinations(items, 2):
         if a["kind"] == NEUTRAL and b["kind"] == NEUTRAL:
@@ -64,7 +64,7 @@ def pairs(items: list[dict[str, Any]], vectors: dict[str, list[float]]) -> list[
 
 
 def scores(rows: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
-    """Precision, recall and F1 of "same habit" when every pair at or under `threshold` counts as retrieved."""
+    """الدقة (precision) والاستدعاء (recall) وF1 لـ «العادة نفسها» إذا عُدّ كل زوج عند `threshold` أو تحته مسترجعاً."""
     tp = sum(1 for r in rows if r["same"] and r["distance"] <= threshold)
     fp = sum(1 for r in rows if not r["same"] and r["distance"] <= threshold)
     fn = sum(1 for r in rows if r["same"] and r["distance"] > threshold)
@@ -76,10 +76,10 @@ def scores(rows: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
 
 
 def best_threshold(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The highest F1 over every pair distance; on a tie, the smallest distance."""
+    """أعلى F1 على كل مسافات الأزواج، وعند التعادل أصغر مسافة."""
     candidates = sorted({r["distance"] for r in rows})
     best = max((scores(rows, t) for t in candidates), key=lambda s: (s["f1"], -s["threshold"]))
-    # Rounded up, so that the pair that set it stays retrieved under the rounded value.
+    # يُقرَّب إلى أعلى، حتى يبقى الزوج الذي حدد القيمة مسترجعاً تحت القيمة المقرَّبة.
     return {**best, "threshold": math.ceil(best["threshold"] * 10_000) / 10_000, "exact": best["threshold"]}
 
 
@@ -91,7 +91,7 @@ def _spread(values: list[float]) -> dict[str, Any]:
 
 
 def replay_order(dev: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:
-    """The rule of run_rq3.step_order, on the dev split."""
+    """قاعدة run_rq3.step_order نفسها، على قسم dev."""
     steps = sorted(dev, key=lambda item: item["id"])
     random.Random(seed).shuffle(steps)
     return steps
@@ -99,11 +99,11 @@ def replay_order(dev: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:
 
 def replay(order: list[dict[str, Any]], vectors: dict[str, list[float]], threshold: float | None,
            k: int = REPLAY_K) -> dict[str, Any]:
-    """One sequence with every habit step corrected; `threshold` None keeps the nearest k whatever their distance."""
+    """تسلسل واحد تُصحَّح فيه كل خطوة عادة. القيمة None لـ `threshold` تُبقي أقرب k مهما كانت مسافتها."""
     stored: list[dict[str, Any]] = []
     eligible = reached = 0
     neutral: list[int] = []
-    other_habit: list[int] = []  # examples of another habit received by a habit step
+    other_habit: list[int] = []  # أمثلة من عادة أخرى وصلت إلى خطوة عادة
     for item in order:
         nearest = sorted(stored, key=lambda s: cosine_distance(vectors[item["id"]], vectors[s["id"]]))[:k]
         kept = [s["kind"] for s in nearest
@@ -124,15 +124,15 @@ def replay(order: list[dict[str, Any]], vectors: dict[str, list[float]], thresho
 
 
 def choose(table: list[dict[str, Any]]) -> dict[str, Any]:
-    """The smallest threshold with the highest reach rate; the row without a threshold is never chosen."""
+    """أصغر حد له أعلى نسبة وصول، ولا يُختار السطر الذي بلا حد أبداً."""
     rows = [row for row in table if row["threshold"] is not None]
     return max(rows, key=lambda row: (row["reach_rate"], -row["threshold"]))
 
 
 def tune(items: list[dict[str, Any]], embedder: Any) -> dict[str, Any]:
-    """Embeds the dev messages and returns the whole result: the distance spreads, the pair tuning (decision F), the
-    replay table for each threshold and with none, its spread over other orders, and the chosen threshold
-    (decision F2). The test split is never embedded."""
+    """تضمّن رسائل dev وتعيد النتيجة كلها: توزيع المسافات، وضبط الأزواج (القرار F)، وجدول إعادة التمثيل لكل حد ومن دون
+    حد، وتشتته على ترتيبات أخرى، والحد المختار (القرار F2). ولا يُضمَّن قسم الاختبار أبداً.
+    """
     dev = [item for item in items if item["split"] == "dev"]
     vectors = {item["id"]: embedder.embed(item["text"]) for item in dev}
     rows = pairs(dev, vectors)
@@ -159,7 +159,7 @@ def tune(items: list[dict[str, Any]], embedder: Any) -> dict[str, Any]:
 
 
 def summary_markdown(result: dict[str, Any], config: dict[str, Any]) -> str:
-    """summary.md: the distance spreads, the pair tuning, and the replay table with the chosen threshold."""
+    """ملف summary.md: توزيع المسافات، وضبط الأزواج، وجدول إعادة التمثيل مع الحد المختار."""
     best = result["best"]
     lines = [f"# Threshold tuning {config['run_id']}", "",
              f"Dev split of `{config['sequences']}` (sha256 `{config['sequences_sha256'][:12]}`), `{config['embedding_model']}`,"
@@ -193,8 +193,7 @@ def summary_markdown(result: dict[str, Any], config: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None, embedder: Any = None) -> int:
-    """The command line (see the module docstring). Returns 0, or 1 if the sequences file is missing or Ollama is not
-    ready."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0، أو 1 إذا غاب ملف التسلسلات أو لم يكن Ollama جاهزاً."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

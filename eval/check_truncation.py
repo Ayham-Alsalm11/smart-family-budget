@@ -1,10 +1,11 @@
-"""The risk of §3.1: does GP1's parser get cut at max_tokens=200 on gpt-oss-120b? Spends free-tier Groq quota.
+"""الخطر المذكور في §3.1: هل يُقطع محلل (parser) مشروع التخرج 1 عند max_tokens=200 على gpt-oss-120b؟ يستهلك من حصة
+Groq المجانية.
 
     backend\\.venv\\Scripts\\python -m eval.check_truncation
 
-Ten sentences spread evenly over baseline/evaluation/test_dataset.csv go through GP1's parser at the default reasoning
-level and at low. Writes results/gp1_truncation_<timestamp>/ (results.json, summary.md). The API key goes to the GP1
-process through its environment and is never printed.
+تمر عشر جمل موزعة بالتساوي على baseline/evaluation/test_dataset.csv في محلل مشروع التخرج 1، بمستوى التفكير
+الافتراضي ثم بمستوى low. يكتب results/gp1_truncation_<timestamp>/ (results.json وsummary.md). يصل مفتاح الـ API إلى
+عملية مشروع التخرج 1 عبر بيئتها ولا يُطبع أبداً.
 """
 import csv
 import json
@@ -27,7 +28,7 @@ DAILY_QUOTA_EXIT = 2
 
 
 def choose_sentences(path: Path = DATASET, count: int = SENTENCES) -> list[dict[str, str]]:
-    """Evenly spaced, so that the set is reproducible and reaches the questions at the end of the file."""
+    """بمسافات متساوية، فتكون المجموعة قابلة للإعادة وتصل إلى الأسئلة في آخر الملف."""
     with open(path, encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     step = len(rows) / count
@@ -35,10 +36,9 @@ def choose_sentences(path: Path = DATASET, count: int = SENTENCES) -> list[dict[
 
 
 def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Totals of one reasoning level: sentences, valid JSON, answers cut at max_tokens, crashes, and token counts.
-
-    Means and maxima of the token counts use only the items that finished (an item that crashed has no finish reason);
-    they are None when no item finished.
+    """مجاميع مستوى تفكير واحد: الجمل، وJSON الصالح، والأجوبة المقطوعة عند max_tokens، والانهيارات، وأعداد الرموز. لا
+    تدخل في المتوسطات والقيم العظمى إلا العناصر التي انتهت (العنصر المنهار ليس له finish reason)، وتكون None إذا لم
+    ينتهِ أي عنصر.
     """
     finished = [item for item in items if item["finish_reason"]]
     return {
@@ -54,7 +54,7 @@ def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def markdown(report: dict[str, Any]) -> str:
-    """The report as summary.md: one table of the levels, then one row per sentence with its result at each level."""
+    """التقرير في summary.md: جدول للمستويات، ثم سطر لكل جملة مع نتيجتها في كل مستوى."""
     lines = [f"# GP1 truncation check, {report['started']}", "",
              f"Model `{report['model']}`, `max_tokens` 200, {SENTENCES} sentences through `parse_expense` (§3.1).", "",
              "| Level | Valid JSON | Cut at max_tokens | Crashes | Reasoning tokens (mean / max) | Largest completion | Tokens |",
@@ -76,10 +76,9 @@ def markdown(report: dict[str, Any]) -> str:
 
 
 def main() -> int:
-    """Runs the check at each level of LEVELS through GP1's own process (gp1_truncation.py) and writes the report.
-
-    Returns 0, or 1 when the Groq key is missing; stops at the first level whose GP1 process fails and returns its exit
-    code. summary.md is written in every case after the levels were tried.
+    """تشغّل الفحص لكل مستوى في LEVELS عبر عملية مشروع التخرج 1 نفسها (gp1_truncation.py) وتكتب التقرير. تعيد 0، أو 1
+    إذا غاب مفتاح Groq. وتتوقف عند أول مستوى تفشل عمليته وتعيد رمز خروجه. ويُكتب summary.md في كل الأحوال بعد تجربة
+    المستويات.
     """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
@@ -101,7 +100,7 @@ def main() -> int:
     for name, effort in LEVELS.items():
         out = work / f"{name}.jsonl"
         env = {k: v for k, v in os.environ.items() if not k.startswith("BASELINE_")}
-        # The parser opens neither path; they are set so that nothing can reach baseline/data/.
+        # لا يفتح المحلل أياً من المسارين، وقد ضُبطا حتى لا يصل شيء إلى baseline/data/.
         env.update(PYTHONIOENCODING="utf-8", GROQ_API_KEY=settings.groq_api_key.get_secret_value(),
                    BASELINE_LLM_MODEL=settings.model_main, BASELINE_DB_PATH=str(work / "gp1.db"),
                    BASELINE_CHROMA_DIR=str(work / "gp1_chroma"))

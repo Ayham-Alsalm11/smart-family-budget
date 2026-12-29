@@ -1,13 +1,14 @@
-"""Token measurement on 20 fixed messages (step 5a, §9.5). This script spends free-tier Groq quota.
+"""قياس الرموز (tokens) على 20 رسالة ثابتة (الخطوة 5a، §9.5). يستهلك هذا السكربت من حصة Groq المجانية.
 
     cd backend
     .venv\\Scripts\\python -m scripts.measure_tokens [--today 2026-11-04] [--phases small-low,main-low,small-default]
 
-Each phase runs on a fresh copy of the seed database (never the development database) and an
-in-process ChromaDB, with a fixed date. --messages picks messages; --setup runs messages first to
-prepare the state (e.g. expenses to edit), marked "setup" so that they stay out of comparisons.
-Results are saved after every message to backend/data/measurements/measure_<timestamp>.json
-(untracked). A short 429 is retried by the client; a retry-after over 60 s, or retries that fail, stop the run.
+تعمل كل مرحلة على نسخة جديدة من قاعدة البيانات الأولية (لا قاعدة التطوير أبداً) وChromaDB داخل العملية نفسها،
+بتاريخ ثابت. يختار --messages رسائل محددة. ويشغّل --setup رسائل أولاً لتهيئة الحالة (مثل مصاريف تُعدَّل لاحقاً)،
+وتُعلَّم بـ "setup" لتبقى خارج المقارنات. تُحفظ النتائج بعد كل رسالة في
+backend/data/measurements/measure_<timestamp>.json (غير متتبَّع في git).
+
+يعيد العميل المحاولة بعد 429 قصير، أما retry-after فوق 60 ثانية أو محاولات فاشلة فيوقفان التشغيل.
 """
 import argparse
 import json
@@ -55,7 +56,7 @@ MESSAGES = [
     "حوّلي 100 ألف لأخي",
     "مرحبا كيفك",
 ]
-MEMBER_MESSAGES = {17}  # sent as the member; all others as the manager
+MEMBER_MESSAGES = {17}  # تُرسل باسم العضو، وكل ما عداها باسم المسؤول
 PHASES = {
     "small-low": ("small", "low", list(range(1, 21))),
     "main-low": ("main", "low", list(range(1, 21))),
@@ -68,19 +69,20 @@ def _save(path: Path, report: dict) -> None:
 
 
 def _fresh_database(folder: Path, name: str, today: date):
-    """A new SQLite file in `folder` with the categories and a demo family dated `today`; returns (engine, session)."""
+    """ملف SQLite جديد في `folder` فيه الفئات وعائلة تجريبية بتاريخ `today`. تعيد (engine, session)."""
     path = folder / f"{name}.db"
     engine = make_engine(f"sqlite:///{path.as_posix()}")
     init_db(engine)
     session = make_session_factory(engine)()
     seed.seed_categories(session)
-    seed.seed_demo_family(session, "measure-only", "measure-only", today)  # throwaway database
+    seed.seed_demo_family(session, "measure-only", "measure-only", today)  # قاعدة بيانات تُرمى بعد الاستعمال
     return engine, session
 
 
 def _fresh_vector_store(embedder: OllamaEmbedder, session) -> tuple[ChromaVectorStore | None, int]:
-    """An in-process ChromaDB with empty collections, filled from the database's expenses. Returns (store, vectors
-    indexed), or (None, 0) when Ollama is not available, so the phase runs without search by meaning."""
+    """ChromaDB داخل العملية نفسها بمجموعتين فارغتين تُملآن من مصاريف قاعدة البيانات. تعيد (المخزن، عدد المتجهات)، أو
+    (None, 0) إذا لم يكن Ollama متاحاً، فتعمل المرحلة بلا بحث بالمعنى.
+    """
     if not embedder.status()["ok"]:
         return None, 0
     client = chromadb.EphemeralClient()
@@ -95,9 +97,8 @@ def _fresh_vector_store(embedder: OllamaEmbedder, session) -> tuple[ChromaVector
 
 
 def _schema_size(client: GroqClient, model: str) -> dict:
-    """Two tiny requests, with and without the tool schemas: the difference is what the schemas cost.
-
-    (The real system prompt cannot be sent without tools: it mentions them, so the model tries to call one.)
+    """طلبان صغيران، بمخططات الأدوات ومن دونها: الفرق هو كلفة المخططات. (لا يمكن إرسال الـ system prompt الحقيقي بلا
+    أدوات: فهو يذكرها، فيحاول النموذج أن يستدعي إحداها.)
     """
     messages = [{"role": "system", "content": "Reply with OK."}, {"role": "user", "content": "hi"}]
     try:
@@ -109,8 +110,9 @@ def _schema_size(client: GroqClient, model: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Runs each phase (model and reasoning level) on its own fresh database, message by message, and saves the
-    report after each one. Returns 0, or 2 when a 429 or an API error stopped the run."""
+    """تشغّل كل مرحلة (نموذج ومستوى تفكير) على قاعدة بيانات جديدة خاصة بها، رسالة رسالة، وتحفظ التقرير بعد كل منها.
+    تعيد 0، أو 2 إذا أوقف 429 أو خطأ API التشغيل.
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
@@ -158,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
                 started = time.perf_counter()
                 turn = run_turn(session, ctx, text, client, model=model, embedder=embedder if store else None,
                                 vector_store=store, max_steps=settings.llm_max_steps,
-                                options=TurnOptions(memory_messages=0))  # each message stands alone
+                                options=TurnOptions(memory_messages=0))  # كل رسالة قائمة بذاتها
                 results.append({
                     "n": number, "setup": is_setup, "user": who.username, "text": text, "reply": turn.reply, "ended_by": turn.ended_by,
                     "llm_steps": turn.llm_steps,

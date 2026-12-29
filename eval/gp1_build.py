@@ -1,8 +1,8 @@
-"""Builds GP1's evaluation database and ChromaDB from the neutral records (§9.2), with GP1's own models and embedding.
+"""يبني قاعدة بيانات التقييم وChromaDB لمشروع التخرج 1 من السجلات المحايدة (§9.2)، بنماذجه وتضمينه هو.
 
-Started by eval/generate_eval_db.py, in the root venv with baseline/ as the working directory, BASELINE_DB_PATH and
-BASELINE_CHROMA_DIR set. `store_expense_embedding` is GP1's own, so the embedded text and the metadata have its format
-(amount as a float, every metadata value as text). Without both variables it stops, so baseline/data/ cannot be written.
+يشغّله eval/generate_eval_db.py ببيئة venv الجذر، ومجلد العمل baseline/، مع ضبط BASELINE_DB_PATH
+وBASELINE_CHROMA_DIR. الدالة `store_expense_embedding` هي دالة مشروع التخرج 1 نفسها، فيكون للنص المضمَّن والبيانات
+الوصفية شكله (المبلغ float، وكل قيمة وصفية نص). ويتوقف إذا غاب أحد المتغيرين، فلا يمكن أن يكتب في baseline/data/.
 """
 import json
 import os
@@ -20,9 +20,10 @@ from src.rag.retriever import FinancialRetriever  # noqa: E402
 
 
 def main() -> int:
-    """Reads the records file named by argv[1], writes family 1 and its expenses with GP1's models, then stores one
-    vector per expense with GP1's retriever. Prints {"expenses", "vectors"} as its last line; returns 0 when they
-    are equal, 1 otherwise. Exits with a message if the family is not id 1 or Ollama is not available to GP1."""
+    """تقرأ ملف السجلات المسمّى في argv[1]، وتكتب العائلة 1 ومصاريفها بنماذج مشروع التخرج 1، ثم تخزّن متجهاً لكل مصروف
+    بكود الاسترجاع عنده. تطبع {"expenses", "vectors"} في آخر سطر، وتعيد 0 إذا تساويا و1 إذا لم يتساويا. وتخرج
+    برسالة إذا لم يكن رقم العائلة 1 أو لم يكن Ollama متاحاً له.
+    """
     with open(sys.argv[1], encoding="utf-8") as file:
         records = json.load(file)
 
@@ -40,7 +41,7 @@ def main() -> int:
     categories = {c.name_ar: c.id for c in session.query(Category).all()}
     for item in records["expenses"]:
         day = date.fromisoformat(item["date"])
-        # created_at orders GP1's "recent expenses", so it follows the expense and not the moment of this script.
+        # يرتب مشروع التخرج 1 «آخر المصاريف» حسب created_at، لذلك يتبع المصروفَ لا لحظة تشغيل هذا السكربت.
         session.add(Expense(id=item["id"], family_id=family_id, category_id=categories[item["category"]],
                             amount=float(item["amount"]), description=item["description"],
                             source_text=item["source_text"], expense_date=day,

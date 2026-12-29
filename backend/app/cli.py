@@ -1,7 +1,7 @@
 """محادثة في الطرفية (terminal) للتطوير فقط (§1).
 
     cd backend
-    .venv\Scripts\python -m app.cli --user manager --model small [--today 2026-11-04] [--db data\dev.db]
+    .venv\\Scripts\\python -m app.cli --user manager --model small [--today 2026-11-04] [--db data\\dev.db]
 
 يُختار العضو باسم المستخدم من قاعدة البيانات المزروعة، بلا كلمة سر. هذا اختصار للتطوير، أما المستخدمون الحقيقيون
 فيدخلون عبر الـ API (§8).

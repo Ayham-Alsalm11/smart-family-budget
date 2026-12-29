@@ -1,8 +1,11 @@
 """The truncation check of §3.1, one level: does GP1's parser fit its reasoning and its JSON into max_tokens=200?
 
-Started by eval/check_truncation.py, in GP1's environment from inside baseline/, once per reasoning level. Sentences go
-through `parse_expense` only, because the risk is in the parser's limit; the answer step is not part of this check.
-One line per sentence is written as soon as it ends. Exit code 2: the daily quota was reached.
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__). فحص القطع لمستوى تفكير واحد: هل يتسع
+max_tokens=200 لتفكير محلل مشروع التخرج 1 ولـ JSON الناتج معاً؟
+
+يشغّله eval/check_truncation.py في بيئة مشروع التخرج 1 من داخل baseline/، مرة لكل مستوى. تمر الجمل عبر
+`parse_expense` فقط، لأن الخطر في حد المحلل، وخطوة الجواب ليست من هذا الفحص. يُكتب سطر لكل جملة فور انتهائها. رمز
+الخروج 2: بُلغت الحصة اليومية.
 """
 import argparse
 import json
@@ -16,13 +19,14 @@ DAILY_QUOTA_EXIT = 2
 
 
 def check(parser: Any, log: gp1_http.RequestLog, sentence: str) -> dict[str, Any]:
-    """Parses one sentence with GP1's parser and returns its line: the type and fields GP1 returned, whether the JSON
-    was valid, a crash if any, and the usage of the last request (finish reason, token counts). Never raises."""
+    """تحلّل جملة واحدة بمحلل مشروع التخرج 1 وتعيد سطرها: النوع والحقول التي أعادها، وهل كان JSON صالحاً، والانهيار إن
+    حدث، واستهلاك آخر طلب (finish reason وأعداد الرموز). لا ترمي خطأ أبداً.
+    """
     log.calls.clear()
     try:
         result = parser.parse_expense(sentence)
         kind, crash = result.get("type"), None
-    except Exception as exc:  # A1: on a 429 in the last attempt GP1 raises outside its own try
+    except Exception as exc:  # A1: عند 429 في المحاولة الأخيرة يرمي مشروع التخرج 1 الخطأ خارج try الخاصة به
         result, kind, crash = {}, None, f"{type(exc).__name__}: {exc}"
     last = log.calls[-1] if log.calls else {}
     return {
@@ -36,8 +40,7 @@ def check(parser: Any, log: gp1_http.RequestLog, sentence: str) -> dict[str, Any
 
 
 def main() -> int:
-    """Checks each sentence of --sentences, appending one line each to --out. Returns 0, or DAILY_QUOTA_EXIT (2) at
-    the daily quota."""
+    """تفحص كل جملة في --sentences وتضيف سطراً لكل منها إلى --out. تعيد 0، أو DAILY_QUOTA_EXIT (2) عند الحصة اليومية."""
     arguments = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     arguments.add_argument("--sentences", required=True, help="a JSON list of sentences")
     arguments.add_argument("--out", required=True)

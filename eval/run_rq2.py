@@ -1,21 +1,25 @@
 """The RQ2 runner (§9.4): the same questions on the agent and on GP1, on the same records. Spends free-tier Groq quota.
 
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__).
+
+ماذا يقيس RQ2؟ هل تجيب أدوات SQL التي يختارها الوكيل عن الأسئلة الرقمية أفضل من الملخص الثابت في مشروع التخرج 1؟
+الأسئلة نفسها على النظامين، وعلى السجلات نفسها. يستهلك من حصة Groq المجانية.
+
     backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\numeric_questions.jsonl [more files ...]
     backend\\.venv\\Scripts\\python -m eval.run_rq2 --questions data\\eval\\numeric_questions.jsonl --resume <run_id>
 
-For each question the agent answers first: a new member each time, memory off, corrections off, AGENT_TODAY = the
-database's date, gpt-oss-120b at `low`. GP1 then answers through eval/gp1_answer.py. GP1 uses the real date, so the run is
-refused unless the database was generated today (§9.2). A run stopped by the daily quota continues with --resume after a
-new generation: each item keeps the date and the records hash it ran on, and its own reference.
+لكل سؤال يجيب الوكيل أولاً: عضو جديد في كل مرة، والذاكرة مطفأة، والتصحيحات مطفأة، وAGENT_TODAY = تاريخ قاعدة
+البيانات، وgpt-oss-120b بمستوى `low`. ثم يجيب مشروع التخرج 1 عبر eval/gp1_answer.py. ويستعمل مشروع التخرج 1 التاريخ
+الحقيقي، فيُرفض التشغيل ما لم تُولَّد قاعدة البيانات اليوم (§9.2). التشغيل الذي أوقفته الحصة اليومية يُتابَع بـ
+--resume بعد توليد جديد: يحتفظ كل عنصر بالتاريخ وبصمة السجلات اللذين عمل عليهما وبمرجعه الخاص.
 
---questions takes several files (the student may add questions written by hand); their ids must not repeat, and the
-questions together are written to results/<run_id>/questions.jsonl, which GP1's side reads. Every number of the
-summary is given for all questions and per `source` (step 8c, decision B), because generated questions are reported
-apart from questions written by people.
+يأخذ --questions عدة ملفات (قد يضيف الطالب أسئلة كتبها بيده). يجب ألا تتكرر أرقامها، وتُكتب الأسئلة معاً في
+results/<run_id>/questions.jsonl الذي تقرؤه جهة مشروع التخرج 1. يُعطى كل رقم في الملخص لكل الأسئلة ثم لكل `source`
+(الخطوة 8c، القرار B)، لأن الأسئلة المولَّدة تُعرض منفصلة عما كتبه الناس.
 
-Writes results/<run_id>/: config.json, items.jsonl (one line as soon as an item ends), summary.json and summary.md.
-Each run works on its own copy of the databases, under data/eval/generated/runs/, so that the generated ones stay clean.
-A failed request counts as wrong (§9.3).
+يكتب results/<run_id>/: config.json، وitems.jsonl (سطر فور انتهاء كل عنصر)، وsummary.json، وsummary.md. ويعمل كل
+تشغيل على نسخته الخاصة من قاعدتي البيانات تحت data/eval/generated/runs/، فتبقى المولَّدة نظيفة. الطلب الفاشل يُحسب
+خطأ (§9.3).
 """
 import argparse
 import hashlib
@@ -52,30 +56,32 @@ from app.settings import Settings, get_settings  # noqa: E402
 
 SYSTEMS = ("agent", "gp1")
 EFFORT = "low"
-GP1_MAX_TOKENS = {"parser": 200, "engine": 500}  # decision A: GP1's limits stay as they are
-GP1_TOKENS_RESERVED = 3500  # two GP1 requests with their max_tokens; the agent's limiter must know they are coming
+GP1_MAX_TOKENS = {"parser": 200, "engine": 500}  # القرار A: تبقى حدود مشروع التخرج 1 كما هي
+# طلبان من مشروع التخرج 1 مع max_tokens لكل منهما، ويجب أن يعرف محدِّد معدل الوكيل أنهما قادمان
+GP1_TOKENS_RESERVED = 3500
 DAILY_QUOTA_EXIT = 2
 
 
 class DailyQuota(Exception):
-    """The run ends here, and the item that hit the limit stays unfinished."""
+    """ينتهي التشغيل هنا، ويبقى العنصر الذي بلغ الحد غير منتهٍ."""
 
 
 class WrongDay(Exception):
-    """Raised by `load_database` when the generated database is missing or not of today: GP1 always uses the real
-    date."""
+    """ترميه `load_database` إذا كانت قاعدة البيانات المولَّدة غائبة أو ليست لليوم: يستعمل مشروع التخرج 1 التاريخ
+    الحقيقي دائماً.
+    """
     pass
 
 
 def read_items(path: Path) -> list[dict[str, Any]]:
-    """The lines of an items.jsonl written so far; an empty list if the file does not exist yet."""
+    """أسطر items.jsonl المكتوبة حتى الآن، وقائمة فارغة إذا لم يوجد الملف بعد."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def load_database(folder: Path, today: date) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The manifest and the records, or a clear refusal."""
+    """البيان (manifest) والسجلات، أو رفض واضح."""
     manifest_path = folder / "manifest.json"
     if not manifest_path.exists():
         raise WrongDay(f"no generated database in {folder}: run python -m eval.generate_eval_db")
@@ -91,7 +97,7 @@ def load_database(folder: Path, today: date) -> tuple[dict[str, Any], dict[str, 
 
 def build_item(question: dict[str, Any], system: str, wanted: dict[str, Any], answer: dict[str, Any],
                manifest: dict[str, Any]) -> dict[str, Any]:
-    """`answer` is what a system returned; scoring is the same for both, and a failure is wrong whatever the text says."""
+    """`answer` هو ما أعاده النظام. التقييم واحد للنظامين، والفشل خطأ مهما قال النص."""
     scored = score(answer["reply"], wanted["value"])
     failed = answer.get("error") is not None
     return {
@@ -108,7 +114,7 @@ def build_item(question: dict[str, Any], system: str, wanted: dict[str, Any], an
 
 def run_items(questions: list[dict[str, Any]], records: dict[str, Any], manifest: dict[str, Any],
               systems: dict[str, Callable[[dict[str, Any]], dict[str, Any]]], items_path: Path) -> int:
-    """Appends every missing (question, system) pair. Returns how many were added; DailyQuota passes through."""
+    """تضيف كل زوج (سؤال، نظام) ناقص، وتعيد عدد ما أُضيف. يمر DailyQuota إلى المستدعي."""
     done = {(item["id"], item["system"]) for item in read_items(items_path)}
     added = 0
     for question in questions:
@@ -131,7 +137,7 @@ def _share(part: int, whole: int) -> float | None:
 
 
 def _block(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Counts and shares of the strict and lenient right answers among `items`."""
+    """أعداد الأجوبة الصحيحة strict وlenient ونسبها في `items`."""
     count = len(items)
     return {
         "items": count, "strict": sum(i["strict"] for i in items), "lenient": sum(i["lenient"] for i in items),
@@ -144,12 +150,12 @@ SPLITS = ("written", "generated_reviewed")
 
 
 def _sources(items: list[dict[str, Any]]) -> list[str]:
-    """written and generated_reviewed always; any other source present (pilot) after them."""
+    """المصدران written وgenerated_reviewed دائماً، ثم أي مصدر آخر موجود (pilot) بعدهما."""
     return [*SPLITS, *sorted({i.get("source") or "unknown" for i in items} - set(SPLITS))]
 
 
 def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """{system: the block over all items, with `by_source`: the same block for each source}."""
+    """{النظام: الكتلة لكل العناصر، ومعها `by_source`: الكتلة نفسها لكل مصدر}."""
     summary: dict[str, Any] = {}
     for system in SYSTEMS:
         chosen = [item for item in items if item["system"] == system]
@@ -166,7 +172,7 @@ def _system_block(chosen: list[dict[str, Any]]) -> dict[str, Any]:
         "failures": sum(1 for i in chosen if i["error"]),
         "api_failure_rate": _share(sum(1 for i in chosen if i["error"]), count),
         "replies_without_a_number": sum(1 for i in chosen if not i["has_number"]),
-        # Without the time spent waiting for the rate limit: that depends on the experiment, not on the system.
+        # بلا زمن انتظار حد المعدل: فهو يتعلق بالتجربة لا بالنظام.
         "mean_seconds": round(mean(i["seconds"] - i["waited_s"] for i in chosen), 2) if chosen else None,
         "mean_waited_s": round(mean(i["waited_s"] for i in chosen), 2) if chosen else None,
         "requests_per_question": round(mean(i["requests"] for i in chosen), 2) if chosen else None,
@@ -178,15 +184,14 @@ def _system_block(chosen: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
-    """summary.md: accuracy per system and per source, then cost and failures, from `summarise`'s output and the
-    config."""
+    """ملف summary.md: الدقة لكل نظام ولكل مصدر، ثم الكلفة والفشل، من ناتج `summarise` ومن الإعدادات."""
     rows = [("Items", "items"), ("Strict accuracy", "strict_accuracy"), ("Lenient accuracy", "lenient_accuracy"),
             ("Failures", "failures"), ("API failure rate", "api_failure_rate"),
             ("Replies without a number", "replies_without_a_number"),
             ("Mean seconds, without rate-limit waits", "mean_seconds"), ("Mean rate-limit wait, s", "mean_waited_s"),
             ("Requests per question", "requests_per_question"), ("Tokens per question", "tokens_per_question"),
             ("Tokens in total", "tokens_total")]
-    files = config.get("questions_files") or [config.get("questions_file")]  # one file before step 8c
+    files = config.get("questions_files") or [config.get("questions_file")]  # ملف واحد قبل الخطوة 8c
     sources = list(summary["agent"]["by_source"])
     lines = [f"# RQ2 run {config['run_id']}", "",
              f"`{config['model']}` at `{config['reasoning_effort']}`, git `{config['git_commit'][:8]}`, questions "
@@ -211,24 +216,26 @@ def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
-    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
+    """تكتب summary.json وsummary.md للتشغيل في `folder` من ملف items.jsonl، وتعيد الملخص."""
     summary = summarise(read_items(folder / "items.jsonl"))
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "summary.md").write_text(summary_markdown(config, summary), encoding="utf-8")
     return summary
 
 
-# ---------- the two systems ----------
+# ---------- النظامان ----------
 
 def agent_options(settings: Any) -> TurnOptions:
-    """Memory and the correction memory off for every question (§9.4), the latter said here explicitly so that the
-    application's default (on, from step 9c) can never reach RQ2."""
+    """الذاكرة وذاكرة التصحيحات مطفأتان لكل سؤال (§9.4)، ويُقال هذا عن الثانية صراحة حتى لا يصل الإعداد الافتراضي
+    للتطبيق (مفعّلة منذ الخطوة 9c) إلى RQ2 أبداً.
+    """
     return replace(TurnOptions.from_settings(settings), memory_messages=0, corrections_enabled=False)
 
 
 class AgentSystem:
-    """The agent as a system under test: called with a question, it answers it through run_turn as a new member with
-    memory and correction memory off, then removes any expense the question added. Raises DailyQuota at the quota."""
+    """الوكيل بصفته نظاماً تحت الاختبار: يُستدعى بسؤال، فيجيب عنه عبر run_turn بصفة عضو جديد والذاكرتان مطفأتان، ثم
+    يُحذف أي مصروف أضافه السؤال. يرمي DailyQuota عند الحصة.
+    """
     def __init__(self, session: Any, settings: Settings, client: GroqClient, model: str, embedder: Any, store: Any,
                  today: date) -> None:
         self.session, self.settings, self.client, self.model = session, settings, client, model
@@ -237,7 +244,7 @@ class AgentSystem:
         self.newest_id = session.scalar(select(func.max(Expense.id)))
 
     def _undo_writes(self) -> list[float]:
-        """A question must leave the records as they were, or the next reference would not hold."""
+        """يجب أن يترك السؤال السجلات كما كانت، وإلا لم يعد المرجع التالي صحيحاً."""
         rows = self.session.scalars(select(Expense).where(Expense.id > self.newest_id)).all()
         added = [float(row.amount) for row in rows]
         for row in rows:
@@ -248,9 +255,10 @@ class AgentSystem:
         return added
 
     def __call__(self, question: dict[str, Any]) -> dict[str, Any]:
-        """Answers one question and returns what `build_item` scores: the reply, the error if any, tokens, requests,
-        time, and details (tools, repair, ungrounded numbers, expenses removed again)."""
-        # A new member, so that nothing of an earlier question can reach this one, even with memory off (§9.4).
+        """تجيب عن سؤال واحد وتعيد ما تقيّمه `build_item`: الرد، والخطأ إن وُجد، والرموز، والطلبات، والزمن، والتفاصيل
+        (الأدوات، والإصلاح، والأرقام التي بلا سند، والمصاريف المحذوفة).
+        """
+        # عضو جديد، حتى لا يصل شيء من سؤال سابق إلى هذا السؤال، ولو كانت الذاكرة مطفأة (§9.4).
         member = Member(family_id=self.family_id, name="مقيّم", username=f"eval_{secrets.token_hex(6)}", password_hash="!",
                         role="manager")
         self.session.add(member)
@@ -278,14 +286,15 @@ class AgentSystem:
 
 
 class Gp1System:
-    """One process per question: the order agent → GP1 is kept, and a crash cannot take the next questions with it."""
+    """عملية (process) لكل سؤال: يبقى الترتيب وكيل ← مشروع التخرج 1، ولا يأخذ الانهيار الأسئلة التالية معه."""
 
     def __init__(self, questions_file: Path, out: Path, env: dict[str, str], reserve: Callable[[], Any]) -> None:
         self.questions_file, self.out, self.env, self.reserve = questions_file, out, env, reserve
 
     def __call__(self, question: dict[str, Any]) -> dict[str, Any]:
-        """Answers one question with GP1 in its own process (gp1_answer.py --only <id>) and returns the same shape as
-        AgentSystem. Raises DailyQuota at GP1's quota and RuntimeError if the process failed otherwise."""
+        """تجيب عن سؤال واحد بمشروع التخرج 1 في عمليته الخاصة (gp1_answer.py --only <id>) وتعيد الشكل نفسه الذي يعيده
+        AgentSystem. ترمي DailyQuota عند حصة مشروع التخرج 1، وRuntimeError إذا فشلت العملية لسبب آخر.
+        """
         self.reserve()
         done = subprocess.run(
             [str(GP1_PYTHON), str(EVAL_DIR / "gp1_answer.py"), "--questions", str(self.questions_file),
@@ -307,10 +316,10 @@ class Gp1System:
                 "details": {"gp1_type": found["gp1_type"], "calls": calls, "expense_added": found["expense_added"]}}
 
 
-# ---------- running ----------
+# ---------- التشغيل ----------
 
 def copy_databases(run_id: str, today: date) -> Path:
-    """A copy per run and per day. A resumed run on the same day reuses it, with what was already undone in it."""
+    """نسخة لكل تشغيل ولكل يوم. التشغيل المتابَع في اليوم نفسه يستعملها من جديد، بما أُلغي فيها من قبل."""
     target = GENERATED / "runs" / run_id / today.isoformat()
     if not target.exists():
         target.mkdir(parents=True)
@@ -322,12 +331,12 @@ def copy_databases(run_id: str, today: date) -> Path:
 
 
 def git_commit() -> str:
-    """The commit checked out now (HEAD), recorded in config.json."""
+    """الـ commit الحالي (HEAD)، ويُسجَّل في config.json."""
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
 def load_all_questions(files: list[Path]) -> list[dict[str, Any]]:
-    """The questions of every file, in order. An id may appear once in all of them, or items would overwrite each other."""
+    """أسئلة كل الملفات بالترتيب. يظهر الرقم مرة واحدة فيها كلها، وإلا كتبت العناصر بعضها فوق بعض."""
     questions = [question for path in files for question in load_questions(path)]
     repeated = sorted(qid for qid, count in Counter(q["id"] for q in questions).items() if count > 1)
     if repeated:
@@ -336,8 +345,9 @@ def load_all_questions(files: list[Path]) -> list[dict[str, Any]]:
 
 
 def new_config(run_id: str, settings: Settings, questions_files: list[Path], today: date) -> dict[str, Any]:
-    """The config.json of a new run: model, effort, commit, the database's date, the question files and their hashes,
-    both systems' settings."""
+    """ملف config.json لتشغيل جديد: النموذج، ومستوى التفكير، والـ commit، وتاريخ قاعدة البيانات، وملفات الأسئلة
+    وبصماتها، وإعدادات النظامين.
+    """
     return {
         "run_id": run_id, "model": settings.model_main, "reasoning_effort": EFFORT, "git_commit": git_commit(),
         "date": today.isoformat(),
@@ -351,8 +361,9 @@ def new_config(run_id: str, settings: Settings, questions_files: list[Path], tod
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0 when every pair ran, 1 when refused (wrong day, no key,
-    repeated ids, Ollama not ready), and DAILY_QUOTA_EXIT (2) at the daily quota (generate again, then --resume)."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0 إذا عملت كل الأزواج، و1 عند الرفض (يوم خاطئ، أو بلا مفتاح، أو
+    أرقام مكررة، أو Ollama غير جاهز)، وDAILY_QUOTA_EXIT (2) عند الحصة اليومية (ولّد من جديد ثم --resume).
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -375,11 +386,11 @@ def main(argv: list[str] | None = None) -> int:
                                        "corrections_enabled": False})
     run_id = args.resume or f"rq2_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     folder = RESULTS / run_id
-    questions_file = folder / "questions.jsonl"  # the questions of this run together; GP1's side reads this file
+    questions_file = folder / "questions.jsonl"  # أسئلة هذا التشغيل معاً، وتقرأ جهة مشروع التخرج 1 هذا الملف
     if args.resume:
         config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
         config.pop("stopped", None)
-        questions = read_items(questions_file)  # the same questions as when the run began
+        questions = read_items(questions_file)  # الأسئلة نفسها التي كانت عند بدء التشغيل
     else:
         files = [path.resolve() for path in args.questions]
         try:

@@ -1,15 +1,18 @@
-"""The numeric scorer (§9.3): one scorer for GP1 and the agent, and independent of both.
+"""المقيّم الرقمي (§9.3): مقيّم واحد لمشروع التخرج 1 وللوكيل، ومستقل عن كليهما.
 
-It does not reuse the agent's grounding code on purpose: the scorer would then change whenever the system under test
-does. Both record the same rules of writing numbers; they answer different questions.
+لا يستعمل كود التحقق من الأرقام (grounding) الذي في الوكيل عن قصد: وإلا تغيّر المقيّم كلما تغيّر النظام المختبَر.
+يسجّل الاثنان قواعد كتابة الأرقام نفسها، لكنهما يجيبان عن سؤالين مختلفين.
 
-- strict: a number in the reply equals the reference exactly.
-- lenient: a number equals the reference after rounding it to the precision the number is written with, half up:
-  "183 ألف" passes for 182,500, and "180 ألف" does not.
-Normalised first: Arabic digits, "," and spaces between thousands, "." between thousands as in "182.500", "ألف/آلاف/تلاف/k",
-"مليون", and the spoken forms "نص مليون", "ربع مليون", "مليون ونص", "مليون و200 ألف". Dates and list numbering are removed,
-and percentages never match, because a reference here is an amount. Signs are ignored: a reply states the direction in
-words ("تجاوزت بـ 5000"), so the reference is compared by its size.
+- strict: في الرد رقم يساوي المرجع تماماً.
+- lenient: رقم يساوي المرجع بعد تقريب المرجع إلى الدقة التي كُتب بها الرقم (النصف إلى أعلى): «183 ألف» مقبول عن
+  182,500، و«180 ألف» غير مقبول.
+
+لماذا الاثنان؟ التقريب في الكلام العادي ليس خطأ، لكنه أقل دقة، فنعرض النتيجتين ولا نخفي الفرق.
+
+يُطبَّع النص أولاً: الأرقام العربية، و"," والفراغات بين الآلاف، و"." بين الآلاف كما في "182.500"،
+و«ألف/آلاف/تلاف/k»، و«مليون»، والصيغ المحكية «نص مليون» و«ربع مليون» و«مليون ونص» و«مليون و200 ألف». وتُحذف
+التواريخ وترقيم القوائم، ولا تطابق النسب المئوية أبداً لأن المرجع هنا مبلغ. وتُهمل الإشارة: يذكر الرد الاتجاه
+بالكلمات («تجاوزت بـ 5000»)، فيُقارن المرجع بقيمته المطلقة.
 """
 import re
 from dataclasses import dataclass
@@ -17,7 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
-_GAP = "[    ]"  # a space, a no-break space, a narrow no-break space and a thin space
+_GAP = "[    ]"  # فراغ، وفراغ غير قاطع، وفراغ ضيق غير قاطع، وفراغ رفيع
 _THOUSAND = "(?:ألف|الف|آلاف|الاف|تلاف|تالاف)"
 _MILLION = "(?:مليون|ملايين)"
 _MULTIPLIERS = {"ألف": 1000, "الف": 1000, "آلاف": 1000, "الاف": 1000, "تلاف": 1000, "تالاف": 1000, "k": 1000, "K": 1000,
@@ -37,10 +40,9 @@ _DOTS_AS_THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 @dataclass(frozen=True)
 class Number:
-    """A number found in a reply: its value, the precision it was written with (`step`), and whether it was a
-    percentage."""
+    """رقم وُجد في رد: قيمته، والدقة التي كُتب بها (`step`)، وهل كان نسبة مئوية."""
     value: Decimal
-    step: Decimal  # the precision it is written with: 1 for "182500", 1000 for "183 ألف", 100000 for "1.2 مليون"
+    step: Decimal  # الدقة التي كُتب بها: 1 لـ "182500"، و1000 لـ «183 ألف»، و100000 لـ «1.2 مليون»
     percent: bool = False
 
 
@@ -49,7 +51,7 @@ def _expand_million_and_thousands(match: re.Match) -> str:
 
 
 def _normalised(text: str) -> str:
-    """The text with Arabic digits, dates, list numbers and spoken millions rewritten, ready for _NUMBER."""
+    """النص بعد إعادة كتابة الأرقام العربية والتواريخ وترقيم القوائم والملايين المحكية، جاهزاً لـ _NUMBER."""
     text = _DATES.sub(" ", (text or "").translate(_DIGITS))
     text = _LIST_NUMBER.sub("", text)
     text = _MILLION_AND_THOUSANDS.sub(_expand_million_and_thousands, text)
@@ -59,11 +61,11 @@ def _normalised(text: str) -> str:
 
 
 def extract_numbers(text: str) -> list[Number]:
-    """Every number written in the reply, in order, as Number values with the precision each was written with."""
+    """كل رقم مكتوب في الرد، بالترتيب، على شكل Number مع الدقة التي كُتب بها."""
     numbers = []
     for match in _NUMBER.finditer(_normalised(text)):
         digits, word, percent = match.groups()
-        # "182.500" alone is Syrian writing for 182,500; "1.250 مليون" has a decimal point.
+        # "182.500" وحدها كتابة سورية لـ 182,500، أما «1.250 مليون» ففيها فاصلة عشرية.
         if _DOTS_AS_THOUSANDS.fullmatch(digits) and not word:
             digits = digits.replace(".", "")
         clean = re.sub(rf",|{_GAP}", "", digits)
@@ -74,13 +76,13 @@ def extract_numbers(text: str) -> list[Number]:
 
 
 def _rounds_to(number: Number, reference: Decimal) -> bool:
-    """True if the reference, rounded half up to the number's precision, equals the number (the lenient rule)."""
+    """True إذا كان المرجع، مقرَّباً إلى دقة الرقم (النصف إلى أعلى)، يساوي الرقم (القاعدة المتساهلة)."""
     units = (reference / number.step).quantize(Decimal(1), rounding=ROUND_HALF_UP)
     return units * number.step == number.value
 
 
 def score(reply: str, reference: Any) -> dict[str, Any]:
-    """`numbers` are all those found in the reply, percentages included, so that a reader sees what the scorer saw."""
+    """`numbers` هي كل الأرقام الموجودة في الرد، ومنها النسب المئوية، حتى يرى القارئ ما رآه المقيّم."""
     target = abs(Decimal(str(reference)))
     numbers = extract_numbers(reply)
     amounts = [number for number in numbers if not number.percent]

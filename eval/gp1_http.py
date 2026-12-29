@@ -1,10 +1,10 @@
-"""Logs GP1's Groq requests by wrapping requests.post inside the running process (§9.4), for gp1_answer.py and
-gp1_truncation.py.
+"""يسجّل طلبات مشروع التخرج 1 إلى Groq بتغليف requests.post داخل العملية نفسها (§9.4)، من أجل gp1_answer.py
+وgp1_truncation.py.
 
-GP1 throws the response away after reading the text, and baseline/ may not change for this (D12), so usage,
-finish_reason, latency and status can only be taken here. GP1's own logic, retries and limits stay as they are. The
-wrapper adds one thing: it waits when the minute's tokens are nearly gone. GP1 has no limiter, and a 429 caused by the
-pace of an experiment would say nothing about the system (§9.4: requests are spaced). Ollama calls pass through.
+يرمي مشروع التخرج 1 الاستجابة بعد قراءة نصها، ولا يجوز تغيير baseline/ لهذا الغرض (D12)، فلا يمكن أخذ الاستهلاك
+وfinish_reason والزمن والحالة إلا هنا. ويبقى منطقه ومحاولاته وحدوده كما هي. يضيف الغلاف شيئاً واحداً: ينتظر عندما
+توشك رموز الدقيقة على النفاد. فليس في مشروع التخرج 1 محدِّد معدل، و429 سببه سرعة التجربة لا يقول شيئاً عن النظام
+(§9.4: الطلبات متباعدة). أما استدعاءات Ollama فتمر كما هي.
 """
 import time
 from typing import Any
@@ -12,8 +12,8 @@ from typing import Any
 import requests
 
 GROQ_HOST = "api.groq.com"
-DAILY_RETRY_AFTER = 60.0  # as in the agent's client: a longer retry-after is the daily quota, not the minute (§9.5)
-TOKENS_NEEDED = 2000  # a GP1 request's prompt plus its max_tokens, at most about this
+DAILY_RETRY_AFTER = 60.0  # كما في عميل الوكيل: retry-after أطول من هذه هي الحصة اليومية لا حد الدقيقة (§9.5)
+TOKENS_NEEDED = 2000  # طلب من مشروع التخرج 1 مع max_tokens، بهذا الحجم تقريباً على الأكثر
 
 
 def _number(value: Any) -> float | None:
@@ -24,9 +24,10 @@ def _number(value: Any) -> float | None:
 
 
 class RequestLog:
-    """Wraps requests.post: records every Groq call (status, timing, usage, finish reason) in `calls`, keeps the last
-    rate-limit headers in `limits`, and sets `daily_quota` on a 429 whose retry-after is longer than a minute's
-    window. `post`, `sleep` and `clock` are injectable for tests."""
+    """يغلّف requests.post: يسجّل كل استدعاء إلى Groq (الحالة والتوقيت والاستهلاك وfinish reason) في `calls`، ويحفظ
+    آخر ترويسات حد المعدل في `limits`، ويضبط `daily_quota` عند 429 قيمة retry-after فيه أطول من نافذة دقيقة. تستطيع
+    الاختبارات أن تمرر `post` و`sleep` و`clock`.
+    """
     def __init__(self, post: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic) -> None:
         self._post = post or requests.post
         self._sleep = sleep
@@ -39,11 +40,11 @@ class RequestLog:
         self._limit = 8000.0
 
     def install(self) -> None:
-        """Replaces requests.post in this process, so that GP1's own code goes through `post` unchanged."""
+        """تستبدل requests.post في هذه العملية، فيمر كود مشروع التخرج 1 نفسه عبر `post` بلا تغيير فيه."""
         requests.post = self.post
 
     def _pace(self) -> float:
-        """Seconds waited for the tokens of the next request, from the last x-ratelimit headers."""
+        """الثواني التي انتُظرت لتتوفر رموز الطلب التالي، من آخر ترويسات x-ratelimit."""
         if self._free_tokens is None:
             return 0.0
         free = self._free_tokens + (self._clock() - self._free_at) * self._limit / 60
@@ -54,8 +55,9 @@ class RequestLog:
         return wait
 
     def post(self, url: str, **options: Any) -> Any:
-        """The wrapped requests.post. A Groq call waits for the minute's tokens first, then is recorded; any other
-        URL (Ollama) passes straight through. Returns GP1's response untouched and re-raises its exceptions."""
+        """البديل المغلِّف لـ requests.post. ينتظر استدعاء Groq رموز الدقيقة أولاً ثم يُسجَّل، ويمر أي عنوان آخر
+        (Ollama) مباشرة. تعيد الاستجابة كما هي وتعيد رمي استثناءاتها.
+        """
         if GROQ_HOST not in url:
             return self._post(url, **options)
         waited = self._pace()
@@ -70,8 +72,9 @@ class RequestLog:
         return response
 
     def _record(self, response: Any, waited: float, latency_ms: int) -> dict[str, Any]:
-        """One call's record from the response: status, wait and latency, and for a 200 the finish reason, content
-        length and token counts. Also updates the token budget used by `_pace` and the daily-quota flag."""
+        """سجل استدعاء واحد من الاستجابة: الحالة والانتظار والزمن، وعند 200 أيضاً finish reason وطول النص وأعداد
+        الرموز. وتحدّث رصيد الرموز الذي تستعمله `_pace` وعلامة الحصة اليومية.
+        """
         headers = response.headers
         self.limits = {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
         remaining, limit = _number(headers.get("x-ratelimit-remaining-tokens")), _number(headers.get("x-ratelimit-limit-tokens"))
@@ -82,7 +85,7 @@ class RequestLog:
         call: dict[str, Any] = {"http_status": response.status_code, "waited_s": round(waited, 2), "latency_ms": latency_ms}
         if response.status_code != 200:
             call["retry_after"] = _number(headers.get("retry-after"))
-            call["error"] = response.text[:300]  # the body only: headers can carry cookies
+            call["error"] = response.text[:300]  # الجسم فقط: قد تحمل الترويسات ملفات تعريف ارتباط (cookies)
             if response.status_code == 429 and (call["retry_after"] or 0) > DAILY_RETRY_AFTER:
                 self.daily_quota = True
             return call
@@ -105,8 +108,9 @@ class RequestLog:
 
 
 def failure(calls: list[dict[str, Any]]) -> str | None:
-    """Why the last request of a message failed, if it did. GP1 hides this: on an API error `_handle_query` answers with
-    the raw summary, which holds correct numbers, and a failed request must count as wrong (§9.3)."""
+    """لماذا فشل آخر طلب في رسالة ما، إن فشل. يُخفي مشروع التخرج 1 ذلك: عند خطأ API تجيب `_handle_query` بالملخص الخام
+    وفيه أرقام صحيحة، بينما يجب أن يُحسب الطلب الفاشل خطأ (§9.3).
+    """
     if not calls:
         return None
     last = calls[-1]

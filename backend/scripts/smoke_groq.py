@@ -1,12 +1,11 @@
-"""Groq tool-calling smoke test (step 4b, §13).
+"""اختبار سريع لاستدعاء الأدوات في Groq (الخطوة 4b، §13).
 
     cd backend
     .venv\\Scripts\\python -m scripts.smoke_groq
 
-Lists the Groq models, reports whether MODEL_MAIN, MODEL_SMALL and any Llama 3.1 8B are available,
-and sends "دفعت 5000 بنزين" with one `add_expense` tool to MODEL_MAIN and MODEL_SMALL, once with the
-default reasoning effort and once with reasoning_effort=low. Prints latency, token usage and the
-rate-limit headers. The API key is read from the settings and never printed.
+يسرد نماذج Groq، ويقول هل MODEL_MAIN وMODEL_SMALL وأي نموذج Llama 3.1 8B متاحة، ويرسل «دفعت 5000 بنزين» مع أداة
+`add_expense` واحدة إلى MODEL_MAIN وMODEL_SMALL، مرة بمستوى التفكير الافتراضي ومرة بـ reasoning_effort=low. يطبع
+الزمن واستهلاك الرموز وترويسات حد المعدل. يُقرأ مفتاح الـ API من الإعدادات ولا يُطبع أبداً.
 """
 import json
 import sys
@@ -37,20 +36,21 @@ ADD_EXPENSE_TOOL = {
 
 
 def find_llama_8b(model_ids: list[str]) -> str | None:
-    """The first listed model id that names Llama 3.1 8B, or None (step 4b found none)."""
+    """أول معرّف نموذج في القائمة يسمّي Llama 3.1 8B، أو None (لم تجد الخطوة 4b أي واحد)."""
     candidates = sorted(m for m in model_ids if "llama-3.1-8b" in m.lower())
     return candidates[0] if candidates else None
 
 
 def rate_limits(response: httpx.Response) -> dict:
-    """The rate-limit headers of a Groq response (x-ratelimit-* and retry-after)."""
+    """ترويسات حد المعدل في استجابة Groq (x-ratelimit-* وretry-after)."""
     return {k: v for k, v in response.headers.items() if k.startswith("x-ratelimit") or k == "retry-after"}
 
 
 def try_tool_call(client: httpx.Client, model: str, reasoning_effort: str | None = None) -> dict:
-    """Sends the test message with the one add_expense tool to `model`, at `reasoning_effort` (None = Groq's
-    default). Returns the status, latency, token usage, rate limits and the tool call with whether its arguments
-    are valid JSON; on an HTTP error, the first 300 characters of the body instead."""
+    """ترسل رسالة الاختبار مع أداة add_expense وحدها إلى `model`، بمستوى `reasoning_effort` (None = افتراضي Groq).
+    تعيد الحالة والزمن واستهلاك الرموز وحدود المعدل واستدعاء الأداة مع صلاحية وسائطه كـ JSON. وعند خطأ HTTP تعيد
+    أول 300 محرف من الجسم بدلاً من ذلك.
+    """
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": MESSAGE}],
@@ -92,8 +92,9 @@ def try_tool_call(client: httpx.Client, model: str, reasoning_effort: str | None
 
 
 def main() -> int:
-    """Lists the models, then tries both models at both reasoning levels. Returns 0 when both gave a valid tool call
-    at the default level, 1 otherwise or without a key; raises httpx.HTTPStatusError if the model list fails."""
+    """تسرد النماذج ثم تجرّب النموذجين بمستويي التفكير. تعيد 0 إذا أعطى كلاهما استدعاء أداة صالحاً بالمستوى الافتراضي،
+    و1 في غير ذلك أو بلا مفتاح، وترمي httpx.HTTPStatusError إذا فشلت قائمة النماذج.
+    """
     settings = get_settings()
     if not settings.groq_key_present:
         print("GROQ_API_KEY is not set in backend/.env.", file=sys.stderr)

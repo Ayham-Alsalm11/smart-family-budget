@@ -1,27 +1,32 @@
 """The RQ3 runner (§9.4, step 9c decision E): the correction memory off against on, on hidden family habits. Spends
 free-tier Groq quota.
 
+السطران الأولان بالإنكليزية لأن الأول وصف الأمر في --help (يُقرأ من __doc__).
+
+ماذا يقيس RQ3؟ هل يقلّل تذكّر تصحيحات العائلة أخطاء التصنيف في عاداتها، وبلا ضرر على الرسائل الأخرى؟ يقارن ذاكرة
+التصحيحات مطفأة (off) ومفعّلة (on) على عادات مخفية للعائلة. يستهلك من حصة Groq المجانية.
+
     backend\\.venv\\Scripts\\python -m eval.run_rq3 [--seeds 42] [--model main] [--max-distance 0.3]
     backend\\.venv\\Scripts\\python -m eval.run_rq3 --resume <run_id>
-    backend\\.venv\\Scripts\\python -m eval.run_rq3 --limit 6        (a small trial: the first 6 steps of each order)
+    backend\\.venv\\Scripts\\python -m eval.run_rq3 --limit 6        (تجربة صغيرة: أول 6 خطوات من كل ترتيب)
 
-The family of RQ1 (decision D of step 8c: أبو سامر writes every message, base SYP_OLD, the fixed test USD rate, the
-date fixed at 2026-12-12). The test items of data/eval/correction_sequences.jsonl are shuffled with each seed, and the
-same order runs with the memory off and on; the two conditions alternate step by step, each with its own family, so
-that nothing of one reaches the other.
+العائلة هي عائلة RQ1 (القرار D في الخطوة 8c: أبو سامر يكتب كل الرسائل، والعملة الأساسية SYP_OLD، وسعر الدولار
+الثابت للاختبار، والتاريخ ثابت على 2026-12-12). تُخلط عناصر الاختبار في data/eval/correction_sequences.jsonl بكل
+بذرة، ويعمل الترتيب نفسه مع الذاكرة ومن دونها. يتناوب الشرطان خطوة خطوة، ولكل منهما عائلته، فلا يصل شيء من أحدهما
+إلى الآخر.
 
-One step = one request with the system prompt and the tool schemas, as in part 1 of RQ1 (with the retrieved
-corrections when on); the calls are never run. The category is compared with the family's category. If it differs, or
-there is no single add_expense, the simulated user corrects it: a correction is recorded through
-`services.corrections.record_correction`, the function the application uses. The corrected call is the model's call
-with the family's category, or, without an add_expense, a call from the item's labels. Only the category is corrected;
-amount and date errors are counted apart. An API failure is wrong and corrects nothing (there is no call to correct).
+الخطوة الواحدة = طلب واحد بالـ system prompt ومخططات الأدوات، كما في الجزء 1 من RQ1 (ومعه التصحيحات المسترجعة إذا
+كانت الذاكرة مفعّلة)، ولا تُنفَّذ الاستدعاءات أبداً. تُقارن الفئة بفئة العائلة. فإذا اختلفت، أو لم يكن هناك
+add_expense واحد، صحّحها المستخدم المحاكى: يُسجَّل التصحيح عبر `services.corrections.record_correction`، وهي الدالة
+التي يستعملها التطبيق. الاستدعاء المصحَّح هو استدعاء النموذج بفئة العائلة، أو استدعاء مبني من وسوم العنصر إذا لم
+يكن هناك add_expense. لا تُصحَّح إلا الفئة، وتُعدّ أخطاء المبلغ والتاريخ منفصلة. فشل الـ API خطأ ولا يصحّح شيئاً
+(لا يوجد استدعاء ليُصحَّح).
 
-The agent under test is the tag eval-agent-v2 (RQ3_AGENT); a change under backend/app after it is reported as a
-warning in config.json, as in RQ1.
+الوكيل تحت الاختبار هو العلامة eval-agent-v2 (RQ3_AGENT)، وأي تغيير تحت backend/app بعدها يُكتب تحذيراً في
+config.json كما في RQ1.
 
-Items are saved one line at a time to results/rq3_<timestamp>/items.jsonl. At the daily quota the run stops cleanly;
---resume rebuilds the corrections from items.jsonl (embedding again, without any model call) and goes on.
+تُحفظ العناصر سطراً سطراً في results/rq3_<timestamp>/items.jsonl. يتوقف التشغيل بنظافة عند الحصة اليومية، ويعيد
+--resume بناء التصحيحات من items.jsonl (بتضمين جديد وبلا أي استدعاء للنموذج) ثم يتابع.
 """
 import argparse
 import json
@@ -42,7 +47,7 @@ from eval.run_rq1 import (BASE_CURRENCY, DAILY_QUOTA_EXIT, EFFORT, INCOME, TODAY
 
 import chromadb  # noqa: E402
 
-# The agent of RQ3 (version 2.6, 15 tools, the tuned threshold); RQ1 and RQ2 stay on eval-agent-v1 (9a708b3).
+# وكيل RQ3 (الإصدار 2.6، بـ 15 أداة والحد المضبوط). أما RQ1 وRQ2 فيبقيان على eval-agent-v1 (9a708b3).
 RQ3_AGENT = "eval-agent-v2"
 
 from app.agent.context import ToolContext  # noqa: E402
@@ -63,21 +68,22 @@ DEFAULT_SEED = 42
 
 
 def step_order(items: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:
-    """The test steps in the order of `seed`; the same for both conditions."""
+    """خطوات الاختبار بترتيب البذرة `seed`، وهو نفسه للشرطين."""
     steps = sorted((item for item in items if item["split"] == "test"), key=lambda item: item["id"])
     random.Random(seed).shuffle(steps)
     return steps
 
 
 class State:
-    """One database and one vector store for a run segment; a family per (seed, condition), so the corrections of one
-    sequence are invisible to every other through the family scope (§5)."""
+    """قاعدة بيانات واحدة ومخزن متجهات واحد لمقطع من التشغيل، وعائلة لكل (seed, condition)، فلا يرى أي تسلسل تصحيحات
+    غيره بفضل نطاق العائلة (§5).
+    """
 
     def __init__(self, session: Any, store: Any, embedder: Any, seeds: list[int]) -> None:
         self.session, self.store, self.embedder = session, store, embedder
         self.ctx: dict[tuple[int, str], ToolContext] = {}
-        self.kind_of: dict[int, str] = {}  # correction id → the kind of the message it came from
-        self.corrected: dict[tuple[int, str], set[str]] = {}  # kinds already corrected in each sequence
+        self.kind_of: dict[int, str] = {}  # رقم التصحيح ← عادة الرسالة التي جاء منها
+        self.corrected: dict[tuple[int, str], set[str]] = {}  # العادات التي صُححت حتى الآن في كل تسلسل
         for seed in seeds:
             for condition in CONDITIONS:
                 family = Family(name=f"RQ3 {seed} {condition}", monthly_income=INCOME, base_currency=BASE_CURRENCY,
@@ -94,8 +100,9 @@ class State:
 
     def record(self, seed: int, condition: str, kind: str, message: str, wrong: dict[str, Any],
                corrected: dict[str, Any]) -> int:
-        """Records one simulated correction for the sequence (seed, condition) through record_correction, the
-        application's own function, and remembers its habit. Returns the new correction's id."""
+        """تسجّل تصحيحاً محاكى واحداً للتسلسل (seed, condition) عبر record_correction، وهي دالة التطبيق نفسها، وتتذكر
+        عادته. تعيد رقم التصحيح الجديد.
+        """
         ctx = self.ctx[(seed, condition)]
         row = record_correction(self.session, family_id=ctx.family_id, member_id=ctx.member_id, message=message,
                                 wrong_call=wrong, corrected_call=corrected, embedder=self.embedder,
@@ -106,7 +113,7 @@ class State:
 
 
 def replay(state: State, done: list[dict[str, Any]]) -> None:
-    """Rebuild the corrections of a stopped run from its items, in their order, without any model call."""
+    """تعيد بناء تصحيحات تشغيل متوقف من عناصره، بترتيبها، وبلا أي استدعاء للنموذج."""
     for row in sorted(done, key=lambda r: (r["seed"], r["position"], CONDITIONS.index(r["condition"]))):
         if row.get("correction"):
             state.record(row["seed"], row["condition"], row["kind"], row["text"], row["correction"]["wrong_call"],
@@ -114,7 +121,7 @@ def replay(state: State, done: list[dict[str, Any]]) -> None:
 
 
 def _labelled_call(item: dict[str, Any]) -> dict[str, Any]:
-    """A corrected call built from the item's labels, for a step where the model made no single add_expense."""
+    """استدعاء مصحَّح مبني من وسوم العنصر، لخطوة لم يعطِ فيها النموذج add_expense واحداً."""
     expected = item["expected"]
     return {"category": expected["category"], "amount": expected["amount"],
             "currency": CURRENCY_LABELS[expected["currency"]] or BASE_CURRENCY,
@@ -122,20 +129,20 @@ def _labelled_call(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _model_call(arguments: dict[str, Any]) -> dict[str, Any]:
-    """The four decisive fields as the model sent them, with the defaults the tool would apply."""
+    """الحقول الحاسمة الأربعة كما أرسلها النموذج، مع القيم الافتراضية التي ستضعها الأداة."""
     return {"category": arguments.get("category"), "amount": arguments.get("amount"),
             "currency": arguments.get("currency") or BASE_CURRENCY, "date": arguments.get("date") or TODAY.isoformat()}
 
 
 def run_step(item: dict[str, Any], seed: int, position: int, condition: str, first_of_kind: bool, state: State,
              client: Any, model: str, max_distance: float) -> dict[str, Any]:
-    """One step: with the memory on, the nearest corrections under `max_distance` go into the system prompt; one request
-    with the 15 schemas, nothing executed. The category is compared with the family's, and a wrong one (not an API
-    failure) is corrected through State.record.
+    """خطوة واحدة: مع الذاكرة المفعّلة تدخل أقرب التصحيحات تحت `max_distance` إلى الـ system prompt، ثم طلب واحد
+    بالمخططات الـ 15، ولا يُنفَّذ شيء. تُقارن الفئة بفئة العائلة، وتُصحَّح الخاطئة (إلا فشل الـ API) عبر
+    State.record.
 
-    Returns the step's line: calls, outcome, category verdict, whether the shared rule's category was chosen, the other
-    arguments, the retrieved examples with their habit and distance, the correction, tokens and time. Raises DailyQuota
-    at the daily quota, before anything is recorded for the step.
+    تعيد سطر الخطوة: الاستدعاءات، والنتيجة، والحكم على الفئة، وهل اختيرت فئة القاعدة المشتركة، والوسائط الأخرى،
+    والأمثلة المسترجعة مع عادتها ومسافتها، والتصحيح، والرموز والزمن. ترمي DailyQuota عند الحصة اليومية، قبل أن
+    يُسجَّل أي شيء للخطوة.
     """
     ctx = state.ctx[(seed, condition)]
     retrieved = (similar_corrections(state.session, ctx, item["text"], state.embedder, state.store, max_distance)
@@ -196,8 +203,9 @@ def run_step(item: dict[str, Any], seed: int, position: int, condition: str, fir
 
 def run_sequences(items: list[dict[str, Any]], config: dict[str, Any], state: State, client: Any,
                   items_path: Path) -> int:
-    """Appends every missing (seed, position, condition), the conditions alternating. Returns how many were added;
-    DailyQuota passes through, and the step that hit it is not written."""
+    """تضيف كل (seed, position, condition) ناقص، والشرطان متناوبان، وتعيد عدد ما أُضيف. يمر DailyQuota إلى المستدعي،
+    ولا تُكتب الخطوة التي بلغته.
+    """
     done = {(r["seed"], r["position"], r["condition"]) for r in read_items(items_path)}
     added = 0
     for seed in config["seeds"]:
@@ -220,7 +228,7 @@ def run_sequences(items: list[dict[str, Any]], config: dict[str, Any], state: St
 
 
 def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
-    """Writes summary.json and summary.md of the run in `folder` from its items.jsonl; returns the summary."""
+    """تكتب summary.json وsummary.md للتشغيل في `folder` من ملف items.jsonl، وتعيد الملخص."""
     from eval.rq3_summary import summarise, summary_markdown
     summary = summarise(read_items(folder / "items.jsonl"), config)
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -229,7 +237,7 @@ def write_summary(folder: Path, config: dict[str, Any]) -> dict[str, Any]:
 
 
 def open_state(folder: Path, seeds: list[int], embedder: Any) -> tuple[State, Any]:
-    """A new SQLite file and a new persistent ChromaDB inside `folder` (a temporary directory)."""
+    """ملف SQLite جديد وChromaDB دائم جديد داخل `folder` (مجلد مؤقت)."""
     engine = make_engine(f"sqlite:///{(folder / 'rq3.db').as_posix()}")
     init_db(engine)
     session = make_session_factory(engine)()
@@ -240,9 +248,9 @@ def open_state(folder: Path, seeds: list[int], embedder: Any) -> tuple[State, An
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0 when every step ran, 1 when refused (no key, no
-    sequences file, the file changed since the run began, Ollama not ready), and DAILY_QUOTA_EXIT (2) at the daily
-    quota."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0 إذا عملت كل الخطوات، و1 عند الرفض (بلا مفتاح، أو بلا ملف
+    التسلسلات، أو تغيّر الملف منذ بدء التشغيل، أو Ollama غير جاهز)، وDAILY_QUOTA_EXIT (2) عند الحصة اليومية.
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

@@ -1,10 +1,10 @@
-"""The RQ1 summary (§9.3, §9.4): every number for all items, for `written` and for `generated_reviewed` (decision B),
-per model, and the paired comparison of the two models with McNemar's exact test.
+"""ملخص RQ1 (§9.3 و§9.4): كل رقم لكل العناصر، ثم لـ `written` ولـ `generated_reviewed` (القرار B)، لكل نموذج،
+والمقارنة المزدوجة بين النموذجين باختبار McNemar الدقيق.
 
-Expenses: the right tool, each argument, all four together, macro-F1 of the categories (as GP1's evaluation reports
-it), invalid calls and API failures (both wrong), time and tokens, and, for the generated items, accuracy by feature.
-Conversations: behaviour (execute, ask, decline), tool selection strict and lenient, arguments, task success,
-clarification precision and recall, refusals, the share of grounded numbers, and all of it by unclear type.
+المصاريف: الأداة الصحيحة، وكل وسيط، والأربعة معاً، وmacro-F1 للفئات (كما يعرضه تقييم مشروع التخرج 1)، والاستدعاءات
+غير الصالحة وفشل الـ API (كلاهما خطأ)، والزمن والرموز، والدقة حسب الخاصية للعناصر المولَّدة. المحادثات: السلوك
+(execute وask وdecline)، واختيار الأداة صارماً ومتساهلاً، والوسائط، ونجاح المهمة، ودقة التوضيح (precision)
+واستدعاؤه (recall)، والرفض، ونسبة الأرقام ذات السند، وكل ذلك حسب نوع الغموض.
 """
 from math import comb
 from statistics import mean
@@ -29,7 +29,7 @@ def _costs(items: list[dict[str, Any]]) -> dict[str, Any]:
         return {"mean_seconds": None, "mean_waited_s": None, "tokens_total": 0, "tokens_per_item": None,
                 "requests_per_item": None}
     return {
-        # Without the time spent waiting for the rate limit: that depends on the experiment, not on the model.
+        # بلا زمن انتظار حد المعدل: فهو يتعلق بالتجربة لا بالنموذج.
         "mean_seconds": round(mean(i["seconds"] - i["waited_s"] for i in items), 2),
         "mean_waited_s": round(mean(i["waited_s"] for i in items), 2),
         "tokens_total": sum(i["tokens"]["total"] for i in items),
@@ -39,7 +39,7 @@ def _costs(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def macro_f1(pairs: list[tuple[str, str | None]]) -> float | None:
-    """Over the classes present in the true labels; a missing prediction (a failure) is wrong for its true class."""
+    """على الفئات الموجودة في الوسوم الصحيحة. والتوقع الغائب (فشل) خطأ لفئته الصحيحة."""
     classes = sorted({true for true, _ in pairs})
     scores = []
     for label in classes:
@@ -53,8 +53,9 @@ def macro_f1(pairs: list[tuple[str, str | None]]) -> float | None:
 
 
 def expenses_block(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """The expense numbers of one split: the right tool, each argument and all of them, macro-F1 of the categories,
-    invalid calls, API failures, wrong or missing tools, and the costs. Rates are None for an empty split."""
+    """أرقام المصاريف لقسم واحد: الأداة الصحيحة، وكل وسيط وكلها معاً، وmacro-F1 للفئات، والاستدعاءات غير الصالحة، وفشل
+    الـ API، والأدوات الخاطئة أو الغائبة، والتكاليف. تكون النسب None لقسم فارغ.
+    """
     count = len(items)
     return {
         "items": count,
@@ -70,7 +71,7 @@ def expenses_block(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def by_feature(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Exact accuracy of the generated expense items by feature (and `none` for items without one)."""
+    """الدقة التامة لعناصر المصاريف المولَّدة حسب الخاصية (و`none` للعناصر التي بلا خاصية)."""
     generated = [i for i in items if i["source"] == "generated_reviewed"]
     rows = {}
     for feature in (*FEATURES, "none"):
@@ -95,9 +96,10 @@ def _precision_recall(messages: list[dict[str, Any]], key: str) -> dict[str, Any
 
 
 def cases_block(cases: list[dict[str, Any]]) -> dict[str, Any]:
-    """The conversation numbers of one split: behaviour per expected kind, messages right, tool selection, arguments,
-    unrequested writes, task success, final state, clarification precision and recall, refusals, the share of
-    grounded numbers, API failures and costs. Rates are None when nothing was counted."""
+    """أرقام المحادثات لقسم واحد: السلوك حسب النوع المتوقع، والرسائل الصحيحة، واختيار الأداة، والوسائط، والكتابات التي
+    لم تُطلب، ونجاح المهمة، والحالة النهائية، ودقة التوضيح واستدعاؤه، والرفض، ونسبة الأرقام ذات السند، وفشل الـ
+    API، والتكاليف. تكون النسب None إذا لم يُحسب شيء.
+    """
     messages = _messages(cases)
     execute = [m for m in messages if m["expected"] == "execute"]
     fields = [ok for m in execute for ok in m["args"].values()]
@@ -137,8 +139,7 @@ def cases_block(cases: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def by_unclear_type(cases: list[dict[str, Any]]) -> dict[str, Any]:
-    """Task success and messages right per unclear type (none, missing_info, multiple_references, error,
-    beyond_tools)."""
+    """نجاح المهمة والرسائل الصحيحة لكل نوع غموض (none وmissing_info وmultiple_references وerror وbeyond_tools)."""
     rows = {}
     for kind in UNCLEAR_TYPES:
         chosen = [c for c in cases if c["unclear_type"] == kind]
@@ -153,8 +154,12 @@ def by_unclear_type(cases: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def mcnemar_exact(first: list[bool], second: list[bool]) -> dict[str, Any]:
-    """Two-sided exact McNemar test on paired results: only the discordant pairs count, and under the null hypothesis
-    each of them goes either way with probability 1/2, so the p-value comes from the binomial distribution."""
+    """اختبار McNemar الدقيق ثنائي الجانب على نتائج مزدوجة.
+
+    لماذا هذا الاختبار؟ لأن الشرطين يجيبان عن العناصر نفسها، فالمقارنة زوجاً زوجاً. لا تُحسب إلا الأزواج المختلفة
+    (أحدهما صحيح والآخر خاطئ). وتقول الفرضية الصفرية إن كلاً منها يميل إلى أي جهة باحتمال 1/2، فتأتي قيمة p من
+    التوزيع ذي الحدين (binomial).
+    """
     b = sum(1 for x, y in zip(first, second) if x and not y)
     c = sum(1 for x, y in zip(first, second) if y and not x)
     n = b + c
@@ -163,7 +168,7 @@ def mcnemar_exact(first: list[bool], second: list[bool]) -> dict[str, Any]:
 
 
 def compare(items: list[dict[str, Any]], models: list[str]) -> dict[str, Any]:
-    """The first two models on the items both finished, per split."""
+    """أول نموذجين على العناصر التي أنهاها كلاهما، لكل قسم."""
     if len(models) < 2:
         return {}
     first, second = models[:2]
@@ -181,8 +186,9 @@ def compare(items: list[dict[str, Any]], models: list[str]) -> dict[str, Any]:
 
 
 def summarise(items: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
-    """summary.json of an RQ1 run: per model the expense and conversation blocks for each split, by feature and by
-    unclear type, then the paired comparison of the first two models. `warning` repeats the agent check of config."""
+    """ملف summary.json لتشغيل RQ1: لكل نموذج كتلتا المصاريف والمحادثات لكل قسم، وحسب الخاصية وحسب نوع الغموض، ثم
+    المقارنة المزدوجة لأول نموذجين. ويكرر `warning` فحص الوكيل من config.
+    """
     models = list(config.get("models", {})) or sorted({i["model"] for i in items})
     summary: dict[str, Any] = {"warning": (config.get("agent_check") or {}).get("warning"), "models": {}}
     for model in models:
@@ -199,7 +205,7 @@ def summarise(items: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, 
     return summary
 
 
-# ---------- Markdown ----------
+# ---------- Markdown: كتابة الجداول ----------
 
 def _cell(value: Any) -> str:
     return "–" if value is None else str(value)
@@ -245,7 +251,7 @@ CASE_ROWS = [("Conversations", "conversations"), ("Messages", "messages"),
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
-    """summary.md: the tables a reader needs, from `summarise`'s output and the run's config."""
+    """ملف summary.md: الجداول التي يحتاجها القارئ، من ناتج `summarise` ومن إعدادات التشغيل."""
     lines = [f"# RQ1 run {config['run_id']}", "",
              f"Date fixed at {config['today']}, reasoning `{config['reasoning_effort']}`, models "
              + ", ".join(f"`{name}` = `{model}`" for name, model in config["models"].items()) + ".", ""]

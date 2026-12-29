@@ -1,12 +1,15 @@
 """GP1's side of RQ2 (§9.4): answers the questions with ChatEngine.process_message, in GP1's own environment.
 
-Started by eval/run_rq2.py, from inside baseline/ with the root venv, PYTHONIOENCODING=utf-8, GROQ_API_KEY and the four
-BASELINE_* variables. By hand: python ..\\eval\\gp1_answer.py --questions <jsonl> --out <jsonl> [--only P01,P02]
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__). هذه جهة مشروع التخرج 1 في RQ2: يجيب عن الأسئلة
+بمحركه وفي بيئته.
 
-One line per question is written as soon as it ends, and questions already in the file are skipped, so a stopped run can
-continue. Any exception (such as A1) is recorded as a failure, as in GP1's own evaluation. A question that GP1 takes for
-an expense adds a row: it is removed again, because the reference answers assume the same records for every question.
-Exit code 2: the daily quota was reached, and the question it hit is left for the next run.
+يشغّله eval/run_rq2.py من داخل baseline/ ببيئة venv الجذر، مع PYTHONIOENCODING=utf-8 وGROQ_API_KEY والمتغيرات
+الأربعة BASELINE_*. ويدوياً: python ..\\eval\\gp1_answer.py --questions <jsonl> --out <jsonl> [--only P01,P02]
+
+يُكتب سطر لكل سؤال فور انتهائه، وتُتخطى الأسئلة الموجودة في الملف، فيمكن متابعة تشغيل متوقف. يُسجَّل أي استثناء
+(مثل A1) فشلاً، كما في تقييم مشروع التخرج 1 نفسه. والسؤال الذي يظنه مشروع التخرج 1 مصروفاً يضيف سطراً، فيُحذف من
+جديد، لأن الأجوبة المرجعية تفترض السجلات نفسها لكل سؤال. رمز الخروج 2: بُلغت الحصة اليومية، ويُترك السؤال الذي
+بلغها للتشغيل التالي.
 """
 import argparse
 import json
@@ -21,10 +24,9 @@ DAILY_QUOTA_EXIT = 2
 
 
 def answer(engine: Any, log: gp1_http.RequestLog, question: dict[str, Any], undo: Any = None) -> dict[str, Any]:
-    """Asks GP1 one question and returns the line written for it: the reply, GP1's own reply type, the error if any, the
-    HTTP calls with their timing, and the amounts of any expense GP1 added (removed again by `undo`).
-
-    Never raises: an exception inside GP1 is a failure of the system, recorded in `error`.
+    """تسأل مشروع التخرج 1 سؤالاً واحداً وتعيد السطر المكتوب له: الرد، ونوع الرد عنده، والخطأ إن وُجد، واستدعاءات HTTP
+    مع أزمنتها، ومبالغ أي مصروف أضافه (تحذفه `undo`). لا ترمي خطأ أبداً: الاستثناء داخل مشروع التخرج 1 فشل للنظام،
+    ويُسجَّل في `error`.
     """
     log.calls.clear()
     started = time.perf_counter()
@@ -32,7 +34,7 @@ def answer(engine: Any, log: gp1_http.RequestLog, question: dict[str, Any], undo
     try:
         result = engine.process_message(question["question"])
         reply, kind = result["response"], result["type"]
-    except Exception as exc:  # A1 and anything else: a failure of the system, not of the experiment
+    except Exception as exc:  # A1 وأي شيء آخر: فشل للنظام لا للتجربة
         error = f"{type(exc).__name__}: {exc}"
     seconds = time.perf_counter() - started
     if error is None:
@@ -45,8 +47,9 @@ def answer(engine: Any, log: gp1_http.RequestLog, question: dict[str, Any], undo
 
 
 def _undo_writes(engine: Any, newest_id: int, session_factory: Any, expense_model: Any) -> Any:
-    """A function that deletes every expense newer than `newest_id`, from GP1's database and its Chroma collection,
-    and returns their amounts: a question taken for an expense must not change the records of later ones."""
+    """دالة تحذف كل مصروف أحدث من `newest_id` من قاعدة مشروع التخرج 1 ومن مجموعته في Chroma، وتعيد مبالغها: السؤال
+    الذي ظُن مصروفاً يجب ألا يغيّر سجلات الأسئلة التالية.
+    """
     def undo() -> list[float]:
         session = session_factory()
         added = session.query(expense_model).filter(expense_model.id > newest_id).all()
@@ -62,8 +65,9 @@ def _undo_writes(engine: Any, newest_id: int, session_factory: Any, expense_mode
 
 
 def main() -> int:
-    """Answers the questions not yet in --out, appending one line each. Returns 0, 1 if Ollama is not ready for GP1,
-    or DAILY_QUOTA_EXIT (2) when the daily quota is reached."""
+    """تجيب عن الأسئلة غير الموجودة بعد في --out، وتضيف سطراً لكل منها. تعيد 0، أو 1 إذا لم يكن Ollama جاهزاً لمشروع
+    التخرج 1، أو DAILY_QUOTA_EXIT (2) عند بلوغ الحصة اليومية.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--questions", required=True)
     parser.add_argument("--out", required=True)
@@ -79,7 +83,7 @@ def main() -> int:
     from src.database.models import Expense, get_session  # noqa: E402
 
     engine = ChatEngine(api_key=os.environ["GROQ_API_KEY"], family_id=1)
-    # GP1 skips the search silently when its first embedding times out (A3), and that is not what RQ2 measures.
+    # يتخطى مشروع التخرج 1 البحث بصمت إذا انتهت مهلة أول تضمين (A3)، وليس هذا ما يقيسه RQ2.
     if not engine.retriever.embedding_available or engine.retriever.embedding.get_embedding("تجربة") is None:
         print("Stopped: Ollama is not ready for GP1.", file=sys.stderr)
         return 1

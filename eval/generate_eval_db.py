@@ -1,14 +1,17 @@
 """Evaluation database generator (§9.2): one neutral records file, and from it the GP2 and the GP1 databases.
 
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__). مولِّد قاعدة بيانات التقييم: ملف سجلات محايد
+واحد، ومنه قاعدتا المشروعين 2 و1.
+
     backend\\.venv\\Scripts\\python -m eval.generate_eval_db [--today 2026-11-06] [--seed 42] [--overwrite]
 
-The records file comes first, so that both systems get the same expenses and the reference answers (eval/questions.py)
-can be computed without either system's code. Fairness (§9.2): one currency, the base currency, because GP1 has no
-currencies; no budget rows, because GP1 ignores that table (P6), so a limit is income × budget_percent in both systems.
+يأتي ملف السجلات أولاً، حتى يأخذ النظامان المصاريف نفسها، وحتى تُحسب الأجوبة المرجعية (eval/questions.py) بلا كود
+أي منهما. والعدالة (§9.2): عملة واحدة هي الأساسية، لأن مشروع التخرج 1 بلا عملات؛ وبلا أسطر ميزانية، لأنه يتجاهل ذلك
+الجدول (P6)، فيكون الحد في النظامين الدخل × budget_percent.
 
---today defaults to the real date, because GP1 uses date.today(): the experiment has to run on the day of the database.
-Needs Ollama. ChromaDB runs in-process here (PersistentClient), so the development server and its collections are not
-touched. GP1's side is built by eval/gp1_build.py, in GP1's own environment and with its own embedding code.
+القيمة الافتراضية لـ --today هي التاريخ الحقيقي، لأن مشروع التخرج 1 يستعمل date.today(): يجب أن تجري التجربة في يوم
+قاعدة البيانات. يحتاج إلى Ollama. يعمل ChromaDB هنا داخل العملية نفسها (PersistentClient)، فلا يُمس خادم التطوير
+ولا مجموعاته. ويبني eval/gp1_build.py جهة مشروع التخرج 1، في بيئته وبكود التضمين الخاص به.
 """
 import argparse
 import hashlib
@@ -40,15 +43,15 @@ from app.settings import get_settings  # noqa: E402
 SEED = 42
 MONTHS = 12
 FAMILY = "عائلة التقييم"
-INCOME = 500_000  # old SYP, as in GP1's family
+INCOME = 500_000  # بالليرة القديمة، كما في عائلة مشروع التخرج 1
 CURRENCY = "SYP_OLD"
 RENT = 125_000
 SATURDAY = 5
-DRAWS_PER_MONTH = 18  # with the fixed expenses, a month comes close to the income
+DRAWS_PER_MONTH = 18  # مع المصاريف الثابتة يقترب مجموع الشهر من الدخل
 OUTPUTS = ("records.json", "manifest.json", "gp2.db", "gp2_chroma", "gp1.db", "gp1_chroma")
 MEMBERS = [{"username": "manager", "name": "أبو سامر", "role": "manager"},
            {"username": "member", "name": "أم سامر", "role": "member"}]
-# (day of the month, description, lowest, highest): the same bills come every month.
+# (يوم الشهر، الوصف، الأدنى، الأعلى): تأتي الفواتير نفسها كل شهر.
 MONTHLY_BILLS = [(3, "اشتراك النت الشهري", 8_000, 12_000), (5, "فاتورة الكهربا", 10_000, 30_000),
                  (10, "فاتورة المي", 5_000, 12_000)]
 GROCERIES = "أغراض البيت من السوق"
@@ -72,12 +75,12 @@ def _month_days(first: date) -> list[date]:
 
 
 def _source_text(amount: int, description: str) -> str:
-    """Both systems embed the user's original words, so the generated expenses need some."""
+    """يضمّن النظامان كلمات المستخدم الأصلية، فتحتاج المصاريف المولَّدة إلى نص كهذا."""
     return f"دفعت {amount} {description}"
 
 
 def generate_records(today: date, seed_value: int = SEED) -> dict[str, Any]:
-    """The neutral records: the current month up to `today` and the 11 months before it, oldest first."""
+    """السجلات المحايدة: الشهر الحالي حتى `today` والأشهر الـ 11 السابقة له، من الأقدم إلى الأحدث."""
     rng = random.Random(seed_value)
     names = list(seed.DEMO_SPENDING)
     weights = [seed.DEMO_SPENDING[name][2] for name in names]
@@ -102,7 +105,7 @@ def generate_records(today: date, seed_value: int = SEED) -> dict[str, Any]:
             add(rng.choice(days), category, rng.randrange(low, high + 1, 500),
                 rng.choice(seed.DEMO_DESCRIPTIONS[category]), rng.choice(usernames))
 
-    # The rest of the current month is drawn and dropped, so that every draw before it stays the same.
+    # تُسحب بقية الشهر الحالي ثم تُرمى، حتى يبقى كل سحب قبلها كما هو.
     kept = sorted((item for item in drawn if item["date"] <= today), key=lambda item: item["date"])
     expenses = [{"id": number, **item, "date": item["date"].isoformat()} for number, item in enumerate(kept, start=1)]
     return {
@@ -115,19 +118,19 @@ def generate_records(today: date, seed_value: int = SEED) -> dict[str, Any]:
 
 
 def write_records(records: dict[str, Any], path: Path) -> str:
-    """Returns the SHA-256 of the file. Written as bytes: the hash must not depend on the platform's line endings."""
+    """تعيد بصمة SHA-256 للملف. يُكتب بايتات: يجب ألا تعتمد البصمة على نهايات الأسطر في النظام."""
     data = json.dumps(records, ensure_ascii=False, indent=1).encode("utf-8")
     path.write_bytes(data)
     return hashlib.sha256(data).hexdigest()
 
 
 def file_hash(path: Path) -> str:
-    """The hex SHA-256 of a file's bytes."""
+    """بصمة SHA-256 لبايتات الملف بالنظام الست عشري."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def build_gp2(records: dict[str, Any], folder: Path, embedder: Any) -> dict[str, int]:
-    """The GP2 schema plus its evaluation collections. Returns how many expenses and vectors were stored."""
+    """مخطط المشروع 2 مع مجموعات التقييم. تعيد عدد المصاريف والمتجهات المخزَّنة."""
     engine = make_engine(f"sqlite:///{(folder / 'gp2.db').as_posix()}")
     init_db(engine)
     with make_session_factory(engine)() as session:
@@ -138,7 +141,7 @@ def build_gp2(records: dict[str, Any], folder: Path, embedder: Any) -> dict[str,
         session.flush()
         members = {}
         for item in records["members"]:
-            # Nobody logs in to this database, so the hash is one that no password can match.
+            # لا أحد يدخل إلى هذه القاعدة، لذلك وُضعت تجزئة لا تطابقها أي كلمة سر.
             members[item["username"]] = Member(family_id=family.id, name=item["name"], username=item["username"],
                                                password_hash="!", role=item["role"])
             session.add(members[item["username"]])
@@ -167,10 +170,10 @@ def build_gp2(records: dict[str, Any], folder: Path, embedder: Any) -> dict[str,
 
 
 def build_gp1(folder: Path) -> dict[str, int]:
-    """Runs eval/gp1_build.py in GP1's environment; its last output line is a JSON summary."""
+    """تشغّل eval/gp1_build.py في بيئة مشروع التخرج 1، وآخر سطر من خرجه ملخص JSON."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "BASELINE_DB_PATH": str(folder / "gp1.db"),
            "BASELINE_CHROMA_DIR": str(folder / "gp1_chroma")}
-    env.pop("GROQ_API_KEY", None)  # building needs no model
+    env.pop("GROQ_API_KEY", None)  # البناء لا يحتاج إلى نموذج
     done = subprocess.run([str(GP1_PYTHON), str(EVAL_DIR / "gp1_build.py"), str(folder / "records.json")],
                           cwd=ROOT / "baseline", env=env, capture_output=True, text=True, encoding="utf-8")
     if done.returncode != 0:
@@ -179,11 +182,9 @@ def build_gp1(folder: Path) -> dict[str, int]:
 
 
 def generate(today: date, seed_value: int, folder: Path, overwrite: bool, embedder: Any) -> dict[str, Any]:
-    """Builds the whole evaluation database in `folder` for the day `today`: records.json, the GP2 database with its
-    collections, GP1's database, and manifest.json, which it returns.
-
-    Raises FileExistsError if outputs exist and `overwrite` is false, and RuntimeError if the two systems ended up with
-    different numbers of expenses or vectors.
+    """تبني قاعدة بيانات التقييم كاملة في `folder` لليوم `today`: records.json، وقاعدة المشروع 2 مع مجموعاتها، وقاعدة
+    المشروع 1، وmanifest.json الذي تعيده. ترمي FileExistsError إذا كان الخرج موجوداً و`overwrite` خاطئة،
+    وRuntimeError إذا انتهى النظامان إلى أعداد مختلفة من المصاريف أو المتجهات.
     """
     existing = [name for name in OUTPUTS if (folder / name).exists()]
     if existing and not overwrite:
@@ -207,7 +208,7 @@ def generate(today: date, seed_value: int, folder: Path, overwrite: bool, embedd
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0, or 1 if Ollama is not ready or outputs exist already."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0، أو 1 إذا لم يكن Ollama جاهزاً أو كان الخرج موجوداً."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--today", type=date.fromisoformat, default=date.today())
     parser.add_argument("--seed", type=int, default=SEED)

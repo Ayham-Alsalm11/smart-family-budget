@@ -1,7 +1,7 @@
 """بيانات التطوير الأولية (§4): الفئات الـ 12 وعائلة تجريبية مع مصاريف 3 أشهر.
 
     cd backend
-    .venv\Scripts\python -m app.db.seed
+    .venv\\Scripts\\python -m app.db.seed
 
 تأتي كلمات السر من SEED_MANAGER_PASSWORD وSEED_MEMBER_PASSWORD (في backend/.env أو في متغيرات البيئة).
 """

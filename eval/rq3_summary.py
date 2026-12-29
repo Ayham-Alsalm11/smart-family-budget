@@ -1,12 +1,17 @@
-"""The RQ3 summary (§9.3, §9.4, step 9c decision E): the correction memory off against on.
+"""ملخص RQ3 (§9.3 و§9.4، القرار E في الخطوة 9c): ذاكرة التصحيحات مطفأة مقابل مفعّلة.
 
-For each condition: errors on the habit messages before the first correction of their kind and after it (after is the
-main measure), the number of corrections, errors on the neutral messages (harm), the precision of retrieval (the share
-of retrieved examples of the same kind as the message), amount and date errors (counted, never corrected), and tokens
-per step. Then the paired comparison on the habit messages after the first appearance of their kind, which is the same
-set in both conditions, with McNemar's exact test of eval/rq1_summary.py.
+لكل شرط:
+- أخطاء رسائل العادات قبل أول تصحيح لعادتها وبعده. «بعده» هو المقياس الرئيسي، لأن الذاكرة لا تستطيع أن تساعد قبل أن
+  تتعلم شيئاً.
+- عدد التصحيحات.
+- أخطاء الرسائل المحايدة (الضرر): هل تُفسد الأمثلة رسائل لا علاقة لها بها؟
+- دقة الاسترجاع: نسبة الأمثلة المسترجعة التي هي من عادة الرسالة نفسها.
+- أخطاء المبلغ والتاريخ (تُعدّ ولا تُصحَّح أبداً)، والرموز لكل خطوة.
 
-Every habit message is `generated_reviewed`; the neutral ones are also given by source (decision B of step 8c).
+ثم المقارنة المزدوجة على رسائل العادات بعد أول ظهور لعادتها، وهي المجموعة نفسها في الشرطين، باختبار McNemar الدقيق
+من eval/rq1_summary.py. لا يصلح «بعد أول تصحيح» لهذه المقارنة، لأن موضع أول تصحيح قد يختلف بين الشرطين.
+
+كل رسائل العادات `generated_reviewed`، أما المحايدة فتُعطى حسب المصدر أيضاً (القرار B في الخطوة 8c).
 """
 from collections import defaultdict
 from statistics import mean
@@ -25,9 +30,10 @@ def _errors(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def condition_block(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The numbers of one condition (memory off or on): habit errors before and after the first correction of their
-    kind, neutral errors (harm), corrections, the retrieval counts and the share of retrieved examples of the
-    right kind, amount and date errors, invalid calls, API failures, tokens and time."""
+    """أرقام شرط واحد (الذاكرة مطفأة أو مفعّلة): أخطاء العادات قبل أول تصحيح لعادتها وبعده، وأخطاء الرسائل المحايدة
+    (الضرر)، والتصحيحات، وأعداد الاسترجاع ونسبة الأمثلة من العادة الصحيحة، وأخطاء المبلغ والتاريخ، والاستدعاءات غير
+    الصالحة، وفشل الـ API، والرموز والزمن.
+    """
     habit = [r for r in rows if r["kind"] != NEUTRAL]
     neutral = [r for r in rows if r["kind"] == NEUTRAL]
     retrieved_habit = [e for r in habit for e in r["retrieved"]]
@@ -65,7 +71,7 @@ def condition_block(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def compare(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """On against off, paired by (seed, position), on the habit messages after the first appearance of their kind."""
+    """المفعّلة مقابل المطفأة، مزدوجتين حسب (seed, position)، على رسائل العادات بعد أول ظهور لعادتها."""
     by_key: dict[tuple[int, int], dict[str, dict[str, Any]]] = defaultdict(dict)
     for r in rows:
         if r["kind"] != NEUTRAL and not r["first_of_kind"]:
@@ -80,8 +86,7 @@ def compare(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def summarise(rows: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
-    """summary.json of an RQ3 run: one block per condition, the paired comparison, and per seed when there are
-    several."""
+    """ملف summary.json لتشغيل RQ3: كتلة لكل شرط، والمقارنة المزدوجة، ولكل بذرة إذا تعددت البذور."""
     seeds = sorted({r["seed"] for r in rows})
     summary: dict[str, Any] = {
         "conditions": {c: condition_block([r for r in rows if r["condition"] == c]) for c in CONDITIONS},
@@ -93,7 +98,7 @@ def summarise(rows: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, A
     return summary
 
 
-# ---------- Markdown ----------
+# ---------- Markdown: كتابة الجداول ----------
 
 def _cell(block: dict[str, Any]) -> str:
     return f"{block['errors']}/{block['steps']}" + (f" ({block['error_rate']})" if block["error_rate"] is not None else "")
@@ -131,7 +136,7 @@ def _value(fn: Any, block: dict[str, Any]) -> str:
 
 
 def summary_markdown(config: dict[str, Any], summary: dict[str, Any]) -> str:
-    """summary.md: the condition table and the paired comparison, from `summarise`'s output and the config."""
+    """ملف summary.md: جدول الشرطين والمقارنة المزدوجة، من ناتج `summarise` ومن الإعدادات."""
     blocks = summary["conditions"]
     lines = [f"# RQ3 run {config['run_id']}", "",
              f"`{config['model_id']}` at `{config['reasoning_effort']}`, date fixed at {config['today']}, seeds "

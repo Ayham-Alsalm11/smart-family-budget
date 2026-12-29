@@ -1,18 +1,21 @@
 """The evaluation datasets in data/eval/ (§9.1): their label vocabulary, loaders, checks, and the one-off build.
 
-The files are frozen (data/eval/manifest.json). Labels are neutral: they say what a message means, never which tool the
-agent should call, so that the data does not depend on the agent's design; eval/expectations.py turns them into tool
-calls. Relative dates and months are resolved against a fixed day for RQ1 (step 8c, decision C).
+السطر الأول بالإنكليزية لأنه وصف الأمر في --help (يُقرأ من __doc__). هنا مفردات الوسوم (labels) لبيانات التقييم في
+data/eval/، وقراءتها، وفحوصها، وبناؤها لمرة واحدة.
+
+الملفات مجمَّدة (data/eval/manifest.json). والوسوم محايدة: تقول ما تعنيه الرسالة، لا أي أداة يجب أن يستدعيها
+الوكيل، حتى لا تعتمد البيانات على تصميم الوكيل. ويحوّلها eval/expectations.py إلى استدعاءات أدوات. وتُحسب التواريخ
+والأشهر النسبية من يوم ثابت في RQ1 (الخطوة 8c، القرار C).
 
     backend\\.venv\\Scripts\\python -m eval.datasets --build --source C:\\Users\\Ayham\\Desktop\\eval_data
     backend\\.venv\\Scripts\\python -m eval.datasets --manifest
     backend\\.venv\\Scripts\\python -m eval.datasets --inspect
 
---build and --manifest were run once, on 12 December 2026 (README.md written in between), and refuse or must not be
-run again on frozen files. --relabel applied version 2 of the labels once, on 13 December 2026 (`LABEL_CHANGES`), and
-refuses to run twice; --manifest was then run again. On 25 December 2026 the RQ3 files were added to DATA_FILES and
---manifest was run once more (step 9c); the hashes of the earlier files did not change. --inspect prints the
-distributions and anything that looks inconsistent, and changes nothing.
+شُغِّل --build و--manifest مرة واحدة في 12 كانون الأول 2026 (وكُتب README.md بينهما)، ويجب ألا يُشغَّلا ثانية على
+ملفات مجمَّدة، أو يرفضان ذلك. وطبّق --relabel الإصدار 2 من الوسوم مرة واحدة في 13 كانون الأول 2026
+(`LABEL_CHANGES`)، ويرفض العمل مرتين، ثم شُغِّل --manifest من جديد. وفي 25 كانون الأول 2026 أُضيفت ملفات RQ3 إلى
+DATA_FILES وشُغِّل --manifest مرة أخرى (الخطوة 9c)، ولم تتغير بصمات الملفات السابقة. يطبع --inspect التوزيعات وكل
+ما يبدو غير متسق، ولا يغيّر شيئاً.
 """
 import argparse
 import csv
@@ -36,16 +39,16 @@ TOOL_CASES = DATA_DIR / "tool_cases.jsonl"
 NUMERIC = DATA_DIR / "numeric_questions.jsonl"
 MANIFEST = DATA_DIR / "manifest.json"
 FROZEN_ON = "2026-12-12"
-EVALUATED_COMMIT = "9a708b30dbdff972f1d7ccb9966eb2244d5107ce"  # decision A: the agent of version 2.0, 14 tools
-# Version 2 of the labels (13 December 2026, before any official run): one category rule, the student's own rule in
-# GP1's sentences. 1: home energy → فواتير (gas cylinder, heating diesel, generator fuel, ampere subscription).
-# 2: everything about the car and getting around → بنزين ومواصلات (fuel, oil, tyres, repair, servicing).
-# 3: repairs to the home and its devices → صيانة (plumber, electrician, painter, installations, phone, appliances).
+EVALUATED_COMMIT = "9a708b30dbdff972f1d7ccb9966eb2244d5107ce"  # القرار A: وكيل الإصدار 2.0، بـ 14 أداة
+# الإصدار 2 من الوسوم (13 كانون الأول 2026، قبل أي تشغيل رسمي): قاعدة فئات واحدة، هي قاعدة الطالب نفسه في جمل مشروع
+# التخرج 1. 1: طاقة البيت ← فواتير (جرة الغاز، ومازوت التدفئة، ووقود المولدة، واشتراك الأمبيرات). 2: كل ما يخص السيارة
+# والتنقل ← بنزين ومواصلات (الوقود والزيت والإطارات والتصليح والصيانة الدورية). 3: تصليح البيت وأجهزته ← صيانة (السباك
+# والكهربائي والدهان والتمديدات والهاتف والأجهزة).
 LABELS_VERSION = 2
 LABELS_CHANGED_ON = "2026-12-13"
 CATEGORY_RULES = {1: "home energy → فواتير", 2: "car and transport → بنزين ومواصلات",
                   3: "home and device repairs → صيانة"}
-# (file, item id, field path, old, new, rule). Only labels change: never a text.
+# (الملف، رقم العنصر، مسار الحقل، القديم، الجديد، القاعدة). لا تتغير إلا الوسوم، ولا يتغير نص أبداً.
 LABEL_CHANGES = [
     ("expenses.jsonl", "GP1-E032", "expected.category", "صيانة", "بنزين ومواصلات", 2),
     ("expenses.jsonl", "G-E029", "expected.category", "بنزين ومواصلات", "فواتير", 1),
@@ -68,8 +71,8 @@ ASK_ABOUT = ("amount", "category", "currency", "which_expense", "date", "other")
 DECLINE_REASONS = ("out_of_scope", "permission")
 UNCLEAR_TYPES = ("none", "missing_info", "multiple_references", "error", "beyond_tools")
 ROLES = ("manager", "member")
-MEMBER_NAMES = {"manager": "أبو سامر", "member": "أم سامر"}  # §9.2 and decision D
-# The fields each meaning may carry; "meaning" itself is not listed.
+MEMBER_NAMES = {"manager": "أبو سامر", "member": "أم سامر"}  # §9.2 والقرار D
+# الحقول التي قد يحملها كل معنى، والحقل "meaning" نفسه غير مذكور.
 MEANING_FIELDS = {
     "record": {"amount", "currency", "category", "date", "description"},
     "total": {"period", "category", "member"},
@@ -91,22 +94,22 @@ _WEEKDAY = re.compile(r"^weekday:([a-z]+)$")
 _MONTH_N = re.compile(r"^month:(\d{1,2})$")
 
 
-# ---------- loading ----------
+# ---------- القراءة ----------
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Every non-empty line of a JSON Lines file, parsed, in order."""
+    """كل سطر غير فارغ من ملف JSON Lines، محلَّلاً وبالترتيب."""
     return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def sha256(path: Path) -> str:
-    """The hex SHA-256 of a file's bytes: the fingerprint manifest.json freezes."""
+    """بصمة SHA-256 لبايتات الملف بالنظام الست عشري: البصمة التي يجمّدها manifest.json."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-# ---------- relative labels → real values (decision C) ----------
+# ---------- وسوم نسبية ← قيم حقيقية (القرار C) ----------
 
 def resolve_date(label: str, today: date) -> date:
-    """today | days_ago:N | weekday:<day> (the latest such day before today, never today itself)."""
+    """today | days_ago:N | weekday:<day> (أحدث يوم بهذا الاسم قبل اليوم، وليس اليوم نفسه أبداً)."""
     if label == "today":
         return today
     if match := _DAYS_AGO.match(label):
@@ -118,7 +121,7 @@ def resolve_date(label: str, today: date) -> date:
 
 
 def resolve_month(label: str, today: date) -> str:
-    """this_month | last_month | month:N (the latest month N that is not in the future) → YYYY-MM."""
+    """this_month | last_month | month:N (أحدث شهر رقمه N ليس في المستقبل) ← YYYY-MM."""
     if label == "this_month":
         return f"{today.year:04d}-{today.month:02d}"
     if label == "last_month":
@@ -131,11 +134,11 @@ def resolve_month(label: str, today: date) -> str:
 
 
 def resolve_period(label: str, today: date) -> str:
-    """A period keyword stays as it is; month:N becomes YYYY-MM."""
+    """كلمة الفترة تبقى كما هي، وmonth:N تصير YYYY-MM."""
     return label if label in PERIODS else resolve_month(label, today)
 
 
-# ---------- checks ----------
+# ---------- الفحوص ----------
 
 def _date_label_ok(label: Any, max_days: int = 60) -> bool:
     if label == "today":
@@ -158,10 +161,8 @@ def _amount_ok(value: Any) -> bool:
 
 
 def expense_problems(item: dict[str, Any]) -> list[str]:
-    """Checks one item of expenses.jsonl against the label vocabulary.
-
-    Returns the names of the failed checks (`amount`, `category`, `currency`, `date`, `source`, `second_check`,
-    `features`); an empty list means the item is valid.
+    """تفحص عنصراً من expenses.jsonl مقابل مفردات الوسوم. تعيد أسماء الفحوص الفاشلة (`amount` و`category` و`currency`
+    و`date` و`source` و`second_check` و`features`)، والقائمة الفارغة تعني أن العنصر صالح.
     """
     expected = item.get("expected") or {}
     problems = []
@@ -183,8 +184,9 @@ def expense_problems(item: dict[str, Any]) -> list[str]:
 
 
 def _meaning_problems(meaning: dict[str, Any], refs: set[str]) -> list[str]:
-    """Checks one meaning of an `execute` turn: its fields, their values, and that a `change` or `remove` targets a
-    ref of the conversation's setup (`refs`). Returns readable problem strings, empty when valid."""
+    """تفحص معنى واحداً من دور `execute`: حقوله وقيمها، وأن `change` أو `remove` يستهدف مرجعاً موجوداً في تهيئة
+    المحادثة (`refs`). تعيد نصوصاً مقروءة تصف المشاكل، وقائمة فارغة إن كان صالحاً.
+    """
     kind = meaning.get("meaning")
     if kind not in MEANING_FIELDS:
         return [f"unknown meaning {kind!r}"]
@@ -220,8 +222,9 @@ def _meaning_problems(meaning: dict[str, Any], refs: set[str]) -> list[str]:
 
 
 def case_problems(case: dict[str, Any]) -> list[str]:
-    """Checks one conversation of tool_cases.jsonl: the speaker, the unclear type, the source, every setup expense,
-    1–3 turns, and each turn's expectation. Returns readable problem strings, empty when valid."""
+    """تفحص محادثة من tool_cases.jsonl: المتكلم، ونوع الغموض، والمصدر، وكل مصروف تهيئة، وعدد الأدوار (1–3)، والمتوقع
+    من كل دور. تعيد نصوصاً مقروءة تصف المشاكل، وقائمة فارغة إن كانت صالحة.
+    """
     problems = []
     if case.get("who") not in ROLES:
         problems.append("who")
@@ -259,8 +262,8 @@ def case_problems(case: dict[str, Any]) -> list[str]:
 
 
 def question_problems(question: dict[str, Any]) -> list[str]:
-    """Checks one numeric question: a known type, a known source and, if given, a known category."""
-    from eval.questions import TYPES  # pandas only where it is needed
+    """تفحص سؤالاً رقمياً واحداً: نوع معروف، ومصدر معروف، وفئة معروفة إن ذُكرت."""
+    from eval.questions import TYPES  # تُستورد pandas حيث تلزم فقط
     problems = []
     if question.get("type") not in TYPES:
         problems.append("type")
@@ -272,27 +275,27 @@ def question_problems(question: dict[str, Any]) -> list[str]:
     return problems
 
 
-# ---------- overlap with what the agent or its developers have seen ----------
+# ---------- التداخل مع ما رآه الوكيل أو مطوروه ----------
 
 def prompt_example() -> str:
-    """The example sentence of the agent's system prompt, so that no evaluation item can repeat it."""
+    """جملة المثال في الـ system prompt، حتى لا يكررها أي عنصر تقييم."""
     from app.agent.prompts import SYSTEM_PROMPT
     return re.search(r'Example: "([^"]+)"', SYSTEM_PROMPT).group(1)
 
 
 def ui_examples() -> list[str]:
-    """The example messages of the chat page (`EXAMPLES` in web/src/pages/ChatPage.tsx), read from its source."""
+    """رسائل الأمثلة في صفحة المحادثة (`EXAMPLES` في web/src/pages/ChatPage.tsx)، مقروءة من كودها."""
     source = (ROOT / "web" / "src" / "pages" / "ChatPage.tsx").read_text(encoding="utf-8")
     return re.findall(r'"([^"]+)"', re.search(r"const EXAMPLES = \[([^\]]*)\]", source).group(1))
 
 
 def pilot_questions() -> list[str]:
-    """The 10 pilot questions of step 8a, which no evaluation item may repeat."""
+    """أسئلة التجربة الأولية العشرة من الخطوة 8a، ولا يجوز لأي عنصر تقييم أن يكررها."""
     return [q["question"] for q in read_jsonl(DATA_DIR / "pilot_numeric_questions.jsonl")]
 
 
 def message_texts() -> list[tuple[str, str]]:
-    """(id, text) of every message in the three datasets."""
+    """(الرقم، النص) لكل رسالة في مجموعات البيانات الثلاث."""
     texts = [(item["id"], item["text"]) for item in read_jsonl(EXPENSES)]
     texts += [(f"{case['id']}.{n}", turn["text"]) for case in read_jsonl(TOOL_CASES)
               for n, turn in enumerate(case["turns"], start=1)]
@@ -301,8 +304,7 @@ def message_texts() -> list[tuple[str, str]]:
 
 
 def overlaps() -> list[tuple[str, str]]:
-    """(item id, what it repeats): the same text, after normalisation, as the prompt example, a UI example or a pilot
-    question."""
+    """(رقم العنصر، ما يكرره): النص نفسه بعد التطبيع كمثال الـ prompt أو مثال من الواجهة أو سؤال تجريبي."""
     known = [("prompt example", prompt_example())] + [("ui example", t) for t in ui_examples()] \
         + [("pilot question", t) for t in pilot_questions()]
     found = []
@@ -313,12 +315,12 @@ def overlaps() -> list[tuple[str, str]]:
     return found
 
 
-# GP1's first test sentence, "دفعت 5000 بنزين", was also used as the chat page's first example in step 9a. The example is
-# never sent to the model, and GP1's file is frozen, so it stays: this is the only accepted overlap (reported in §9.1).
+# أول جملة اختبار في مشروع التخرج 1، «دفعت 5000 بنزين»، استُعملت أيضاً أول مثال في صفحة المحادثة في الخطوة 9a. لا يُرسل
+# المثال إلى النموذج أبداً، وملف مشروع التخرج 1 مجمَّد، فتبقى: وهي التداخل الوحيد المقبول (مذكور في §9.1).
 ACCEPTED_OVERLAPS = {("GP1-E001", "ui example")}
 
 
-# ---------- the one-off build ----------
+# ---------- البناء لمرة واحدة ----------
 
 _GP1_CURRENCY = re.compile(r"دولار|ليرة|ليره|ل\.س|\$|usd|syp|(?<!ال)(?:جديدة|قديمة)", re.IGNORECASE)
 _GP1_DATE = re.compile(r"مبارح|أمس|امس|البارح|اليوم|الماضي|الماضية|الجاي|بكرا|السبت|الأحد|الاحد|الاتنين|التلاتا|"
@@ -326,12 +328,12 @@ _GP1_DATE = re.compile(r"مبارح|أمس|امس|البارح|اليوم|الم
 
 
 def gp1_mentions(sentence: str) -> dict[str, list[str]]:
-    """Currency or date words in a GP1 sentence, which is labelled `unspecified` and `today`."""
+    """كلمات عملة أو تاريخ في جملة من مشروع التخرج 1، وهي موسومة `unspecified` و`today`."""
     return {"currency": _GP1_CURRENCY.findall(sentence), "date": _GP1_DATE.findall(sentence)}
 
 
 def gp1_expenses() -> list[dict[str, Any]]:
-    """The 160 expense sentences of GP1's own test file, unchanged (§3.1: the 14 May evaluation's 180 sentences)."""
+    """جمل المصاريف الـ 160 من ملف اختبار مشروع التخرج 1 نفسه، بلا تغيير (§3.1: جمل تقييم 14 أيار الـ 180)."""
     with GP1_DATASET.open(encoding="utf-8-sig") as file:
         rows = [row for row in csv.DictReader(file) if row["expected_type"] == "expense"]
     items = []
@@ -347,7 +349,7 @@ def gp1_expenses() -> list[dict[str, Any]]:
 
 
 def generated_expense(item: dict[str, Any]) -> dict[str, Any]:
-    """The reviewed generated item, its labels moved under `expected` (§9.1) and every other field kept."""
+    """العنصر المولَّد والمراجَع، تُنقل وسومه تحت `expected` (§9.1) ويبقى كل حقل آخر."""
     labels = ("amount", "currency", "category", "date")
     rest = {key: value for key, value in item.items() if key not in (*labels, "id", "text", "source")}
     return {"id": item["id"], "text": item["text"], "expected": {key: item[key] for key in labels},
@@ -359,7 +361,7 @@ def _write_jsonl(path: Path, items: list[dict[str, Any]]) -> None:
                     newline="\n")
 
 
-# The RQ3 files (step 9c, decision E) were frozen later, on RQ3_FROZEN_ON, for the agent of the tag RQ3_AGENT.
+# جُمِّدت ملفات RQ3 (الخطوة 9c، القرار E) لاحقاً، في RQ3_FROZEN_ON، للوكيل ذي العلامة RQ3_AGENT.
 RQ3_FILES = ("rq3_generated.jsonl", "rq3_generation_spec.txt", "review/rq3_review_2026-12-25.xlsx",
              "correction_sequences.jsonl")
 RQ3_FROZEN_ON = "2026-12-25"
@@ -369,8 +371,9 @@ DATA_FILES = ("expenses.jsonl", "tool_cases.jsonl", "numeric_questions.jsonl", "
 
 
 def write_manifest() -> dict[str, Any]:
-    """Writes data/eval/manifest.json: the SHA-256 of every file of DATA_FILES (and the item count of each .jsonl),
-    with the freezing dates and the evaluated agents. Returns the manifest written."""
+    """تكتب data/eval/manifest.json: بصمة SHA-256 لكل ملف في DATA_FILES (وعدد العناصر في كل ملف .jsonl)، مع تواريخ
+    التجميد والوكلاء المقيَّمين. وتعيد ما كتبته.
+    """
     files = {}
     for name in DATA_FILES:
         path = DATA_DIR / name
@@ -390,9 +393,9 @@ def write_manifest() -> dict[str, Any]:
 
 
 def build(source: Path) -> None:
-    """The one-off build of 12 December 2026: writes expenses.jsonl (GP1's 160 sentences, then the reviewed generated
-    ones) and copies the other reviewed files from `source`. Raises FileExistsError if any frozen file exists
-    already."""
+    """البناء الوحيد في 12 كانون الأول 2026: يكتب expenses.jsonl (جمل مشروع التخرج 1 الـ 160 ثم المولَّدة المراجَعة)،
+    وينسخ الملفات المراجَعة الأخرى من `source`. يرمي FileExistsError إذا كان أي ملف مجمَّد موجوداً.
+    """
     existing = [name for name in ("expenses.jsonl", "tool_cases.jsonl", "numeric_questions.jsonl", "manifest.json")
                 if (DATA_DIR / name).exists()]
     if existing:
@@ -406,14 +409,15 @@ def build(source: Path) -> None:
     shutil.copyfile(source / "review_2026-12-12.xlsx", DATA_DIR / REVIEW_FILE)
 
 
-# ---------- labels version 2: the one category rule ----------
+# ---------- الإصدار 2 من الوسوم: قاعدة الفئات الواحدة ----------
 
 _PATH_PART = re.compile(r"^(\w+)(?:\[(\d+)\]|\[ref=(\w+)\])?$")
 
 
 def _locate(item: dict[str, Any], path: str) -> tuple[dict[str, Any], str]:
-    """The dict that holds the field named by `path` ("expected.category", "turns[0].expect.meanings[2].category",
-    "setup[ref=a].category"), and the field's key."""
+    """القاموس (dict) الذي يحوي الحقل المسمّى في `path` ("expected.category" أو "turns[0].expect.meanings[2].category"
+    أو "setup[ref=a].category")، ومفتاح الحقل.
+    """
     node: Any = item
     *parents, key = path.split(".")
     for part in parents:
@@ -427,8 +431,9 @@ def _locate(item: dict[str, Any], path: str) -> tuple[dict[str, Any], str]:
 
 
 def relabel(item: dict[str, Any], changes: list[tuple]) -> dict[str, Any]:
-    """Apply version 2's changes to one item and keep each old value in `label_change`. Refuses a field whose value
-    is not the expected old one, so a change can never be applied twice or to the wrong item."""
+    """تطبّق تغييرات الإصدار 2 على عنصر واحد، وتحفظ كل قيمة قديمة في `label_change`. ترفض حقلاً قيمته ليست القديمة
+    المتوقعة، فلا يمكن تطبيق تغيير مرتين أو على عنصر خاطئ.
+    """
     for _file, _id, path, old, new, rule in changes:
         node, key = _locate(item, path)
         if node[key] != old:
@@ -440,7 +445,7 @@ def relabel(item: dict[str, Any], changes: list[tuple]) -> dict[str, Any]:
 
 
 def original_labels(item: dict[str, Any]) -> dict[str, Any]:
-    """The item as it was before any label change: for checking it against its source."""
+    """العنصر كما كان قبل أي تغيير في وسومه، لمقارنته بمصدره."""
     original = json.loads(json.dumps(item, ensure_ascii=False))
     for change in reversed(original.pop("label_change", [])):
         node, key = _locate(original, change["field"])
@@ -449,8 +454,9 @@ def original_labels(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_label_changes() -> None:
-    """The one-off relabelling of 13 December 2026. Only the changed lines are rewritten; every other line stays
-    byte for byte the same."""
+    """إعادة الوسم الوحيدة في 13 كانون الأول 2026. لا يُكتب من جديد إلا الأسطر المتغيرة، وكل سطر آخر يبقى كما هو
+    بايتاً ببايت.
+    """
     for name in ("expenses.jsonl", "tool_cases.jsonl"):
         path = DATA_DIR / name
         items = read_jsonl(path)
@@ -463,14 +469,14 @@ def apply_label_changes() -> None:
         _write_jsonl(path, items)
 
 
-# ---------- inspection (task 8 of step 8c): prints, changes nothing ----------
+# ---------- المعاينة (المهمة 8 من الخطوة 8c): تطبع ولا تغيّر شيئاً ----------
 
 _NUMBER = re.compile(r"[0-9٠-٩][0-9٠-٩,٬.]*")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
 def digits_in(text: str) -> list[float]:
-    """Every number written in digits in the text (Arabic digits too), without thousands separators."""
+    """كل رقم مكتوب بالأرقام في النص (والأرقام العربية أيضاً)، بلا فواصل الآلاف."""
     values = []
     for raw in _NUMBER.findall(text.translate(_ARABIC_DIGITS)):
         cleaned = raw.replace(",", "").replace("٬", "").rstrip(".")
@@ -482,8 +488,9 @@ def digits_in(text: str) -> list[float]:
 
 
 def amount_mismatch(text: str, amount: float) -> bool:
-    """A number written in digits that is neither the amount nor the amount in thousands ("85 الف"). Words are not
-    parsed, so an amount written only in words is never flagged."""
+    """رقم مكتوب بالأرقام ليس المبلغ ولا المبلغ بالآلاف («85 الف»). لا تُحلَّل الكلمات، فالمبلغ المكتوب بالكلمات وحدها
+    لا يُعلَّم أبداً.
+    """
     numbers = digits_in(text)
     if not numbers:
         return False
@@ -491,8 +498,9 @@ def amount_mismatch(text: str, amount: float) -> bool:
 
 
 def inspect() -> dict[str, Any]:
-    """The report of --inspect: counts and distributions of every dataset, every failed check, amounts that do not
-    match the digits in the text, currency or date words in GP1's sentences, and overlaps. Changes nothing."""
+    """تقرير --inspect: أعداد كل مجموعة بيانات وتوزيعاتها، وكل فحص فاشل، والمبالغ التي لا تطابق أرقام النص، وكلمات
+    العملة أو التاريخ في جمل مشروع التخرج 1، والتداخلات. لا يغيّر شيئاً.
+    """
     expenses, cases, questions = read_jsonl(EXPENSES), read_jsonl(TOOL_CASES), read_jsonl(NUMERIC)
     report: dict[str, Any] = {"counts": {"expenses": len(expenses), "tool_cases": len(cases),
                                          "messages": sum(len(c["turns"]) for c in cases),
@@ -533,8 +541,9 @@ def inspect() -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line (see the module docstring). Returns 0; the steps run in the order build, relabel, manifest,
-    inspect."""
+    """سطر الأوامر (انظر توثيق الملف في أوله). يعيد 0، وتعمل الخطوات بالترتيب: build ثم relabel ثم manifest ثم
+    inspect.
+    """
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

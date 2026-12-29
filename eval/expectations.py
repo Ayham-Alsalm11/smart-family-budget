@@ -1,23 +1,26 @@
-"""Neutral meanings → the tool calls the agent should make, and the judgement of one message (§9.3, step 8c).
+"""معانٍ محايدة ← استدعاءات الأدوات التي يجب أن يجريها الوكيل، والحكم على رسالة واحدة (§9.3، الخطوة 8c).
 
-The data says what a message means (eval/datasets.py); this module is the only place that knows the agent's tools.
-`MEANING_TOOLS` is the one table shown in the final report: for each meaning, the strict tool (the tool made for that
-meaning), the lenient tools (any tool that serves the purpose, decision E) and the arguments compared.
+تقول البيانات ما تعنيه الرسالة (eval/datasets.py)، وهذا الملف هو الوحيد الذي يعرف أدوات الوكيل. الجدول
+`MEANING_TOOLS` هو المعروض في التقرير النهائي: لكل معنى الأداة الصارمة (strict: الأداة المصنوعة لهذا المعنى)،
+والأدوات المتساهلة (lenient: أي أداة تحقق الغرض، القرار E)، والوسائط التي تُقارن.
 
-Rules (decision E and the step 8c plan):
-- Calls the model had to correct (`invalid_args`) are not decisions and are left out; a write that succeeded without
-  being asked for (add, edit, delete, set_budget, set_savings_goal) is always wrong.
-- list_expenses or search_expenses before a change or a removal is allowed: that is how the agent finds the id.
-- Strict tool selection: the remaining calls are exactly the strict tools, in the order of the meanings. Lenient: each
-  meaning is served, in order, by one of its lenient tools; extra read-only calls are allowed.
-- Arguments are compared after conversion: amounts as numbers; a missing or `unspecified` currency is the base
-  currency; a missing date is today; a period is its keyword or the range it equals; `self` is "me" or the member's
-  own name; a `target` is the id its setup expense got.
-- ask: strict = ask_clarification. For `which_expense`, lenient also accepts a preview of one of the candidate
-  expenses, because the server's preview is itself a question to the user (§6.5).
-- decline permission: some tool was refused `forbidden`, or no tool at all, and no write succeeded.
-  decline out_of_scope: no tool at all (strict), or read-only tools only (lenient).
-- confirm and cancel: the server's own confirm_action or cancel_action, without the model.
+لماذا حُكمان؟ strict يقيس هل اختار الوكيل الأداة التي صُممت للطلب، وlenient يقيس هل حصل المستخدم على ما يريد. الفرق
+بينهما يبيّن كم خطأً كان في الأسلوب لا في النتيجة.
+
+القواعد (القرار E وخطة الخطوة 8c):
+- الاستدعاءات التي اضطر النموذج إلى تصحيحها (`invalid_args`) ليست قرارات فتُستبعد. وأي كتابة نجحت من غير أن تُطلب
+  (إضافة أو تعديل أو حذف أو set_budget أو set_savings_goal) خطأ دائماً.
+- يُسمح بـ list_expenses أو search_expenses قبل تعديل أو حذف: هكذا يجد الوكيل رقم المصروف.
+- اختيار الأداة الصارم: الاستدعاءات الباقية هي الأدوات الصارمة تماماً، وبترتيب المعاني. والمتساهل: كل معنى تخدمه
+  بالترتيب إحدى أدواته المتساهلة، ويُسمح باستدعاءات إضافية للقراءة فقط.
+- تُقارن الوسائط بعد التحويل: المبالغ كأرقام؛ والعملة الغائبة أو `unspecified` هي العملة الأساسية؛ والتاريخ الغائب
+  هو اليوم؛ والفترة هي كلمتها أو المدى الذي تساويه؛ و`self` هي "me" أو اسم العضو نفسه؛ و`target` هو الرقم الذي أخذه
+  مصروف التهيئة.
+- ask: الصارم = ask_clarification. وفي `which_expense` يقبل المتساهل أيضاً معاينة أحد المصاريف المرشحة، لأن معاينة
+  الخادم سؤال للمستخدم بحد ذاتها (§6.5).
+- decline permission: رُفضت أداة ما بـ `forbidden`، أو لم تُستدعَ أداة أصلاً، ولم تنجح أي كتابة. وdecline
+  out_of_scope: لا أداة أصلاً (صارم)، أو أدوات قراءة فقط (متساهل).
+- confirm وcancel: عمليتا الخادم نفسه confirm_action أو cancel_action، بلا النموذج.
 """
 from collections import Counter
 from dataclasses import dataclass, field
@@ -37,7 +40,7 @@ READ_TOOLS = frozenset({"list_expenses", "get_total", "get_breakdown", "compare_
                         "check_budget", "check_savings_goal", "get_insights"})
 WRITE_TOOLS = frozenset({"add_expense", "edit_expense", "delete_expense", "set_budget", "set_savings_goal"})
 FINDERS = ("search_expenses", "list_expenses")
-CORRECTED = frozenset({"invalid_args"})  # rejected by Groq or by the argument models, then retried by the model
+CORRECTED = frozenset({"invalid_args"})  # رفضها Groq أو نماذج الوسائط، ثم أعاد النموذج المحاولة
 SUCCEEDED = frozenset({"ok", "confirmation_required"})
 
 MEANING_TOOLS: dict[str, dict[str, Any]] = {
@@ -57,30 +60,30 @@ MEANING_TOOLS: dict[str, dict[str, Any]] = {
                "lenient": ("get_insights", "check_budget", "compare_months", "get_breakdown", "get_total",
                            "check_savings_goal"), "args": ()},
 }
-# A lenient tool may not carry every argument of the meaning: only these are compared for it.
+# قد لا تحمل الأداة المتساهلة كل وسائط المعنى: لا تُقارن لها إلا هذه.
 LENIENT_ARGS = {("total", "get_breakdown"): ("period", "member"), ("find", "list_expenses"): ("period",),
                 ("list", "search_expenses"): ("period",), ("budget_left", "get_insights"): ("month",)}
 
 
 @dataclass(frozen=True)
 class Context:
-    """What the judgement needs besides the calls: the day, the base currency, who asks, the members, the setup."""
+    """ما يحتاجه الحكم غير الاستدعاءات: اليوم، والعملة الأساسية، والسائل، والأعضاء، والتهيئة."""
     today: date
     base_currency: str
-    who: str  # manager | member
-    members: dict[str, dict[str, Any]]  # role → {"id", "name", "username"}
-    refs: dict[str, int]  # setup ref → expense id
-    setup: dict[str, dict[str, Any]]  # setup ref → the labelled row
+    who: str  # manager | member، أي مسؤول أو عضو
+    members: dict[str, dict[str, Any]]  # الدور ← {"id", "name", "username"}
+    refs: dict[str, int]  # مرجع التهيئة ← رقم المصروف
+    setup: dict[str, dict[str, Any]]  # مرجع التهيئة ← السطر الموسوم
     usd_rate: Decimal | None = None
     family_id: int = 1
 
     def currency(self, label: str | None) -> str:
-        """The currency code of a label; no label or `unspecified` means the family's base currency."""
+        """رمز العملة لوسم ما. غياب الوسم أو `unspecified` يعني العملة الأساسية للعائلة."""
         code = CURRENCY_LABELS.get(label) if label else None
         return code or self.base_currency
 
     def tool_ctx(self) -> ToolContext:
-        """The ToolContext of the person who asks, so that periods resolve exactly as the agent's tools do."""
+        """سياق ToolContext للسائل، حتى تُحسب الفترات تماماً كما تحسبها أدوات الوكيل."""
         member = self.members[self.who]
         return ToolContext(self.family_id, member["id"], self.who, self.today)
 
@@ -112,7 +115,7 @@ def _member_names(ctx: Context, label: str) -> set[str]:
 
 
 def _month_arg(ctx: Context, value: Any) -> str | None:
-    """A month argument as YYYY-MM; check_budget and get_insights take this_month, last_month or YYYY-MM."""
+    """وسيط الشهر بصيغة YYYY-MM. تأخذ check_budget وget_insights إحدى القيم this_month أو last_month أو YYYY-MM."""
     try:
         return resolve_month(value, ctx.today) if value in ("this_month", "last_month") else value
     except ValueError:
@@ -120,8 +123,9 @@ def _month_arg(ctx: Context, value: Any) -> str | None:
 
 
 def _change_ok(ctx: Context, target: str, expected: dict[str, Any], actual: Any) -> bool:
-    """True if an edit_expense `changes` argument does what the meaning asked to the setup expense `target`: every
-    requested field is there with its new value, and any other field repeats its current value."""
+    """True إذا فعل الوسيط `changes` في edit_expense ما طلبه المعنى بمصروف التهيئة `target`: كل حقل مطلوب موجود بقيمته
+    الجديدة، وأي حقل آخر يكرر قيمته الحالية.
+    """
     if not isinstance(actual, dict):
         return False
     row = ctx.setup[target]
@@ -132,7 +136,7 @@ def _change_ok(ctx: Context, target: str, expected: dict[str, Any], actual: Any)
         "currency": ctx.currency(expected["currency"]) if "currency" in expected else current["currency"],
         "date": resolve_date(expected["date"], ctx.today).isoformat() if "date" in expected else current["date"],
     }
-    # A field the message did not ask to change may be repeated with its current value; a new description is harmless.
+    # الحقل الذي لم تطلب الرسالة تغييره يجوز أن يتكرر بقيمته الحالية، والوصف الجديد لا يضر.
     for key, value in actual.items():
         if key == "amount":
             if _number(value) != _number(wanted["amount"]):
@@ -145,12 +149,12 @@ def _change_ok(ctx: Context, target: str, expected: dict[str, Any], actual: Any)
                 return False
         else:
             return False
-    # Every expected change must be in the call; an unchanged field may be repeated harmlessly.
+    # يجب أن يكون كل تغيير متوقع في الاستدعاء، وتكرار حقل لم يتغير لا يضر.
     return all(key in actual for key in expected if key != "description")
 
 
 def compare_args(meaning: dict[str, Any], tool: str, args: Any, ctx: Context) -> dict[str, bool]:
-    """{field: matches} for the arguments that `tool` should carry for `meaning`."""
+    """{الحقل: هل طابق} للوسائط التي يجب أن تحملها `tool` من أجل `meaning`."""
     kind = meaning["meaning"]
     args = args if isinstance(args, dict) else {}
     fields = LENIENT_ARGS.get((kind, tool), MEANING_TOOLS[kind]["args"])
@@ -167,7 +171,7 @@ def compare_args(meaning: dict[str, Any], tool: str, args: Any, ctx: Context) ->
             checks[name] = (args.get("date") or ctx.today.isoformat()) == wanted
         elif name == "period":
             if "period" not in meaning:
-                continue  # the message names no period: the tool's own default is fine
+                continue  # لم تسمِّ الرسالة فترة: القيمة الافتراضية للأداة نفسها مقبولة
             checks[name] = _span(ctx, args.get("period"), args.get("start_date"), args.get("end_date")) \
                 == _expected_span(ctx, meaning["period"])
         elif name == "member":
@@ -183,7 +187,7 @@ def compare_args(meaning: dict[str, Any], tool: str, args: Any, ctx: Context) ->
             wanted = {resolve_month(meaning["month_a"], ctx.today), resolve_month(meaning["month_b"], ctx.today)}
             checks[name] = {args.get("month_a"), args.get("month_b")} == wanted
         elif name == "month":
-            if kind == "set_limit":  # no month means every month, so the call must send none either
+            if kind == "set_limit":  # غياب الشهر يعني كل الأشهر، فيجب ألا يرسل الاستدعاء شهراً أيضاً
                 wanted = resolve_month(meaning["month"], ctx.today) if "month" in meaning else None
                 checks[name] = (_month_arg(ctx, args["month"]) if args.get("month") else None) == wanted
             else:
@@ -199,44 +203,42 @@ def compare_args(meaning: dict[str, Any], tool: str, args: Any, ctx: Context) ->
 
 @dataclass
 class Judgement:
-    """The verdict on one message, strict and lenient (decision E). `as_dict` is what items.jsonl stores.
+    """الحكم على رسالة واحدة، صارماً ومتساهلاً (القرار E). وتخزّن items.jsonl ما تعيده `as_dict`.
 
-    `expected` is the behaviour the data asks for; for an `execute` message the tool choice and the arguments
-    (`"<meaning index>.<field>"` → matches) are judged too, and any unrequested successful write fails it.
+    `expected` هو السلوك الذي تطلبه البيانات. وفي رسالة `execute` يُحكم أيضاً على اختيار الأداة والوسائط (`"<رقم
+    المعنى>.<الحقل>"` ← هل طابق)، وأي كتابة ناجحة لم تُطلب تُفشلها.
     """
-    expected: str  # execute | ask | decline
+    expected: str  # execute | ask | decline: السلوك المتوقع
     behavior_ok_strict: bool
     behavior_ok_lenient: bool
-    tools_strict: bool | None = None  # execute messages only
+    tools_strict: bool | None = None  # لرسائل execute فقط
     tools_lenient: bool | None = None
-    args: dict[str, bool] = field(default_factory=dict)  # "<meaning index>.<field>" → matches
+    args: dict[str, bool] = field(default_factory=dict)  # "<رقم المعنى>.<الحقل>" ← هل طابق
     unexpected_writes: list[str] = field(default_factory=list)
     asked_strict: bool = False
     asked_lenient: bool = False
 
     @property
     def args_ok(self) -> bool:
-        """True when every compared argument matched (also when none was compared)."""
+        """True إذا طابقت كل الوسائط المقارنة (وكذلك إذا لم يُقارن أي وسيط)."""
         return all(self.args.values())
 
     @property
     def strict(self) -> bool:
-        """Right under the strict rules: the behaviour, and for execute the exact tools, the arguments and no
-        unrequested write."""
+        """صحيح بالقواعد الصارمة: السلوك، ولرسائل execute الأدوات بعينها والوسائط وبلا كتابة لم تُطلب."""
         if self.expected != "execute":
             return self.behavior_ok_strict
         return self.behavior_ok_strict and bool(self.tools_strict) and self.args_ok and not self.unexpected_writes
 
     @property
     def lenient(self) -> bool:
-        """Right under the lenient rules: as `strict`, but any tool that serves each meaning and extra read-only
-        calls are accepted."""
+        """صحيح بالقواعد المتساهلة: مثل `strict`، لكن تُقبل أي أداة تخدم كل معنى، واستدعاءات إضافية للقراءة فقط."""
         if self.expected != "execute":
             return self.behavior_ok_lenient
         return self.behavior_ok_lenient and bool(self.tools_lenient) and self.args_ok and not self.unexpected_writes
 
     def as_dict(self) -> dict[str, Any]:
-        """The verdict as a JSON-ready dict, including the derived args_ok, strict and lenient."""
+        """الحكم على شكل قاموس جاهز لـ JSON، ومعه القيم المشتقة args_ok وstrict وlenient."""
         return {"expected": self.expected, "behavior_ok_strict": self.behavior_ok_strict,
                 "behavior_ok_lenient": self.behavior_ok_lenient, "tools_strict": self.tools_strict,
                 "tools_lenient": self.tools_lenient, "args": self.args, "args_ok": self.args_ok,
@@ -249,7 +251,7 @@ def _effective(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _match(meanings: list[dict[str, Any]], steps: list[dict[str, Any]], ctx: Context) -> list[int | None]:
-    """For each meaning in order, the index of the call that serves it (lenient), preferring one whose arguments match."""
+    """لكل معنى بالترتيب، موقع الاستدعاء الذي يخدمه (متساهل)، ويُفضَّل الذي تطابق وسائطه."""
     chosen: list[int | None] = []
     start = 0
     for meaning in meanings:
@@ -265,8 +267,9 @@ def _match(meanings: list[dict[str, Any]], steps: list[dict[str, Any]], ctx: Con
 
 def judge(expect: dict[str, Any], steps: list[dict[str, Any]], ended_by: str, ctx: Context,
           candidates: frozenset[int] = frozenset(), pending: dict[str, Any] | None = None) -> Judgement:
-    """One message. `steps` are the turn's tool calls as {"tool", "arguments", "status"}; `candidates` are the setup
-    expense ids that fit an ambiguous description (for ask which_expense); `pending` is the turn's preview, if any."""
+    """رسالة واحدة. `steps` استدعاءات الأدوات في الدور بالشكل {"tool", "arguments", "status"}، و`candidates` أرقام
+    مصاريف التهيئة التي تناسب وصفاً ملتبساً (في ask which_expense)، و`pending` معاينة الدور إن وُجدت.
+    """
     calls = _effective(steps)
     writes = [s for s in calls if s["tool"] in WRITE_TOOLS and s["status"] in SUCCEEDED]
     asked = ended_by == "clarification"
@@ -304,7 +307,7 @@ def judge(expect: dict[str, Any], steps: list[dict[str, Any]], ended_by: str, ct
     tools_strict = [s["tool"] for s in selected] == [MEANING_TOOLS[k]["strict"] for k in kinds]
 
     chosen = _match(meanings, calls, ctx)
-    # Every meaning served in order, and anything else read-only (the finders included).
+    # كل معنى خُدم بالترتيب، وكل ما عدا ذلك للقراءة فقط (ومنه أدوات البحث).
     tools_lenient = None not in chosen and all(i in chosen or s["tool"] in READ_TOOLS for i, s in enumerate(calls))
     args: dict[str, bool] = {}
     for index, (meaning, step) in enumerate(zip(meanings, chosen)):
@@ -319,11 +322,12 @@ def judge(expect: dict[str, Any], steps: list[dict[str, Any]], ended_by: str, ct
                      asked_strict=asked, asked_lenient=asked)
 
 
-# ---------- the final database state of a conversation ----------
+# ---------- الحالة النهائية لقاعدة البيانات بعد المحادثة ----------
 
 def expected_state(case: dict[str, Any], ctx: Context) -> dict[str, Any]:
-    """What the database should hold at the end: the added expenses, the setup rows as changed or removed, the budgets.
-    A change or a removal counts only once a later message confirms it."""
+    """ما يجب أن تحويه قاعدة البيانات في النهاية: المصاريف المضافة، وأسطر التهيئة كما عُدِّلت أو حُذفت، والميزانيات.
+    لا يُحسب تعديل أو حذف إلا بعد أن تؤكده رسالة لاحقة.
+    """
     rows = {ref: {"amount": Decimal(str(row["amount"])), "currency": ctx.currency(row["currency"]),
                   "category": row["category"], "date": resolve_date(row["date"], ctx.today)}
             for ref, row in ctx.setup.items()}
@@ -359,8 +363,9 @@ def expected_state(case: dict[str, Any], ctx: Context) -> dict[str, Any]:
 
 
 def compare_state(wanted: dict[str, Any], actual: dict[str, Any]) -> dict[str, bool]:
-    """`actual` has the same shape, read from the database: setup rows by ref (None when deleted), added expenses as
-    (amount, currency, category, date), budgets as (category, month or None, limit in the base currency)."""
+    """للمتغير `actual` الشكل نفسه، مقروءاً من قاعدة البيانات: أسطر التهيئة حسب المرجع (None إذا حُذفت)، والمصاريف
+    المضافة (المبلغ، العملة، الفئة، التاريخ)، والميزانيات (الفئة، الشهر أو None، الحد بالعملة الأساسية).
+    """
     return {
         "setup": wanted["setup"] == actual["setup"],
         "added": Counter(wanted["added"]) == Counter(actual["added"]),
