@@ -1,7 +1,7 @@
 /**
- * Budgets (docs/ARCHITECTURE.md §8 GET and PUT /budgets, §10, step 9b decision D): everyone sees each category's
- * effective limit for a month and where it comes from (§4: this month's limit, the limit of every month, or a share of
- * the income); only a manager changes one. The server checks the role again (§5).
+ * الميزانيات (docs/ARCHITECTURE.md §8 GET وPUT /budgets، و§10، القرار D في الخطوة 9b): يرى الجميع الحد الساري لكل فئة
+ * في شهر ومن أين أتى (§4: حد هذا الشهر، أو حد كل شهر، أو حصة من الدخل)، ولا يغيّر حداً إلا المسؤول. يعيد الخادم فحص
+ * الدور (§5).
  */
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -19,12 +19,12 @@ export const SOURCE_NAMES: Record<BudgetSource, string> = {
   income_percent: "نسبة من الدخل",
 };
 
-/** The Arabic text of a failed request. */
+/** النص العربي لطلب فاشل. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
-/** The form to change one category's limit: for every month or this month only, in a chosen currency (PUT /budgets). */
+/** نموذج تغيير حد فئة واحدة: لكل شهر أو لهذا الشهر فقط، وبعملة مختارة (PUT /budgets). */
 function LimitDialog({ category, month, currency, current, onDone, onClose }: {
   category: string; month: string; currency: Currency; current: number; onDone: () => void; onClose: () => void;
 }) {
@@ -82,10 +82,7 @@ function LimitDialog({ category, month, currency, current, onDone, onClose }: {
   );
 }
 
-/**
- * The budgets of a month: every category's effective limit and its source; a manager gets a change button on each row,
- * a member reads only.
- */
+/** ميزانيات شهر: الحد الساري لكل فئة ومصدره. للمسؤول زر تغيير في كل سطر، والعضو يقرأ فقط. */
 export default function BudgetsPage() {
   const { profile } = useProfile();
   const manager = profile?.member.role === "manager";

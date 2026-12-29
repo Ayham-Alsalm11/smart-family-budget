@@ -1,11 +1,11 @@
 /**
- * The expenses table (docs/ARCHITECTURE.md §8 GET /expenses, PATCH and DELETE /expenses/{id}, §10, step 9b
- * decision C): filters the path really supports (a period or a month, a category, and a member for a manager), an
- * edit in a small form, and a deletion confirmed inside the page ("بدك تحذف هالمصروف؟", as the agent asks).
+ * جدول المصاريف (docs/ARCHITECTURE.md §8 GET /expenses، وPATCH وDELETE /expenses/{id}، و§10، القرار C في الخطوة 9b):
+ * المرشحات التي يدعمها المسار فعلاً (فترة أو شهر، وفئة، وعضو للمسؤول)، وتعديل في نموذج صغير، وحذف يُؤكَّد داخل الصفحة
+ * («بدك تحذف هالمصروف؟» كما يسأل الوكيل).
  *
- * The server decides what each member sees (§5): a member gets their own expenses only, so the page offers no member
- * filter to them. Expenses are added in the chat on purpose; the note above the table says so. The direct edits here
- * are a person's own act on a row they chose, so they need no pending action (§6.5).
+ * يقرر الخادم ما يراه كل عضو (§5): لا يأخذ العضو إلا مصاريفه، فلا تعرض له الصفحة مرشح الأعضاء. تُضاف المصاريف من
+ * المحادثة عن قصد، وتقول ذلك الملاحظة فوق الجدول. والتعديل المباشر هنا فعل إنسان على سطر اختاره بنفسه، فلا يحتاج إلى
+ * عملية معلّقة (§6.5).
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
@@ -35,14 +35,12 @@ const PERIODS = [
 
 const SELECT = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2";
 
-/** The Arabic text of a failed request. */
+/** النص العربي لطلب فاشل. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
-/**
- * The edit form of one expense: sends only the fields that changed (PATCH), then hands the updated expense to `onDone`.
- */
+/** نموذج تعديل مصروف واحد: يرسل الحقول المتغيرة فقط (PATCH)، ثم يسلّم المصروف المحدَّث إلى `onDone`. */
 function EditDialog({ expense, onDone, onClose }: { expense: Expense; onDone: (e: Expense) => void; onClose: () => void }) {
   const [form, setForm] = useState({ amount: String(expense.amount), category: expense.category,
                                      currency: expense.currency, date: expense.expense_date,
@@ -57,7 +55,7 @@ function EditDialog({ expense, onDone, onClose }: { expense: Expense; onDone: (e
       setFailure("المبلغ لازم يكون رقماً أكبر من صفر.");
       return;
     }
-    // Only what changed is sent, so an unchanged amount keeps its stored rate (§4).
+    // لا يُرسل إلا ما تغيّر، فيحتفظ المبلغ الذي لم يتغير بسعره المخزَّن (§4).
     const changes: ExpenseChanges = {};
     if (amount !== expense.amount) changes.amount = amount;
     if (form.category !== expense.category) changes.category = form.category;
@@ -108,7 +106,7 @@ function EditDialog({ expense, onDone, onClose }: { expense: Expense; onDone: (e
   );
 }
 
-/** The deletion question for one expense: DELETE on "احذف", then `onDone`; a refusal is shown in the dialog. */
+/** سؤال الحذف لمصروف واحد: DELETE عند الضغط على «احذف» ثم `onDone`، ويظهر الرفض داخل النافذة. */
 function DeleteDialog({ expense, onDone, onClose }: { expense: Expense; onDone: () => void; onClose: () => void }) {
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
@@ -138,8 +136,8 @@ function DeleteDialog({ expense, onDone, onClose }: { expense: Expense; onDone: 
 }
 
 /**
- * The expenses table: filters (a period or a month, a category, and a member for a manager), pages of PAGE_SIZE with
- * "more", and the edit and delete dialogs of a row.
+ * جدول المصاريف: المرشحات (فترة أو شهر، وفئة، وعضو للمسؤول)، وصفحات بحجم PAGE_SIZE مع زر «المزيد»، ونافذتا التعديل
+ * والحذف لكل سطر.
  */
 export default function ExpensesPage() {
   const { profile } = useProfile();
@@ -179,7 +177,7 @@ export default function ExpensesPage() {
     return () => {
       active = false;
     };
-    // `filters` reads exactly these values.
+    // يقرأ `filters` هذه القيم بعينها.
   }, [profile, period, month, category, member]);
 
   async function loadMore() {

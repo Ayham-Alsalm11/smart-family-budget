@@ -1,5 +1,6 @@
-"""scripts/run_scenarios.py with a scripted model, without Groq or Ollama (§9.5, §13), including the button turns and the
-checks added in step 8b (§6.5, §7.2), and the options and checks of step 9c (§6.7, §7.3)."""
+"""السكربت scripts/run_scenarios.py مع نموذج مكتوب مسبقاً، بلا Groq ولا Ollama (§9.5 و§13)، ومعه أدوار الأزرار والفحوص
+المضافة في الخطوة 8b (§6.5 و§7.2)، وخيارات الخطوة 9c وفحوصها (§6.7 و§7.3).
+"""
 import json
 from datetime import timedelta
 from types import SimpleNamespace
@@ -193,7 +194,7 @@ def test_a_short_429_is_retried_and_only_counted(harness):
     assert [c["status"] for c in turn["calls"]] == ["rate_limited", "ok"]
 
 
-# ---------- checks on behaviour and result ----------
+# ---------- فحوص السلوك والنتيجة ----------
 
 def turn_with(*steps, reply="", ended_by="reply", pending=None):
     return TurnResult(reply=reply, ended_by=ended_by, pending_action=pending,
@@ -296,7 +297,7 @@ def test_the_scenario_file_is_loaded_from_the_repository():
             assert ("text" in turn) != ("button" in turn) and turn.get("button", "confirm") in ("confirm", "cancel")
 
 
-# ---------- step 8b: the button turn and the new checks ----------
+# ---------- الخطوة 8b: دور الزر والفحوص الجديدة ----------
 
 def test_a_button_confirms_like_the_api(session, manager_ctx):
     from app.agent.confirm import waiting_for_an_answer
@@ -332,7 +333,7 @@ def test_a_button_turn_never_calls_the_model(harness):
 
 
 def test_args_allowed(session, manager_ctx):
-    """S14: a search may send its default period or none; a list may send none."""
+    """S14: يجوز للبحث أن يرسل فترته الافتراضية أو لا يرسل شيئاً، ويجوز للقائمة ألا ترسل فترة."""
     rule = {"args_allowed": {"search_expenses": {"period": [None, "last_3_months"]}, "list_expenses": {"period": None}}}
     assert checks(session, manager_ctx, rule, turn_with(("search_expenses", {"query": "غسالة"}, "ok")))
     assert checks(session, manager_ctx, rule, turn_with(
@@ -365,7 +366,7 @@ def test_goal_checks(session, manager_ctx):
     assert checks(session, manager_ctx, {"latest_expense_has_goal": True}, turn_with())
 
 
-# ---------- step 9c: the correction memory, a family's dollar rate, a turn without memory ----------
+# ---------- الخطوة 9c: ذاكرة التصحيحات، وسعر دولار للعائلة، ودور بلا ذاكرة ----------
 
 def test_correction_checks(session, manager_ctx):
     assert checks(session, manager_ctx, {"corrections_recorded": 0}, turn_with())

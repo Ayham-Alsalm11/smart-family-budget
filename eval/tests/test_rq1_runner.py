@@ -1,4 +1,4 @@
-"""The RQ1 runner with a scripted model, without Groq or Ollama (§9.4, step 8c)."""
+"""برنامج تشغيل RQ1 مع نموذج مكتوب مسبقاً، بلا Groq ولا Ollama (§9.4، الخطوة 8c)."""
 import json
 from types import SimpleNamespace
 
@@ -28,7 +28,7 @@ def cases():
     return {case["id"]: case for case in read_jsonl(TOOL_CASES)}
 
 
-# ---------- choosing ----------
+# ---------- الاختيار ----------
 
 def test_limit_takes_half_from_each_source_spread_evenly():
     chosen = choose(read_jsonl(EXPENSES), 8, set())
@@ -44,7 +44,7 @@ def test_only_names_the_items_of_a_part():
     assert len(choose(items, None, set())) == 40
 
 
-# ---------- part 1 ----------
+# ---------- الجزء 1 ----------
 
 def test_one_add_expense_with_the_right_arguments_is_exact():
     llm = FakeLLM([respond(call("add_expense", amount=50, category="صحة", currency="USD", date="2026-12-11"))])
@@ -82,10 +82,10 @@ def test_the_daily_quota_stops_the_model():
         run_expense(EXPENSE, FakeLLM([LLMRateLimitError("tpd", 429, 3600)]), "fake")
 
 
-# ---------- part 2 ----------
+# ---------- الجزء 2 ----------
 
 def test_a_change_confirmed_in_chat_succeeds():
-    """G-C03: the shawarma expense is 150,000 not 120,000, then "اي تمام"."""
+    """G-C03: مصروف الشاورما 150,000 لا 120,000، ثم «اي تمام»."""
     llm = FakeLLM([respond(call("list_expenses", limit=5)),
                    respond(call("edit_expense", expense_id=1, changes={"amount": 150000}))])
     result = run_case(cases()["G-C03"], llm, "fake", SETTINGS, Embedder())
@@ -110,7 +110,7 @@ def test_a_decline_without_tools():
 
 
 def test_a_question_then_the_answer_records_the_expense():
-    """G-C28: "سجل 200 الف" → ask the category → "للكهربجي…" → one maintenance expense."""
+    """G-C28: «سجل 200 الف» ← سؤال عن الفئة ← «للكهربجي…» ← مصروف صيانة واحد."""
     llm = FakeLLM([respond(call("ask_clarification", question="على شو؟", missing_fields=["category"])),
                    respond(call("add_expense", amount=200000, category="صيانة", description="كهربجي")),
                    respond(content="سجلت 200,000 على الصيانة")])
@@ -120,7 +120,7 @@ def test_a_question_then_the_answer_records_the_expense():
     assert result["turns"][1]["numbers_in_reply"] == 1 and result["turns"][1]["ungrounded"] == 0
 
 
-# ---------- running and resuming ----------
+# ---------- التشغيل والمتابعة ----------
 
 def test_items_are_written_one_by_one_and_resumed(tmp_path):
     path = tmp_path / "items.jsonl"
@@ -155,10 +155,10 @@ def test_agent_check_reports_a_changed_backend(monkeypatch):
     assert run_rq1.agent_check()["warning"] is None
 
 
-# ---------- the correction memory stays off (step 9c, decision D) ----------
+# ---------- تبقى ذاكرة التصحيحات مطفأة (الخطوة 9c، القرار D) ----------
 
 def test_rq1_switches_the_correction_memory_off_explicitly():
-    """The application's default is on from step 9c; RQ1's conversations must not get it."""
+    """افتراضي التطبيق مفعّل منذ الخطوة 9c، ويجب ألا يصل ذلك إلى محادثات RQ1."""
     settings = SimpleNamespace(**vars(SETTINGS), corrections_enabled=True, corrections_max_distance=0.9)
     options = turn_options(settings)
     assert options.corrections_enabled is False and options.memory_messages == 10

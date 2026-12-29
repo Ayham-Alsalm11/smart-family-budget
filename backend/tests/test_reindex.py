@@ -1,4 +1,4 @@
-"""`python -m app.rag.reindex` on an in-process ChromaDB (§4)."""
+"""الأمر `python -m app.rag.reindex` على ChromaDB داخل العملية نفسها (§4)."""
 import chromadb
 import pytest
 
@@ -13,7 +13,7 @@ from conftest import FailingEmbedder
 
 @pytest.fixture
 def store() -> ChromaVectorStore:
-    """The real store on in-process ChromaDB. Those clients share their data, so each test starts by clearing it."""
+    """المخزن الحقيقي على ChromaDB داخل العملية نفسها. هذه العملاء تتشارك البيانات، فيبدأ كل اختبار بمسحها."""
     client = chromadb.EphemeralClient()
     for collection in client.list_collections():
         client.delete_collection(collection.name)

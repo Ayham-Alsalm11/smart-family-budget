@@ -1,5 +1,6 @@
-"""The RQ3 builder, runner and summary (§9.4, step 9c decision E), on small made-up files, a scripted model and a
-cosine store: no Groq, no Ollama, no real data."""
+"""باني RQ3 وبرنامج تشغيله وملخصه (§9.4، القرار E في الخطوة 9c)، على ملفات صغيرة مصطنعة ونموذج مكتوب مسبقاً ومخزن
+بمسافة cosine: بلا Groq ولا Ollama ولا بيانات حقيقية.
+"""
 import json
 
 import pytest
@@ -39,7 +40,7 @@ def expenses(count=24):
 SMALL = {"per_kind": 4, "dev_per_kind": 1, "neutral_test": 4, "neutral_dev": 2}
 
 
-# ---------- the builder ----------
+# ---------- الباني ----------
 
 def test_the_split_the_labels_and_the_neutral_messages():
     lines = build(generated(), expenses(), **SMALL)
@@ -98,11 +99,12 @@ def test_the_file_is_written_once_with_lf(tmp_path, monkeypatch):
     assert build_rq3.main(["--generated", str(source), "--out", str(out)]) == 1, "never built twice"
 
 
-# ---------- the runner ----------
+# ---------- برنامج التشغيل ----------
 
 class HabitLLM:
-    """Answers the shared rule's category, unless the prompt has an example line with this message's habit word,
-    and then the family's: a model that learns only from the correction memory."""
+    """يجيب بفئة القاعدة المشتركة، إلا إذا كان في الـ prompt سطر مثال فيه كلمة عادة هذه الرسالة، فيجيب بفئة العائلة:
+    نموذج لا يتعلم إلا من ذاكرة التصحيحات.
+    """
 
     def __init__(self, lines, fail_at=None):
         self.by_text = {l["text"]: l for l in lines}
@@ -125,7 +127,7 @@ class HabitLLM:
 
 
 class KindEmbedder:
-    """Messages of one habit point the same way; any other message points elsewhere."""
+    """تشير رسائل العادة الواحدة إلى الاتجاه نفسه، وأي رسالة أخرى إلى اتجاه آخر."""
 
     def embed(self, text):
         vector = [1.0 if word in text else 0.0 for word in WORDS.values()]

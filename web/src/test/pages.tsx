@@ -1,6 +1,6 @@
 /**
- * Rendering a page of step 9b in tests (docs/ARCHITECTURE.md §10): inside a route whose outlet gives it the profile,
- * as AppLayout does, and a fake fetch that answers by method and path.
+ * عرض صفحة من الخطوة 9b في الاختبارات (docs/ARCHITECTURE.md §10): داخل مسار يعطيها outlet فيه الملف الشخصي كما يفعل
+ * AppLayout، مع fetch وهمية تجيب حسب الطريقة (method) والمسار.
  */
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -21,7 +21,7 @@ export function profileOf(role: Role): Profile {
 
 type Answer = Response | ((body: unknown, url: string) => Response);
 
-/** `routes` maps "METHOD /path" (the path without its query) to an answer; anything else is a 404. */
+/** يربط `routes` كل "METHOD /path" (المسار بلا الاستعلام) بجواب، وأي شيء آخر 404. */
 export function openPage(page: ReactElement, role: Role, routes: Record<string, Answer>) {
   saveToken("t");
   const reload = vi.fn();

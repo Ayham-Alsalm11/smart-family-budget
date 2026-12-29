@@ -1,4 +1,4 @@
-"""Confirmation without the model (§6.5): the classifier, the fast path and the server-written preview."""
+"""التأكيد بلا النموذج (§6.5): تصنيف «اي/لا»، والمسار السريع، والمعاينة التي يكتبها الخادم."""
 import io
 import json
 from dataclasses import replace
@@ -28,24 +28,24 @@ FUEL = "بنزين ومواصلات"
 
 
 @pytest.mark.parametrize("text, expected", [
-    # yes
+    # نعم
     ("اي", "yes"), ("إي", "yes"), ("أي", "yes"), ("ايه", "yes"), ("إيه", "yes"), ("نعم", "yes"), ("أكيد", "yes"),
     ("اكيد", "yes"), ("تمام", "yes"), ("موافق", "yes"), ("أكّد", "yes"), ("أَكِّد", "yes"), ("اوكي", "yes"),
     ("ok", "yes"), ("OK", "yes"), ("Yes", "yes"), ("yes!", "yes"), ("اي.", "yes"), ("اي،", "yes"), ("«اي»", "yes"),
     ("نَعَم", "yes"), ("أكـــيد", "yes"), ("اي امسحه", "yes"), ("اي اكيد تمام", "yes"), ("نعم عدلها يا ميزان", "yes"),
-    # no
+    # لا
     ("لا", "no"), ("لأ", "no"), ("لاء", "no"), ("لا.", "no"), ("لا خليه", "no"), ("الغي", "no"), ("ألغي", "no"),
     ("إلغي", "no"), ("بلاش", "no"), ("خليه", "no"), ("no", "no"), ("NO!", "no"), ("لا تمسحه", "no"),
     ("لَا", "no"), ("لا لا بلاش", "no"),
-    # mixed
+    # مختلطة
     ("اي لا", None), ("لا اي", None), ("نعم بلاش", None), ("تمام الغي", None), ("yes no", None),
-    # with a number
+    # فيها رقم
     ("اي 5000", None), ("لا 5000", None), ("نعم ٣", None), ("لا خليه ١٠٠", None), ("ok 2", None),
-    # too long
+    # طويلة
     ("اي بس لما ترجع من الشغل", None), ("لا ما بدي ياه هلق بعدين", None), ("نعم امسحه هلق لو سمحت", None),
-    # negated
+    # فيها نفي
     ("مو موافق", None), ("مش موافق", None), ("مو تمام", None), ("ما اكيد", None), ("غير موافق", None),
-    # neither
+    # لا هذه ولا تلك
     ("", None), ("   ", None), ("؟؟؟", None), ("👍", None), ("شو يعني", None), ("كم صرفنا اليوم؟", None), ("امسحه", None),
     ("لاحقا", None), ("ايش", None), ("نعمة", None),
 ])
@@ -60,12 +60,12 @@ def test_normalise():
 
 
 def test_every_listed_word_survives_normalisation():
-    """A word list in another form would silently never match."""
+    """قائمة كلمات بشكل آخر لن تطابق شيئاً أبداً، وبصمت."""
     for word in confirm.YES_WORDS | confirm.NO_WORDS | confirm.NEGATIONS:
         assert normalise(word) == word
 
 
-# ---------- helpers ----------
+# ---------- دوال مساعدة ----------
 
 def turn(session, ctx, text, responses=(), **kwargs):
     llm = FakeLLM(responses)
@@ -95,7 +95,7 @@ def last_log(session):
     return session.scalars(select(ToolLog).order_by(ToolLog.id.desc())).first()
 
 
-# ---------- the answer runs without the model ----------
+# ---------- يعمل الجواب بلا النموذج ----------
 
 def test_yes_deletes_without_any_model_call(session, member_ctx):
     expense = add(session, member_ctx)
@@ -146,7 +146,7 @@ def test_a_turn_after_the_answer_goes_to_the_model_with_it_in_memory(session, me
     assert "تم ✅" in llm.requests[0][-2]["content"] and "confirm_action → ok" in llm.requests[0][-2]["content"]
 
 
-# ---------- clear messages for what went wrong ----------
+# ---------- رسائل واضحة لما حدث من خطأ ----------
 
 def test_expired_gets_a_clear_message(session, member_ctx):
     expense = add(session, member_ctx)
@@ -179,7 +179,7 @@ def test_expense_gone_gets_a_clear_message(session, member_ctx):
 
 
 def test_already_executed_gets_a_clear_message(session, member_ctx, monkeypatch):
-    """Another request wins the race after this one found the action pending."""
+    """يسبقه طلب آخر بعد أن وجد هذا الطلب العملية معلّقة."""
     ask_delete(session, member_ctx, add(session, member_ctx))
 
     def lost_the_race(*_args):
@@ -208,7 +208,7 @@ def test_a_service_refusal_gets_a_clear_message(session, member_ctx, family):
     assert session.get(Expense, expense).currency == "SYP_OLD"
 
 
-# ---------- when an answer is not an answer ----------
+# ---------- متى لا يكون الجواب جواباً ----------
 
 def test_any_message_in_between_ends_the_confirmation(session, member_ctx):
     expense = add(session, member_ctx)
@@ -266,7 +266,7 @@ def test_each_member_confirms_their_own_action(session, member_ctx, other_member
     assert session.get(Expense, theirs) is None and session.get(Expense, mine) is not None
 
 
-# ---------- one pending action per member ----------
+# ---------- عملية معلّقة واحدة لكل عضو ----------
 
 def test_a_new_action_cancels_the_older_one(session, member_ctx):
     first_expense, second_expense = add(session, member_ctx), add(session, member_ctx)
@@ -292,7 +292,7 @@ def test_a_refused_request_keeps_the_older_action(session, member_ctx, other_mem
     assert result.pending_action is None and status(session, mine["confirmation_id"]) == "pending"
 
 
-# ---------- the model has no way to confirm ----------
+# ---------- لا طريق للنموذج إلى التأكيد ----------
 
 def test_schemas_have_no_confirmation_id():
     assert "confirmation_id" not in json.dumps(TOOL_SCHEMAS)
@@ -308,7 +308,7 @@ def test_confirmation_id_from_the_model_is_invalid(session, member_ctx):
     assert session.get(Expense, expense) is not None and status(session, action_id) == "pending"
 
 
-# ---------- the preview ----------
+# ---------- المعاينة ----------
 
 def test_confirmation_required_ends_the_turn_without_another_model_call(session, member_ctx):
     expense = add(session, member_ctx, 1250000, FOOD, "لحمة")
@@ -363,10 +363,10 @@ def test_earlier_calls_in_the_step_still_ran(session, member_ctx):
     assert len(session.scalars(select(Expense)).all()) == 2
 
 
-# ---------- the model cannot guess an expense id ----------
+# ---------- لا يستطيع النموذج أن يخمّن رقم مصروف ----------
 
 def unknown_id_turn(session, ctx, text, expense_id, tool="delete_expense", **extra):
-    """The model calls the tool with `expense_id`, is corrected if refused, and ends with a text reply."""
+    """يستدعي النموذج الأداة بـ `expense_id`، ويُصحَّح إن رُفض، ثم ينهي برد نصي."""
     return turn(session, ctx, text, [respond(call(tool, expense_id=expense_id, **extra)), respond(content="لازم دوّر")])
 
 
@@ -431,7 +431,7 @@ def ask_turn_without_id(session, ctx, expense_id, **kwargs):
 
 
 def test_only_messages_really_sent_count(session, member_ctx):
-    """The token ceiling drops the oldest messages; an id only they carried is no longer known."""
+    """يُسقط سقف الرموز أقدم الرسائل، والرقم الذي لم يظهر إلا فيها لم يعد معروفاً."""
     expense = add(session, member_ctx)
     turn(session, member_ctx, "شو آخر مصروف؟", [respond(call("list_expenses", limit=1)), respond(content="هاد")])
     for n in range(3):
@@ -458,7 +458,7 @@ def test_with_memory_off_the_same_turn_and_the_message_still_count(session, memb
 
 
 def test_ids_in_a_reply_text_do_not_count(session, member_ctx):
-    """Only tool_summary is trusted: the model could write any number in its reply."""
+    """لا يُوثق إلا بـ tool_summary: قد يكتب النموذج أي رقم في رده."""
     expense = add(session, member_ctx)
     turn(session, member_ctx, "مرحبا", [respond(content=f"أهلا #{expense}")], options=TurnOptions(grounding_repair=False))
     done, _ = ask_turn_without_id(session, member_ctx, expense)
@@ -489,7 +489,7 @@ def test_a_known_id_still_needs_permission(session, member_ctx, other_member_ctx
 
 
 def test_direct_paths_do_not_need_a_known_id(tmp_path, monkeypatch):
-    """PATCH, DELETE and the buttons are a person's own act on a row they can see."""
+    """PATCH وDELETE والأزرار فعل إنسان على سطر يراه أمامه."""
     with make_api(tmp_path, monkeypatch, llm=FakeLLM([])) as api:
         manager = register(api, "sami")
         with api.app.state.session_factory() as db:
@@ -503,7 +503,7 @@ def test_direct_paths_do_not_need_a_known_id(tmp_path, monkeypatch):
 
 
 def test_memory_off_still_confirms(session, member_ctx):
-    """MEMORY_MESSAGES=0 is for the model's context; the answer is read from the last assistant message."""
+    """MEMORY_MESSAGES=0 تخص سياق النموذج، أما الجواب فيُقرأ من آخر رسالة للمساعد."""
     expense = add(session, member_ctx)
     options = TurnOptions(memory_messages=0)
     ask_delete(session, member_ctx, expense)
@@ -511,7 +511,7 @@ def test_memory_off_still_confirms(session, member_ctx):
     assert session.get(Expense, expense) is None
 
 
-# ---------- through the API and the terminal ----------
+# ---------- عبر الـ API والطرفية ----------
 
 def test_chat_api_confirms_without_the_model(tmp_path, monkeypatch):
     llm = FakeLLM([])

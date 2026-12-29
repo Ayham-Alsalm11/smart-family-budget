@@ -1,4 +1,4 @@
-/** The expenses table (docs/ARCHITECTURE.md §10, step 9b decision C): filters, edit, delete inside the page, roles. */
+/** جدول المصاريف (docs/ARCHITECTURE.md §10، القرار C في الخطوة 9b): المرشحات، والتعديل، والحذف داخل الصفحة، والأدوار. */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";

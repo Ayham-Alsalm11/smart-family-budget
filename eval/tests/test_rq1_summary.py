@@ -1,4 +1,4 @@
-"""The RQ1 summary on made-up results (§9.3, step 8c decision B): splits, macro-F1, clarification and McNemar."""
+"""ملخص RQ1 على نتائج مصطنعة (§9.3، القرار B في الخطوة 8c): الأقسام، وmacro-F1، والتوضيح، وMcNemar."""
 from eval.rq1_summary import macro_f1, mcnemar_exact, summarise, summary_markdown
 
 COSTS = {"tokens": {"total": 100}, "requests": 1, "seconds": 2.0, "waited_s": 0.5}
@@ -29,7 +29,7 @@ def case(item_id, model, turns, task=True, unclear="none"):
 
 def test_macro_f1_counts_a_failure_as_wrong():
     assert macro_f1([("a", "a"), ("b", "b")]) == 1.0
-    # a: P 1/2, R 1 → 0.667; b: P 0, R 0 → 0; macro 0.333
+    # للفئة a: P = 1/2 وR = 1 ← 0.667؛ وللفئة b: P = 0 وR = 0 ← 0؛ وmacro = 0.333
     assert macro_f1([("a", "a"), ("b", "a")]) == 0.333
     assert macro_f1([("a", None), ("a", "a")]) == 0.667
 
@@ -80,7 +80,7 @@ def test_conversation_numbers_clarification_and_grounding():
 def test_paired_comparison_and_markdown():
     items = [expense(f"E{n}", "main", "written", True) for n in range(5)]
     items += [expense(f"E{n}", "small", "written", False) for n in range(5)]
-    items.append(expense("E9", "main", "written", True))  # small never finished it: not a pair
+    items.append(expense("E9", "main", "written", True))  # لم ينهِه النموذج small أبداً: ليس زوجاً
     config = {"run_id": "rq1_x", "today": "2026-12-12", "reasoning_effort": "low",
               "models": {"main": "openai/gpt-oss-120b", "small": "openai/gpt-oss-20b"},
               "agent_check": {"warning": "backend/app differs"}}

@@ -1,4 +1,4 @@
-/** A full-width submit button showing `label`, or "لحظة…" and disabled while `busy`. */
+/** زر إرسال بعرض كامل يعرض `label`، أو «لحظة…» ويكون معطَّلاً ما دامت `busy`. */
 export default function SubmitButton({ busy, label }: { busy: boolean; label: string }) {
   return (
     <button

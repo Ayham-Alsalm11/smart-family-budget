@@ -1,4 +1,4 @@
-"""Grounding cases taken from the first token measurement of step 5a, and the year correction (§6.9)."""
+"""حالات التحقق من الأرقام (grounding) المأخوذة من أول قياس للرموز في الخطوة 5a، وتصحيح السنة (§6.9)."""
 import json
 from decimal import Decimal
 
@@ -56,7 +56,7 @@ def test_invented_numbers_are_still_flagged():
     assert flagged("بتوفر 5000 بالشهر", BUDGET) == [Decimal(5000)]
 
 
-# ---------- correct_years ----------
+# ---------- الدالة correct_years ----------
 
 LISTED = json.dumps({"expenses": [{"id": 3, "date": "2026-11-04"}, {"id": 2, "date": "2026-10-02"}]})
 

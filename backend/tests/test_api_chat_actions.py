@@ -1,7 +1,6 @@
-"""Pending actions and POST /chat with a scripted model, without Groq (§6.5, §8).
-
-Button answers are written into the conversation like «اي» or «لا» in chat (step 8b, decision A), and GET /messages
-returns each earlier reply with its steps, alerts and card (decision B)."""
+"""العمليات المعلّقة وPOST /chat مع نموذج مكتوب مسبقاً، بلا Groq (§6.5 و§8). تُكتب أجوبة الأزرار في المحادثة مثل «اي»
+أو «لا» (الخطوة 8b، القرار A)، ويعيد GET /messages كل رد سابق مع خطواته وتنبيهاته وبطاقته (القرار B).
+"""
 from datetime import timedelta
 
 import pytest
@@ -44,7 +43,7 @@ def cancel(api, action, who):
     return api.post(f"/actions/{action}/cancel", headers=who.headers)
 
 
-# ---------- actions ----------
+# ---------- العمليات المعلّقة ----------
 
 def test_confirm_runs_a_deletion(api):
     manager = register(api, "sami")
@@ -112,7 +111,7 @@ def test_unknown_action(api):
 
 
 def test_permission_is_checked_again_at_confirmation(api):
-    """A manager asks to delete a member's expense, then is demoted: the action no longer runs."""
+    """يطلب مسؤول حذف مصروف عضو، ثم يُنزَل إلى عضو: لم تعد العملية تُنفَّذ."""
     manager = register(api, "sami")
     second = join(api, manager, "rana", "manager")
     member = join(api, manager, "omar")
@@ -133,7 +132,7 @@ def test_a_failed_execution_leaves_the_action_pending(api):
 
 
 def test_confirmation_id_from_the_model_is_refused(api, llm):
-    """The model can never run an action: only a person can, by button or by a short answer."""
+    """لا يستطيع النموذج أن ينفّذ عملية أبداً: الإنسان وحده يستطيع، بالزر أو بجواب قصير."""
     manager = register(api, "sami")
     expense = spend(api, manager)
     action = ask_to_change(api, manager, expense)
@@ -144,10 +143,10 @@ def test_confirmation_id_from_the_model_is_refused(api, llm):
     assert expense_row(api, expense) is not None and action_status(api, action) == "pending"
 
 
-# ---------- button answers in the conversation (decision A) ----------
+# ---------- أجوبة الأزرار في المحادثة (القرار A) ----------
 
 def conversation(api, who):
-    """(role, content, ended_by, tool_summary) of the member's messages, and their tool_log rows."""
+    """(role, content, ended_by, tool_summary) لرسائل العضو، مع أسطرها في tool_log."""
     with api.app.state.session_factory() as session:
         messages = session.scalars(select(Message).where(Message.member_id == who.id).order_by(Message.id)).all()
         logs = session.scalars(select(ToolLog).where(ToolLog.member_id == who.id).order_by(ToolLog.id)).all()
@@ -217,7 +216,7 @@ def test_a_refused_button_writes_nothing(api, case):
 
 
 def test_chat_and_button_write_the_same_rows(api, llm):
-    """«اي» in chat keeps its behaviour; the button differs only in the member's words."""
+    """تحتفظ «اي» في المحادثة بسلوكها، ولا يختلف الزر إلا في كلمات العضو."""
     manager = register(api, "sami")
     rows = []
     for answer in ("chat", "button"):
@@ -236,7 +235,7 @@ def test_chat_and_button_write_the_same_rows(api, llm):
     assert len(llm.requests) == 2, "neither answer called the model"
 
 
-# ---------- chat ----------
+# ---------- المحادثة ----------
 
 def test_chat_returns_reply_steps_alerts_and_message_id(api, llm):
     manager = register(api, "sami")
@@ -368,7 +367,7 @@ def test_messages_order_limit_and_default(api, llm):
     assert_error(api.get("/messages", params={"limit": 0}, headers=manager.headers), 422, "invalid_args")
 
 
-# ---------- earlier messages keep their steps, alerts and cards (decision B) ----------
+# ---------- تحتفظ الرسائل السابقة بخطواتها وتنبيهاتها وبطاقاتها (القرار B) ----------
 
 def history(api, who):
     return api.get("/messages", headers=who.headers).json()["messages"]
@@ -435,7 +434,7 @@ def test_a_member_never_sees_another_members_steps(api, llm):
     reply = history(api, member)[-1]
     assert (reply["steps"], reply["alerts"]) == ([], [])
     with api.app.state.session_factory() as session:
-        # Even a tool_log row pointing at the member's message, but written for someone else, is not theirs.
+        # حتى سطر tool_log الذي يشير إلى رسالة العضو لكنه كُتب لغيره ليس له.
         user_id = history(api, member)[0]["id"]
         session.add(ToolLog(message_id=user_id, family_id=manager.family_id, member_id=manager.id, step=1,
                             tool_name="get_total", arguments={}, result={"ok": True, "data": {}}, status="ok"))

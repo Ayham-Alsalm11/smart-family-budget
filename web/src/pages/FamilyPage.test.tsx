@@ -1,4 +1,4 @@
-/** The family page (docs/ARCHITECTURE.md §5, §10, step 9b decision F): hidden from a member, invites, and 409 texts. */
+/** صفحة العائلة (docs/ARCHITECTURE.md §5 و§10، القرار F في الخطوة 9b): مخفية عن العضو، والدعوات، ونصوص 409. */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -54,7 +54,7 @@ describe("family page", () => {
   });
 
   it("creates an invite with a role, shows the code large and copies it", async () => {
-    const user = userEvent.setup();  // with a clipboard, which jsdom lacks
+    const user = userEvent.setup();  // مع حافظة نسخ (clipboard)، وهي غير موجودة في jsdom
     const { fake } = manager({
       "POST /invites": json(201, { ...INVITE, role: "manager" }),
       "GET /invites": json(200, { invites: [INVITE] }),

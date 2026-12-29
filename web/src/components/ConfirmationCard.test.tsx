@@ -1,6 +1,6 @@
 /**
- * The confirmation card (docs/ARCHITECTURE.md §6.5, §10): confirm, cancel, an action that is no longer pending, and the
- * card of an earlier message, which carries its action's status.
+ * بطاقة التأكيد (docs/ARCHITECTURE.md §6.5 و§10): التأكيد، والإلغاء، وعملية لم تعد معلّقة، وبطاقة رسالة سابقة تحمل
+ * حالة عمليتها.
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

@@ -1,5 +1,6 @@
-"""Correction memory, recording (§6.7, step 9c decision B): an edit of an expense the agent created is a correction,
-through chat after «اي» and through PATCH alike; other edits are not."""
+"""ذاكرة التصحيحات، التسجيل (§6.7، القرار B في الخطوة 9c): تعديل مصروف أضافه الوكيل تصحيح، من المحادثة بعد «اي» ومن
+PATCH معاً، والتعديلات الأخرى ليست كذلك.
+"""
 import pytest
 from sqlalchemy import select
 
@@ -17,7 +18,7 @@ MESSAGE = "دفعت 30 الف قهوة مع الشباب بالكافيه"
 
 
 def agent_expense(session, ctx, **extra) -> dict:
-    """An expense as the agent's add_expense records it: created_by_agent, with the user's message."""
+    """مصروف كما تسجّله add_expense من الوكيل: created_by_agent مع رسالة المستخدم."""
     values = {"amount": 30000, "category": FUN, "description": "قهوة", "source_text": MESSAGE,
               "created_by_agent": True, **extra}
     return expenses.add_expense(session, ctx, **values)
@@ -40,7 +41,7 @@ def test_chat_edit_after_yes_records_a_correction(session, manager_ctx):
     preview = run_turn(session, manager_ctx, "غيّر فئته لأكل وشرب", FakeLLM([
         respond(call("edit_expense", expense_id=expense_id, changes={"category": FOOD}))]),
         model="fake", embedder=embedder, vector_store=store)
-    assert preview.ended_by == "confirmation" and stored(session) == []  # a preview changes nothing
+    assert preview.ended_by == "confirmation" and stored(session) == []  # المعاينة لا تغيّر شيئاً
 
     done = run_turn(session, manager_ctx, "اي", FakeLLM([]), model="fake", embedder=embedder, vector_store=store)
     assert done.ended_by == "confirmed"
@@ -85,14 +86,14 @@ def test_an_expense_the_agent_did_not_create_is_not_a_correction(tmp_path, monke
 
 @pytest.mark.parametrize("changes", [{"description": "قهوة وكعك"}, {"category": FUN}, {"amount": 30000}])
 def test_no_decisive_change_is_not_a_correction(session, manager_ctx, changes):
-    """A new description alone, or a field set to the value it already had."""
+    """وصف جديد وحده، أو حقل أُعطي القيمة التي كانت له."""
     expense = agent_expense(session, manager_ctx)
     expenses.update_expense(session, manager_ctx, expense["id"], changes, FakeEmbedder(), FakeVectorStore())
     assert stored(session) == []
 
 
 def test_an_agent_expense_without_its_message_is_not_a_correction(session, manager_ctx):
-    """Nothing to retrieve it by later."""
+    """لا يوجد ما يُسترجع به لاحقاً."""
     expense = agent_expense(session, manager_ctx, source_text="")
     expenses.update_expense(session, manager_ctx, expense["id"], {"category": FOOD})
     assert stored(session) == []
@@ -118,7 +119,7 @@ def test_a_failed_embedding_keeps_the_correction_and_the_edit(session, manager_c
 
 
 def test_record_correction_is_the_one_function_for_every_path(session, manager_ctx):
-    """The RQ3 runner records its simulated corrections through it, without an expense."""
+    """يسجّل برنامج RQ3 تصحيحاته المحاكاة عبرها، بلا مصروف."""
     store = FakeVectorStore()
     row = corrections.record_correction(
         session, family_id=manager_ctx.family_id, member_id=manager_ctx.member_id, message="قهوة بالكافيه",

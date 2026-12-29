@@ -1,5 +1,6 @@
-"""convert_currency (§7.3, step 9c decision G): read-only, for every member, with the family's rates; the result
-carries the rate used, so that a converted number in the reply is grounded (D3)."""
+"""الأداة convert_currency (§7.3، القرار G في الخطوة 9c): للقراءة فقط، ولكل عضو، وبأسعار العائلة. وتحمل النتيجة السعر
+المستعمل، فيكون للرقم المحوَّل في الرد سند (D3).
+"""
 import json
 
 import pytest
@@ -35,7 +36,7 @@ def test_it_is_the_fifteenth_tool_with_a_short_strict_schema():
     (7, "SYP_NEW", "SYP_NEW", 7, 1),
 ])
 def test_conversions_with_the_familys_rates(session, member_ctx, amount, source, target, converted, rate):
-    """usd_rate of the test family is 110 new pounds per dollar."""
+    """سعر usd_rate في عائلة الاختبار 110 ليرات جديدة للدولار."""
     result = convert(session, member_ctx, amount=amount, **{"from": source}, to=target)
     assert result.ok, result.error
     data = json.loads(result.to_json())["data"]

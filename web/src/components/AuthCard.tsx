@@ -1,4 +1,4 @@
-/** The frame of the three account pages (docs/ARCHITECTURE.md §10): the app's name, a title and a centred card. */
+/** إطار صفحات الحساب الثلاث (docs/ARCHITECTURE.md §10): اسم التطبيق وعنوان وبطاقة في الوسط. */
 import type { ReactNode } from "react";
 
 interface Props {
@@ -7,7 +7,7 @@ interface Props {
   footer: ReactNode;
 }
 
-/** The card of an account page: the app's name, `title`, the form as `children`, and links in `footer`. */
+/** بطاقة صفحة حساب: اسم التطبيق، و`title`، والنموذج في `children`، والروابط في `footer`. */
 export default function AuthCard({ title, children, footer }: Props) {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">

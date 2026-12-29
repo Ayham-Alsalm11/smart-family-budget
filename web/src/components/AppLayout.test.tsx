@@ -1,4 +1,4 @@
-/** The frame and its navigation (docs/ARCHITECTURE.md §5, §10, step 9b decision A): every page, the family page only for a manager. */
+/** الإطار والتنقل فيه (docs/ARCHITECTURE.md §5 و§10، القرار A في الخطوة 9b): كل الصفحات، وصفحة العائلة للمسؤول فقط. */
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";

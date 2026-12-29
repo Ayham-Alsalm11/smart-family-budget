@@ -1,7 +1,6 @@
 /**
- * The 12 expense categories, in the server's order (backend/app/db/categories.py, §4), for the filters and forms of
- * the web pages (docs/ARCHITECTURE.md §10). The server checks every name it receives, so a copy here cannot let a
- * wrong category in.
+ * فئات المصاريف الـ 12 بترتيب الخادم (backend/app/db/categories.py، §4)، لمرشحات صفحات الويب ونماذجها
+ * (docs/ARCHITECTURE.md §10). يفحص الخادم كل اسم يصله، فلا تستطيع هذه النسخة أن تُدخل فئة خاطئة.
  */
 export const CATEGORIES = [
   "أكل وشرب",

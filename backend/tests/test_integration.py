@@ -1,4 +1,4 @@
-"""Tests against the real local services (§1, §13). Not run by default: `pytest -m integration`."""
+"""اختبارات على الخدمات المحلية الحقيقية (§1 و§13). لا تعمل افتراضياً: `pytest -m integration`."""
 import pytest
 
 from app.rag.embeddings import OllamaEmbedder

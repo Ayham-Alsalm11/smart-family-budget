@@ -1,4 +1,4 @@
-"""Period keywords to date ranges (§7.4)."""
+"""كلمات الفترات إلى مدى تواريخ (§7.4)."""
 from datetime import date
 
 import pytest
@@ -22,7 +22,7 @@ def span(period, today=TODAY, week_start="saturday", **kwargs):
 @pytest.mark.parametrize("period, expected", [
     ("today", (date(2026, 11, 4), date(2026, 11, 4))),
     ("yesterday", (date(2026, 11, 3), date(2026, 11, 3))),
-    ("this_week", (date(2026, 10, 31), date(2026, 11, 6))),  # Saturday → Friday
+    ("this_week", (date(2026, 10, 31), date(2026, 11, 6))),  # من السبت إلى الجمعة
     ("last_week", (date(2026, 10, 24), date(2026, 10, 30))),
     ("this_month", (date(2026, 11, 1), date(2026, 11, 30))),
     ("last_month", (date(2026, 10, 1), date(2026, 10, 31))),
@@ -63,9 +63,9 @@ def test_missing_and_unknown_period():
     (date(2026, 1, 15), "last_month", (date(2025, 12, 1), date(2025, 12, 31))),
     (date(2026, 1, 15), "last_3_months", (date(2025, 11, 1), date(2026, 1, 31))),
     (date(2026, 3, 31), "last_month", (date(2026, 2, 1), date(2026, 2, 28))),
-    (date(2028, 3, 1), "last_month", (date(2028, 2, 1), date(2028, 2, 29))),  # leap year
+    (date(2028, 3, 1), "last_month", (date(2028, 2, 1), date(2028, 2, 29))),  # سنة كبيسة
     (date(2026, 12, 31), "this_month", (date(2026, 12, 1), date(2026, 12, 31))),
-    (date(2026, 1, 2), "this_week", (date(2025, 12, 27), date(2026, 1, 2))),  # week across the year
+    (date(2026, 1, 2), "this_week", (date(2025, 12, 27), date(2026, 1, 2))),  # أسبوع يمتد بين سنتين
     (date(2026, 1, 2), "last_week", (date(2025, 12, 20), date(2025, 12, 26))),
 ])
 def test_month_and_year_boundaries(today, period, expected):

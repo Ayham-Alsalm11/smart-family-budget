@@ -1,10 +1,15 @@
 /**
- * The confirmation card of an edit or a deletion (docs/ARCHITECTURE.md §6.5, §10). The buttons call
- * POST /actions/{id}/confirm or /cancel; afterwards the card is disabled and shows the outcome, and `onAnswered` hands
- * the server's answer to the chat, which shows it as two messages (the server wrote them into the conversation).
- * A 409 means the action is no longer pending: it expired after 10 minutes, or the member already answered «اي» or
- * «لا» in the chat, which stays possible. A card of an earlier message carries its action's `status`: when that is no
- * longer `pending`, the card opens disabled, with its outcome.
+ * بطاقة تأكيد التعديل أو الحذف (docs/ARCHITECTURE.md §6.5 و§10).
+ *
+ * لماذا؟ لأن النموذج لا ينفّذ تعديلاً ولا حذفاً بنفسه: يحفظ الخادم العملية معلّقة، وتعرضها هذه البطاقة، والضغط على
+ * الزر هو قرار المستخدم. محتوى البطاقة من قاعدة البيانات لا من نص النموذج.
+ *
+ * يستدعي الزران POST /actions/{id}/confirm أو /cancel. بعدها تتعطل البطاقة وتعرض النتيجة، وتسلّم `onAnswered` جواب
+ * الخادم إلى المحادثة، فتعرضه رسالتين (كتبهما الخادم في المحادثة).
+ *
+ * خطأ 409 يعني أن العملية لم تعد معلّقة: انتهت مهلتها بعد 10 دقائق، أو أجاب العضو بـ «اي» أو «لا» في المحادثة، وهذا
+ * يبقى ممكناً. وتحمل بطاقة الرسالة السابقة حالة عمليتها في `status`: إذا لم تعد `pending` تُفتح البطاقة معطَّلة ومعها
+ * نتيجتها.
  */
 import { useState, type ReactNode } from "react";
 
@@ -25,14 +30,14 @@ const FIELD_NAMES: Record<string, string> = {
 const EXPIRED = "انتهت مهلة التأكيد.";
 const CANCELLED = "أُلغي الطلب، وما تغيّر شي.";
 
-/** The server's 409 text names the action's state ("action #5 is already expired"). */
+/** يسمّي نص 409 من الخادم حالة العملية ("action #5 is already expired"). */
 function conflictMessage(serverMessage: string): string {
   if (serverMessage.includes("confirmed")) return "هذا الطلب نُفّذ من قبل.";
   if (serverMessage.includes("cancelled")) return "هذا الطلب أُلغي من قبل.";
   return EXPIRED;
 }
 
-/** One requested change as text: amounts formatted, a currency by its Arabic name, a date isolated left to right. */
+/** تغيير مطلوب واحد على شكل نص: المبالغ منسّقة، والعملة باسمها العربي، والتاريخ معزول من اليسار إلى اليمين. */
 function changeValue(field: string, value: unknown): ReactNode {
   if (field === "amount" && typeof value === "number") return formatAmount(value);
   if (field === "currency" && typeof value === "string") return currencyName(value);
@@ -42,10 +47,7 @@ function changeValue(field: string, value: unknown): ReactNode {
 
 type State = { phase: "open" | "busy" } | { phase: "done"; text: string; ok: boolean };
 
-/**
- * The card's state from the action's status: done with its outcome when confirmed, cancelled or expired, open
- * otherwise.
- */
+/** حالة البطاقة من حالة العملية: منتهية مع نتيجتها إذا أُكِّدت أو أُلغيت أو انتهت مهلتها، ومفتوحة في غير ذلك. */
 function initialState(status: ActionStatus | undefined, deleting: boolean): State {
   if (status === "confirmed") return { phase: "done", ok: true, text: deleting ? "تم الحذف ✅" : "تم التعديل ✅" };
   if (status === "cancelled") return { phase: "done", ok: false, text: CANCELLED };
@@ -59,9 +61,8 @@ interface Props {
 }
 
 /**
- * The card of a pending edit or deletion (`pending` from POST /chat): the expense, the requested changes for an edit,
- * and the two buttons. After an answer it shows the outcome and calls `onAnswered` with the server's result; a 409
- * becomes the matching outcome, any other failure brings the buttons back with a message.
+ * بطاقة تعديل أو حذف معلّق (`pending` من POST /chat): المصروف، والتغييرات المطلوبة في التعديل، والزران. بعد الجواب
+ * تعرض النتيجة وتستدعي `onAnswered` بنتيجة الخادم. ويصير 409 النتيجة المناسبة، وأي فشل آخر يعيد الزرين مع رسالة.
  */
 export default function ConfirmationCard({ pending, onAnswered }: Props) {
   const deleting = pending.action === "delete_expense";
@@ -70,6 +71,7 @@ export default function ConfirmationCard({ pending, onAnswered }: Props) {
   const { expense } = pending;
 
   async function answer(confirm: boolean) {
+    // الحالة busy تعطّل الزرين حتى يصل الجواب. ولو ضُغط الزر مرتين مع ذلك، لا ينفّذ الخادم العملية إلا مرة واحدة.
     setState({ phase: "busy" });
     setFailure("");
     try {
@@ -80,7 +82,7 @@ export default function ConfirmationCard({ pending, onAnswered }: Props) {
       if (error instanceof ApiError && error.status === 409) {
         setState({ phase: "done", ok: false, text: conflictMessage(error.serverMessage) });
       } else {
-        // A network error or similar: the action may still be pending, so the buttons come back.
+        // خطأ شبكة أو ما يشبهه: ربما ما زالت العملية معلّقة، فيعود الزران.
         setFailure(error instanceof ApiError ? error.message : MESSAGES.unexpected);
         setState({ phase: "open" });
       }

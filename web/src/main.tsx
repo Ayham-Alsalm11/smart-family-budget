@@ -1,6 +1,6 @@
 /**
- * Entry point of the web interface (docs/ARCHITECTURE.md §10). The font comes from the @fontsource package, so the
- * page loads nothing from the internet (decision B).
+ * نقطة بداية واجهة الويب (docs/ARCHITECTURE.md §10). يأتي الخط من حزمة @fontsource، فلا تحمّل الصفحة شيئاً من
+ * الإنترنت (القرار B).
  */
 import "@fontsource/ibm-plex-sans-arabic/400.css";
 import "@fontsource/ibm-plex-sans-arabic/600.css";

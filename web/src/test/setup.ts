@@ -1,6 +1,6 @@
 /**
- * Vitest setup (docs/ARCHITECTURE.md §10): DOM matchers, a clean DOM and localStorage after every test, and the
- * ResizeObserver that Recharts needs and jsdom lacks.
+ * إعداد Vitest (docs/ARCHITECTURE.md §10): مطابِقات DOM، وتنظيف DOM وlocalStorage بعد كل اختبار، وResizeObserver الذي
+ * تحتاجه Recharts ولا يوجد في jsdom.
  */
 import "@testing-library/jest-dom/vitest";
 

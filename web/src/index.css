@@ -1,7 +1,5 @@
-/*
- * Styles of the web interface (docs/ARCHITECTURE.md §10, decisions B and E): Tailwind, the local Arabic font,
- * a light background and one accent colour (teal), used through Tailwind's own teal classes.
- */
+/* أنماط واجهة الويب (docs/ARCHITECTURE.md §10، القراران B وE): مكتبة Tailwind، والخط العربي المحلي، وخلفية فاتحة،
+   ولون مميز واحد (teal) يُستعمل عبر أصناف Tailwind نفسها. */
 @import "tailwindcss";
 
 @theme {

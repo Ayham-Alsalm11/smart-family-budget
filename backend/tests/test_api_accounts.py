@@ -1,4 +1,4 @@
-"""Registration, login, tokens, invites, members and family settings, through the API (§5, §8)."""
+"""التسجيل، والدخول، ورموز الدخول، والدعوات، والأعضاء، وإعدادات العائلة، عبر الـ API (§5 و§8)."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -45,7 +45,7 @@ def set_column(api, model, row_id, **values):
         session.commit()
 
 
-# ---------- registration ----------
+# ---------- التسجيل ----------
 
 def test_register_family_makes_a_manager_and_logs_in(api):
     response = api.post("/auth/register-family", json=family_body("Abu.Sami_1"))
@@ -147,7 +147,7 @@ def test_login_paths_refuse_a_missing_or_short_secret(tmp_path, monkeypatch, sec
             assert session.scalar(select(func.count()).select_from(Family)) == 0
 
 
-# ---------- login ----------
+# ---------- الدخول ----------
 
 def test_one_message_for_unknown_user_and_wrong_password(api):
     register(api, "sami")
@@ -158,7 +158,7 @@ def test_one_message_for_unknown_user_and_wrong_password(api):
 
 
 def test_login_rules_are_not_applied_to_old_passwords(api):
-    """The seed's development passwords are shorter than the rule; the rule is for choosing one."""
+    """كلمات سر التطوير في البيانات الأولية أقصر من القاعدة، والقاعدة تُطبَّق عند اختيار كلمة سر فقط."""
     manager = register(api, "sami")
     set_column(api, Member, manager.id, password_hash=hash_password("1234"))
     assert login(api, "sami", "1234").status_code == 200
@@ -209,7 +209,7 @@ def test_stopped_member_cannot_login_with_the_same_message(api):
     assert response.json() == login(api, "nobody").json()
 
 
-# ---------- tokens ----------
+# ---------- رموز الدخول ----------
 
 def bearer(token):
     return {"Authorization": f"Bearer {token}"}
@@ -280,7 +280,7 @@ def test_role_is_read_from_the_database_not_the_token(api):
     assert api.get("/members", headers=member.headers).status_code == 200, "the same token, the new role"
 
 
-# ---------- invites ----------
+# ---------- الدعوات ----------
 
 def test_invite_code_format_and_expiry(api):
     manager = register(api, "sami")
@@ -368,7 +368,7 @@ def test_list_shows_open_invites_only(api):
     assert [i["id"] for i in listed] == [open_invite["id"]] and listed[0]["code"] == open_invite["code"]
 
 
-# ---------- members ----------
+# ---------- الأعضاء ----------
 
 def test_members_list_for_manager_without_secrets(api):
     manager = register(api, "sami")
@@ -439,7 +439,7 @@ def test_stopping_a_manager_revokes_their_open_invites(api):
     assert_error(api.post("/auth/join", json=join_body(theirs["code"], "omar")), 409, "conflict")
 
 
-# ---------- family ----------
+# ---------- العائلة ----------
 
 def test_update_family_income_rate_and_name(api):
     manager = register(api, "sami")
@@ -602,10 +602,10 @@ def test_new_usd_rate_affects_new_expenses_only(api):
         assert usd["amount_base"] == 20000 and get_expense(session, manager.ctx, first)["amount_base"] == 10
 
 
-# ---------- parallel requests ----------
+# ---------- الطلبات المتوازية ----------
 
 def in_parallel(*calls):
-    """Run the calls at the same moment, each in its own thread and session. Returns who got through."""
+    """تنفّذ الاستدعاءات في اللحظة نفسها، كل منها في خيط وجلسة خاصين به. تعيد من نجح منها."""
     start = Barrier(len(calls))
 
     def run(call):

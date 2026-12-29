@@ -1,5 +1,6 @@
-"""The tools through `dispatch`: arguments, error codes and results (§7.1, and §7.2 for the financial assistant), and
-the 15 schemas with the prompt's rules (§6.4, §7.3); convert_currency itself is in test_convert_currency.py."""
+"""الأدوات عبر `dispatch`: الوسائط ورموز الأخطاء والنتائج (§7.1، و§7.2 للمساعد المالي)، والمخططات الـ 15 مع قواعد الـ
+prompt (§6.4 و§7.3). أما convert_currency نفسها ففي test_convert_currency.py.
+"""
 import json
 from datetime import timedelta
 
@@ -18,7 +19,7 @@ FOOD = "أكل وشرب"
 
 
 def run(session, ctx, tool, /, embedder=None, store=None, **arguments):
-    """Positional-only `tool`, so that a tool argument called `name` (set_savings_goal) reaches the tool."""
+    """الوسيط `tool` موضعي فقط، حتى يصل إلى الأداة وسيط اسمه `name` (في set_savings_goal)."""
     return dispatch(tool, arguments, ctx, ToolDeps(session, "رسالة المستخدم", embedder, store))
 
 
@@ -139,7 +140,7 @@ def test_search_has_no_limit_any_more(session, manager_ctx, fake_embedder, fake_
 
 
 def add_without_vector(session, ctx, days_ago, category="بنزين ومواصلات", amount=1000):
-    """In the database but not among the closest by meaning, like the newest expense in scenario S4."""
+    """في قاعدة البيانات لكنه ليس من الأقرب بالمعنى، مثل أحدث مصروف في السيناريو S4."""
     return expenses.add_expense(session, ctx, amount=amount, category=category,
                                 expense_date=TODAY - timedelta(days=days_ago))["id"]
 
@@ -170,7 +171,7 @@ def test_without_a_category_word_search_stays_by_meaning(session, manager_ctx, f
 
 
 def test_an_expense_found_both_ways_appears_once_with_its_distance(session, manager_ctx, fake_embedder, fake_store):
-    both = add_for_search(session, manager_ctx, fake_embedder, fake_store, 1)  # the category is food
+    both = add_for_search(session, manager_ctx, fake_embedder, fake_store, 1)  # الفئة هي الطعام
     matches = run(session, manager_ctx, "search_expenses", fake_embedder, fake_store, query="خبز").data["matches"]
     assert [m["id"] for m in matches] == [both]
     assert (matches[0]["match"], matches[0]["distance"]) == ("meaning", 0.1)
@@ -300,7 +301,7 @@ def test_prompt_is_filled_and_names_currencies_in_arabic():
 
 
 def test_prompt_finds_an_expense_to_change_without_a_period():
-    """"امسح مصروف البنزين" once searched last_month unasked and lost a step (step 8b, decision E)."""
+    """«امسح مصروف البنزين» بحثت مرة في last_month بلا طلب وأضاعت خطوة (الخطوة 8b، القرار E)."""
     from datetime import date
     from app.agent.prompts import build_system_prompt
     rule = next(line for line in build_system_prompt(date(2026, 11, 4), "SYP_OLD").splitlines()
@@ -308,7 +309,7 @@ def test_prompt_finds_an_expense_to_change_without_a_period():
     assert rule.endswith("No period unless the user names one.")
 
 
-# ---------- the financial assistant (§7.2, step 8b decision H) ----------
+# ---------- المساعد المالي (§7.2، القرار H في الخطوة 8b) ----------
 
 def test_set_savings_goal_for_a_manager_only(session, manager_ctx, member_ctx):
     args = {"name": "براد", "target_amount": 3000000, "deadline": "2027-03"}
@@ -362,5 +363,5 @@ def test_get_insights(session, member_ctx):
     ("set_budget", {"category": "غير موجود", "amount": -1}),
 ])
 def test_a_member_is_refused_a_manager_tool_before_its_arguments_are_checked(session, member_ctx, tool, arguments):
-    """S12 in step 8b: an empty deadline gave invalid_args, and the model asked the member for a deadline."""
+    """السيناريو S12 في الخطوة 8b: أعطى الموعد الفارغ invalid_args، فسأل النموذج العضو عن موعد."""
     assert dispatch(tool, arguments, member_ctx, ToolDeps(session)).code == "forbidden"

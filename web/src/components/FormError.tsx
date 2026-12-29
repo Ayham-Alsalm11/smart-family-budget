@@ -1,4 +1,4 @@
-/** Renders `message` as an alert paragraph; renders nothing when it is empty. */
+/** يعرض `message` فقرة تنبيه، ولا يعرض شيئاً إذا كانت فارغة. */
 export default function FormError({ message }: { message: string }) {
   if (!message) return null;
   return (

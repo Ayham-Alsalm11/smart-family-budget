@@ -1,4 +1,4 @@
-/** The agent-steps panel (docs/ARCHITECTURE.md §10): folded at first, then each step with its coloured status. */
+/** لوحة خطوات الوكيل (docs/ARCHITECTURE.md §10): مطوية في البداية، ثم كل خطوة مع حالتها الملونة. */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";

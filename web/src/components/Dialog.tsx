@@ -1,7 +1,7 @@
 /**
- * A dialog inside the page (docs/ARCHITECTURE.md §10, step 9b decisions C and F), used for edits and for confirming
- * a deletion or a removal instead of window.confirm, which cannot be styled, read right to left, or tested.
- * Escape closes it; the first field or button takes the focus.
+ * نافذة حوار داخل الصفحة (docs/ARCHITECTURE.md §10، القراران C وF في الخطوة 9b)، للتعديل ولتأكيد الحذف أو الإزالة،
+ * بدل window.confirm التي لا يمكن تنسيقها ولا عرضها من اليمين إلى اليسار ولا اختبارها. يغلقها Escape، ويأخذ أول حقل
+ * أو زر التركيز (focus).
  */
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
@@ -9,18 +9,18 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** alertdialog for a question that needs an answer (a deletion), dialog for a form. */
+  /** القيمة alertdialog لسؤال يحتاج إلى جواب (حذف)، وdialog لنموذج. */
   role?: "dialog" | "alertdialog";
 }
 
 /**
- * A modal box titled `title` around `children`. Escape calls `onClose`; on opening, the first input, select or button
- * inside takes the focus. `role` is alertdialog for a question that needs an answer.
+ * نافذة فوق الصفحة بعنوان `title` حول `children`. يستدعي Escape الدالة `onClose`، وعند الفتح يأخذ أول حقل أو قائمة أو
+ * زر داخلها التركيز. وتكون `role` alertdialog لسؤال يحتاج إلى جواب.
  */
 export default function Dialog({ title, onClose, children, role = "dialog" }: Props) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
-  // The latest onClose, read by the listener: a new function each render must not move the focus back to the top.
+  // أحدث onClose، ويقرؤها المستمع: دالة جديدة في كل عرض يجب ألا تعيد التركيز إلى الأعلى.
   const close = useRef(onClose);
   close.current = onClose;
 
@@ -45,8 +45,8 @@ export default function Dialog({ title, onClose, children, role = "dialog" }: Pr
 }
 
 /**
- * The confirm and cancel buttons of a dialog. `submit` makes the first one submit its form instead of calling
- * `onConfirm`; `danger` colours it red; `busy` disables it and shows "لحظة…".
+ * زرا التأكيد والإلغاء في نافذة حوار. تجعل `submit` الأول يرسل نموذجه بدل استدعاء `onConfirm`، وتلوّنه `danger`
+ * بالأحمر، وتعطّله `busy` ويظهر «لحظة…».
  */
 export function DialogButtons({
   confirm, onCancel, busy = false, danger = false, submit = false, onConfirm, cancel = "إلغاء",

@@ -1,4 +1,4 @@
-"""The Groq client with a mocked transport: retries, the 429 policy, the limiter and token usage (§6.3)."""
+"""عميل Groq مع ناقل (transport) وهمي: إعادة المحاولات، وسياسة 429، ومحدِّد المعدل، واستهلاك الرموز (§6.3)."""
 import json
 import threading
 import time
@@ -39,7 +39,7 @@ def ok(message=None, headers=None):
 
 
 def make(responses, clock=None, **options):
-    """A client whose transport returns `responses` in order (an exception instance is raised)."""
+    """عميل يعيد ناقلُه `responses` بالترتيب (وإذا كان العنصر استثناء رماه)."""
     clock = clock or FakeClock()
     sent: list[httpx.Request] = []
     queue = list(responses)
@@ -270,7 +270,7 @@ def test_limiter_waits_only_for_the_missing_part():
 
 
 def test_parallel_requests_share_the_budget_without_overspending():
-    """Twenty threads through one limiter: the budget never goes below zero."""
+    """عشرون خيطاً عبر محدِّد واحد: لا ينزل الرصيد تحت الصفر أبداً."""
     clock = FakeClock()
     limiter = RateLimiter(6000, clock=clock, sleep=clock.sleep)
     limiter.update({"x-ratelimit-limit-tokens": "6000", "x-ratelimit-remaining-tokens": "4000"})
@@ -288,7 +288,7 @@ def test_parallel_requests_share_the_budget_without_overspending():
 
 
 def test_a_waiting_request_does_not_block_the_others():
-    """The sleep happens outside the lock, so that a response can still update the limiter."""
+    """يحدث النوم خارج القفل، حتى تستطيع استجابة أن تحدّث المحدِّد في أثنائه."""
     released = threading.Event()
     sleeping = threading.Event()
 
@@ -330,7 +330,7 @@ def test_all_threads_get_the_same_limiter():
 
 
 def test_simulated_groq_bucket_no_429_and_little_waiting():
-    """A fake server with Groq's continuous refill: 20 calls of 1,650 real tokens, with a prompt estimated far higher."""
+    """خادم وهمي بامتلاء مستمر كما في Groq: 20 استدعاء بـ 1,650 رمزاً حقيقياً، مع prompt مقدَّر أعلى من ذلك بكثير."""
     clock = FakeClock()
     state = {"bucket": 8000.0, "at": clock.now, "rejected": 0}
     actual = 1650
@@ -354,12 +354,12 @@ def test_simulated_groq_bucket_no_429_and_little_waiting():
     for _ in range(20):
         client.chat("m", messages)
     assert state["rejected"] == 0
-    minimum = (20 * actual - 8000) * 60 / 8000  # seconds the bucket needs to refill, whatever the client does
+    minimum = (20 * actual - 8000) * 60 / 8000  # الثواني التي يحتاجها الرصيد ليمتلئ، مهما فعل العميل
     assert minimum <= sum(clock.sleeps) <= minimum * 1.2
 
 
 def test_a_server_that_holds_max_tokens_never_rejects():
-    """The likely cause of the 429 in step 6: Groq needs prompt + max_tokens to be free, then charges what was used."""
+    """السبب الأرجح لخطأ 429 في الخطوة 6: يشترط Groq أن يكون prompt + max_tokens متاحاً، ثم يحسب ما استُهلك."""
     clock = FakeClock()
     state = {"bucket": 8000.0, "at": clock.now, "rejected": 0}
 
@@ -380,7 +380,7 @@ def test_a_server_that_holds_max_tokens_never_rejects():
     client = GroqClient("k", transport=httpx.MockTransport(handler), clock=clock, sleep=clock.sleep,
                         jitter=lambda: 0.0)
     messages = [{"role": "system", "content": "x" * 5400}, {"role": "user", "content": "مرحبا"}]
-    client.chat("m", messages)  # the first call teaches the limiter how large the prompt really is
+    client.chat("m", messages)  # يعلّم الاستدعاء الأول المحدِّدَ حجم الـ prompt الحقيقي
     state["rejected"] = 0
     for _ in range(12):
         client.chat("m", messages)

@@ -1,6 +1,6 @@
 /**
- * The frame of a page after login (docs/ARCHITECTURE.md §10): a title, an optional line under it, and the states every
- * page shares while it loads its own data (decision A of step 9a): loading, and the server's refusal.
+ * إطار الصفحة بعد الدخول (docs/ARCHITECTURE.md §10): عنوان، وسطر اختياري تحته، والحالات المشتركة بين كل الصفحات أثناء
+ * تحميل بياناتها (القرار A في الخطوة 9a): التحميل، ورفض الخادم.
  */
 import type { ReactNode } from "react";
 
@@ -11,7 +11,7 @@ interface Props {
   children: ReactNode;
 }
 
-/** The page frame: `title`, optional `actions` on the same line, an optional `note` under it, then the content. */
+/** إطار الصفحة: `title`، ثم `actions` اختيارية في السطر نفسه، ثم `note` اختيارية تحته، ثم المحتوى. */
 export default function Page({ title, note, actions, children }: Props) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-5">
@@ -25,12 +25,12 @@ export default function Page({ title, note, actions, children }: Props) {
   );
 }
 
-/** The shared "تحميل…" line shown while a page loads its data. */
+/** سطر «تحميل…» المشترك، ويظهر أثناء تحميل الصفحة لبياناتها. */
 export function Loading() {
   return <p className="py-8 text-center text-sm text-slate-500">تحميل…</p>;
 }
 
-/** The server's refusal or a network error when a page could not load, as an alert. */
+/** رفض الخادم أو خطأ الشبكة عندما يتعذر تحميل الصفحة، على شكل تنبيه. */
 export function LoadError({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
@@ -39,7 +39,7 @@ export function LoadError({ message }: { message: string }) {
   );
 }
 
-/** A white card, the building block of the pages. */
+/** بطاقة بيضاء، وهي وحدة بناء الصفحات. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 ${className}`}>{children}</section>;
 }

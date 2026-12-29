@@ -1,6 +1,6 @@
 /**
- * Join a family with an invite code from its manager (docs/ARCHITECTURE.md §5 flow 2, §10). The code is accepted in
- * either case, as on the server; the role comes with the code.
+ * الانضمام إلى عائلة برمز دعوة من مسؤولها (docs/ARCHITECTURE.md §5 المسار 2، و§10). يُقبل الرمز بأحرف كبيرة أو صغيرة
+ * كما في الخادم، ويأتي الدور مع الرمز.
  */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,7 +14,7 @@ import FormError from "../components/FormError";
 import SubmitButton from "../components/SubmitButton";
 
 /**
- * The join form: checks the code, name, username and password (§5), then POST /auth/join, stores the token and opens
+ * نموذج الانضمام: يفحص الرمز والاسم واسم المستخدم وكلمة السر (§5)، ثم POST /auth/join، ثم يحفظ رمز الدخول ويفتح
  * /chat.
  */
 export default function JoinPage() {

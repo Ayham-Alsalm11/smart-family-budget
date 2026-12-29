@@ -1,10 +1,10 @@
 /**
- * A date shown as YYYY-MM-DD and isolated left to right (docs/ARCHITECTURE.md §10, step 9b decision G2), so that an
- * Arabic line around it never reorders it to "17-11-2026".
+ * تاريخ يُعرض بصيغة YYYY-MM-DD ومعزول من اليسار إلى اليمين (docs/ARCHITECTURE.md §10، القرار G2 في الخطوة 9b)، حتى لا
+ * يعيد السطر العربي حوله ترتيبه إلى "17-11-2026".
  */
 import { formatDate } from "./format";
 
-/** Renders `value` (an ISO date or date-time) as YYYY-MM-DD inside a left-to-right <bdi>. */
+/** يعرض `value` (تاريخ ISO أو تاريخ مع وقت) بصيغة YYYY-MM-DD داخل عنصر <bdi> من اليسار إلى اليمين. */
 export default function DateText({ value }: { value: string }) {
   return <bdi dir="ltr">{formatDate(value)}</bdi>;
 }

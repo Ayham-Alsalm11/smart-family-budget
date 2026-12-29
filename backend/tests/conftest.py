@@ -1,5 +1,6 @@
-"""Shared fixtures (§2): a temporary SQLite database per test, a family with members, and fake RAG services, among
-them a store with real cosine distances and the scope filter, for the correction memory (§6.7)."""
+"""تجهيزات (fixtures) مشتركة (§2): قاعدة SQLite مؤقتة لكل اختبار، وعائلة بأعضائها، وخدمات بحث وهمية، منها مخزن بمسافات
+cosine حقيقية ومرشح النطاق، من أجل ذاكرة التصحيحات (§6.7).
+"""
 import hashlib
 import math
 from datetime import date
@@ -14,7 +15,7 @@ from app.db.session import init_db, make_engine, make_session_factory
 from app.rag.embeddings import EmbeddingError
 from app.rag.vector_store import scope_filter
 
-TODAY = date(2026, 11, 4)  # a Wednesday
+TODAY = date(2026, 11, 4)  # يوم أربعاء
 
 
 @pytest.fixture
@@ -108,7 +109,7 @@ class FakeVectorStore:
         self.items.pop((collection, item_id), None)
 
     def query(self, collection, ctx, embedding, n_results=5, where=None) -> list[dict]:
-        """Returns every stored item, ignoring the scope, so tests can check that the tools still filter."""
+        """تعيد كل العناصر المخزَّنة وتتجاهل النطاق، حتى تتحقق الاختبارات أن الأدوات ما زالت تصفّي بنفسها."""
         self.queries.append({"collection": collection, "ctx": ctx, "where": where})
         return [{"id": key[1], "document": item["document"], "metadata": item["metadata"], "distance": 0.1}
                 for key, item in self.items.items() if key[0] == collection][:n_results]
@@ -124,7 +125,7 @@ def _matches(metadata: dict, where: dict) -> bool:
 
 
 class CosineStore(FakeVectorStore):
-    """Like ChromaDB for the queries that matter here: the caller's scope (§5), then the nearest by cosine distance."""
+    """مثل ChromaDB في الاستعلامات التي تهمنا هنا: نطاق السائل (§5)، ثم الأقرب بمسافة cosine."""
 
     def query(self, collection, ctx, embedding, n_results=5, where=None) -> list[dict]:
         self.queries.append({"collection": collection, "ctx": ctx, "where": where})

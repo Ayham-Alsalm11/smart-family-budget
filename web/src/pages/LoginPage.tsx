@@ -1,6 +1,6 @@
 /**
- * Login with username and password (docs/ARCHITECTURE.md §5, §10). The password rules apply when one is chosen, not
- * at login (§5), so only empty fields are refused here.
+ * الدخول باسم المستخدم وكلمة السر (docs/ARCHITECTURE.md §5 و§10). تُطبَّق قواعد كلمة السر عند اختيارها لا عند الدخول
+ * (§5)، فلا يُرفض هنا إلا الحقل الفارغ.
  */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,8 +14,8 @@ import FormError from "../components/FormError";
 import SubmitButton from "../components/SubmitButton";
 
 /**
- * The login form: refuses empty fields, then POST /auth/login, stores the token and opens /chat; the server's refusal
- * is shown above the form.
+ * نموذج الدخول: يرفض الحقول الفارغة، ثم POST /auth/login، ثم يحفظ رمز الدخول ويفتح /chat. ويظهر رفض الخادم فوق
+ * النموذج.
  */
 export default function LoginPage() {
   const navigate = useNavigate();

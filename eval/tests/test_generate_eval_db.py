@@ -1,5 +1,6 @@
-"""The evaluation records and the GP2 database built from them (§9.2). GP1's side needs Ollama, so it runs in the real
-generation, where the two counts are compared."""
+"""سجلات التقييم وقاعدة المشروع 2 المبنية منها (§9.2). تحتاج جهة مشروع التخرج 1 إلى Ollama، فتُفحص في التوليد الحقيقي
+حيث يُقارن العددان.
+"""
 from datetime import date
 
 import pytest

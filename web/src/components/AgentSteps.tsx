@@ -1,14 +1,18 @@
 /**
- * The agent-steps panel under a reply (docs/ARCHITECTURE.md §8 `steps[]`, §10), folded by default: each tool call with
- * its status in colour, its time and its arguments. It shows the committee what the agent did to answer.
+ * لوحة خطوات الوكيل تحت الرد (docs/ARCHITECTURE.md §8 `steps[]`، و§10)، مطوية افتراضياً: كل استدعاء أداة مع حالته
+ * الملونة وزمنه ووسائطه.
  *
- * The arguments stay left to right as JSON, but in the Arabic font: a monospace font has no Arabic joining forms, so
- * "بنزين" was shown as separate letters (step 9b, decision G1).
+ * لماذا؟ لتُري المستخدم واللجنة ما فعله الوكيل ليصل إلى الجواب: كل سطر فيها استدعاء أداة نفّذته حلقة ReAct
+ * (backend/app/agent/loop.py)، كما سجّله الخادم لا كما يصفه النموذج.
+ *
+ * تبقى الوسائط من اليسار إلى اليمين بصيغة JSON لكن بالخط العربي: الخط أحادي العرض (monospace) لا يصل الحروف العربية،
+ * فكانت «بنزين» تظهر حروفاً منفصلة (الخطوة 9b، القرار G1).
  */
 import { useId, useState } from "react";
 
 import type { Step } from "../api/client";
 
+// الأخضر نجاح، والأصفر توقف ينتظر تأكيد المستخدم، والأحمر رفض من الخادم (صلاحية أو وسائط خاطئة).
 const STATUS_COLOURS: Record<string, string> = {
   ok: "bg-green-100 text-green-800",
   confirmation_required: "bg-yellow-100 text-yellow-800",
@@ -18,8 +22,8 @@ const STATUS_COLOURS: Record<string, string> = {
 const OTHER_STATUS = "bg-slate-100 text-slate-700";
 
 /**
- * The folded panel of a reply's tool calls (`steps` from POST /chat): a button with their count, and when open, each
- * tool's name, status colour (STATUS_COLOURS), time in ms and arguments as JSON.
+ * لوحة مطوية لاستدعاءات الأدوات في رد (`steps` من POST /chat): زر فيه عددها، وعند الفتح اسم كل أداة، ولون حالتها
+ * (STATUS_COLOURS)، وزمنها بالميلي ثانية، ووسائطها بصيغة JSON.
  */
 export default function AgentSteps({ steps }: { steps: Step[] }) {
   const [open, setOpen] = useState(false);

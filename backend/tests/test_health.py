@@ -1,4 +1,4 @@
-"""GET /health: the status of each service, never the key (§8)."""
+"""المسار GET /health: حالة كل خدمة، ولا يظهر المفتاح أبداً (§8)."""
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
 

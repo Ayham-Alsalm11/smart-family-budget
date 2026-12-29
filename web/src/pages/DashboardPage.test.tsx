@@ -1,4 +1,4 @@
-/** The month dashboard (docs/ARCHITECTURE.md §10, step 9b decision B): the month, the figures, colours, alerts, goals. */
+/** لوحة الشهر (docs/ARCHITECTURE.md §10، القرار B في الخطوة 9b): الشهر والأرقام والألوان والتنبيهات والأهداف. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -49,7 +49,7 @@ describe("month dashboard", () => {
   it("asks for another month when it is picked", async () => {
     const fake = open((url) => ({ ...SUMMARY, month: url.includes("month=") ? "2026-11" : "2026-12" }));
     const picker = await screen.findByLabelText("الشهر");
-    fireEvent.change(picker, { target: { value: "2026-11" } });  // jsdom cannot type into a month input
+    fireEvent.change(picker, { target: { value: "2026-11" } });  // لا يستطيع jsdom أن يكتب في حقل شهر
     await screen.findByDisplayValue("2026-11");
     expect(fake.mock.calls.some((_, n) => sent(fake, n).url.endsWith("/summary?month=2026-11"))).toBe(true);
   });

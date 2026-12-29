@@ -1,4 +1,4 @@
-"""Budgets: the effective limit, set_budget and check_budget (§4, §7.1)."""
+"""الميزانيات: الحد الساري، وset_budget، وcheck_budget (§4 و§7.1)."""
 from decimal import Decimal
 
 import pytest
@@ -15,16 +15,16 @@ def food_row(session, ctx, period="this_month"):
 
 
 def test_effective_limit_three_cases(session, manager_ctx):
-    # 3. No budgets row: income × budget_percent (500,000 × 20 %).
+    # 3. لا سطر ميزانية: الدخل × budget_percent (500,000 × 20 %).
     row = food_row(session, manager_ctx)
     assert (row["limit"], row["limit_source"]) == (D("100000.00"), "income_percent")
 
-    # 2. A recurring row (month NULL) wins over the percentage.
+    # 2. السطر المتكرر (month فارغ NULL) أقوى من النسبة.
     budgets.set_budget(session, manager_ctx, category=FOOD, amount=80000)
     row = food_row(session, manager_ctx)
     assert (row["limit"], row["limit_source"]) == (D("80000.00"), "recurring")
 
-    # 1. A row for this month wins over the recurring row, and only for that month.
+    # 1. سطر هذا الشهر أقوى من المتكرر، ولهذا الشهر فقط.
     budgets.set_budget(session, manager_ctx, category=FOOD, amount=60000, month="2026-11")
     row = food_row(session, manager_ctx)
     assert (row["limit"], row["limit_source"]) == (D("60000.00"), "month")

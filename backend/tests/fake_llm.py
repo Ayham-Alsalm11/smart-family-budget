@@ -1,4 +1,5 @@
-"""A scripted stand-in for GroqClient (§6.3): returns prepared responses in order and records every request."""
+"""بديل مكتوب مسبقاً لـ GroqClient (§6.3): يعيد استجابات جاهزة بالترتيب ويسجّل كل طلب. به تعمل كل الاختبارات بلا Groq.
+"""
 import copy
 import itertools
 import json

@@ -1,5 +1,6 @@
-"""Tuning the correction distance threshold on the RQ3 dev split (§6.7, step 9c decisions F and F2), on a made-up file
-and a fixed embedder: no Ollama, no real data."""
+"""ضبط حد مسافة التصحيحات على قسم dev من RQ3 (§6.7، القراران F وF2 في الخطوة 9c)، على ملف مصطنع ومضمّن ثابت: بلا
+Ollama ولا بيانات حقيقية.
+"""
 import json
 import math
 
@@ -13,7 +14,7 @@ KINDS = ("cafe", "school_ride", "guests", "tobacco")
 
 
 class AngleEmbedder:
-    """Each text has a fixed angle in a plane; the distance of two texts is 1 - cos(their angle difference)."""
+    """لكل نص زاوية ثابتة في مستوٍ، ومسافة نصين هي 1 - cos(فرق زاويتيهما)."""
 
     def __init__(self, angles):
         self.angles = angles
@@ -24,7 +25,7 @@ class AngleEmbedder:
 
 
 def items():
-    """Messages of one habit lie within 20 degrees; habits are 90 degrees apart; neutral ones at 45 degrees off."""
+    """رسائل العادة الواحدة ضمن 20 درجة، وبين العادة والأخرى 90 درجة، والمحايدة على بعد 45 درجة."""
     rows, angles = [], {}
     for k, kind in enumerate(KINDS):
         for n in range(4):
@@ -56,7 +57,7 @@ def test_pairs_leave_out_two_neutral_messages_and_the_test_split():
 def test_the_best_threshold_separates_the_habits():
     rows, embedder = items()
     best = tune(rows, embedder)["best"]
-    # The widest same-habit pair is 15 degrees apart; the nearest negative is a habit and a neutral message, 30 apart.
+    # أبعد زوج من العادة نفسها بينهما 15 درجة، وأقرب زوج سالب عادة ورسالة محايدة بينهما 30 درجة.
     assert best["f1"] == 1.0 and (best["fp"], best["fn"]) == (0, 0)
     assert best["exact"] == pytest.approx(1 - math.cos(math.radians(15)))
     assert best["threshold"] >= best["exact"] and best["threshold"] - best["exact"] < 1e-4
@@ -92,7 +93,7 @@ def test_main_refuses_without_the_file(tmp_path):
     assert tune_corrections.main(["--sequences", str(tmp_path / "missing.jsonl")], embedder=object()) == 1
 
 
-# ---------- decision F2: a replay of the run's retrieval ----------
+# ---------- القرار F2: إعادة تمثيل استرجاع التشغيل ----------
 
 def test_the_replay_grid_and_order():
     assert REPLAY_THRESHOLDS[0] == 0.4 and REPLAY_THRESHOLDS[-1] == 0.62 and len(REPLAY_THRESHOLDS) == 12
@@ -106,10 +107,10 @@ def test_the_replay_counts_only_earlier_corrections_and_keeps_the_nearest_three(
     order = [{"id": i, "kind": k} for i, k in
              (("c1", "cafe"), ("n1", "neutral"), ("g1", "guests"), ("c2", "cafe"), ("c3", "cafe"))]
     row = replay(order, vectors, None)
-    # c1 has nothing before it; c2 and c3 each have an earlier cafe correction among their nearest 3.
+    # ليس قبل c1 شيء، ولكل من c2 وc3 تصحيح كافيه سابق ضمن أقرب 3.
     assert (row["eligible"], row["reached"]) == (2, 2)
     assert row["neutral_mean"] == 1 and row["neutral_with_any"] == 1, "n1 saw only c1; a neutral step stores nothing"
-    tight = replay(order, vectors, 0.002)  # c1–c2 is 0.00125 apart
+    tight = replay(order, vectors, 0.002)  # المسافة بين c1 وc2 هي 0.00125
     assert (tight["reached"], tight["neutral_mean"]) == (2, 1)
     none_kept = replay(order, vectors, 0.0)
     assert (none_kept["reached"], none_kept["neutral_mean"]) == (0, 0)

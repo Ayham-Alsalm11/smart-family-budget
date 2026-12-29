@@ -1,5 +1,6 @@
-"""The permission matrix of §5 and the isolation of families, through the API, with two families.
-Savings goals and the dashboard's goals and trend alerts (§8, step 8b decision J) are checked here too."""
+"""جدول صلاحيات §5 وعزل العائلات بعضها عن بعض، عبر الـ API وبعائلتين. وتُفحص هنا أيضاً أهداف الادخار، والأهداف
+وتنبيهات الاتجاه في لوحة المعلومات (§8، القرار J في الخطوة 8b).
+"""
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -45,7 +46,7 @@ def expense_ids(response) -> list[int]:
     return [e["id"] for e in response.json()["expenses"]]
 
 
-# ---------- seeing expenses ----------
+# ---------- رؤية المصاريف ----------
 
 def test_member_sees_only_own_expenses_manager_sees_all(api, a):
     mine, theirs, boss = spend(api, a.member), spend(api, a.other), spend(api, a.manager)
@@ -96,7 +97,7 @@ def test_a_huge_member_id_is_not_a_server_error(api, a):
     assert_error(api.delete(f"/expenses/{'9' * 30}", headers=a.manager.headers), 422, "invalid_args")
 
 
-# ---------- changing expenses ----------
+# ---------- تغيير المصاريف ----------
 
 def test_member_edits_and_deletes_own_expense_without_a_pending_action(api, a):
     expense = spend(api, a.member, 1000)
@@ -150,7 +151,7 @@ def test_direct_changes_update_the_vector_store(api, a):
     assert ("expenses", str(expense)) not in api.store.items
 
 
-# ---------- family-level views ----------
+# ---------- ما يراه كل أفراد العائلة ----------
 
 def test_summary_is_family_level_for_both_roles(api, a):
     spend(api, a.manager, 80000, "أكل وشرب")
@@ -193,7 +194,7 @@ def test_family_body_field_on_set_budget_is_ignored(api, a, b):
         assert [row.family_id for row in session.scalars(select(Budget))] == [a.manager.family_id]
 
 
-# ---------- manager-only actions ----------
+# ---------- عمليات للمسؤول فقط ----------
 
 def manager_only(api, target_id: int):
     yield lambda h: api.put("/budgets", json={"category": "صحة", "amount": 1}, headers=h)
@@ -229,7 +230,7 @@ def test_every_private_path_needs_a_token(api, a):
         assert_error(response, 401, "unauthorized")
 
 
-# ---------- two families ----------
+# ---------- عائلتان ----------
 
 def test_another_familys_resources_answer_404(api, a, b):
     expense = spend(api, b.member)
@@ -284,7 +285,7 @@ def test_messages_are_private_even_inside_the_family(api, a, b):
     assert [m["content"] for m in rows] == ["رسالة الفرد"]
 
 
-# ---------- the error shape ----------
+# ---------- شكل الأخطاء ----------
 
 def test_unknown_path_and_method_use_the_error_shape(api):
     assert_error(api.get("/no-such-path"), 404, "not_found")
@@ -315,7 +316,7 @@ def test_cors_origins_are_a_comma_separated_list(tmp_path, monkeypatch):
 
 
 
-# ---------- savings goals and the dashboard (decision J) ----------
+# ---------- أهداف الادخار ولوحة المعلومات (القرار J) ----------
 
 GOAL = {"name": "براد", "target_amount": 3000000, "deadline": "2027-03"}
 
@@ -326,7 +327,7 @@ def test_goals_manager_creates_and_cancels_everyone_reads(api, a):
     assert response.status_code == 201, response.text
     goal = response.json()
     assert (goal["name"], goal["target"], goal["deadline"], goal["months_left"]) == ("براد", 3000000, "2027-03-31", 5)
-    with api.app.state.session_factory() as session:  # as the agent's add_expense links it
+    with api.app.state.session_factory() as session:  # كما تربطه add_expense في الوكيل
         expenses.add_expense(session, a.member.ctx, amount=200000, category="ادخار", goal_id=goal["id"])
     for who in (a.manager, a.member):
         (shown,) = api.get("/goals", headers=who.headers).json()["goals"]
@@ -342,7 +343,7 @@ def test_goals_manager_creates_and_cancels_everyone_reads(api, a):
     ({**GOAL, "deadline": "2026-10"}, 422, "invalid_args"),
     ({**GOAL, "target_amount": 0}, 422, "invalid_args"),
     ({"name": "براد", "target_amount": 1000}, 422, "missing_fields"),
-    ({**GOAL, "currency": "USD"}, 422, "missing_fields"),  # the test family has no dollar rate
+    ({**GOAL, "currency": "USD"}, 422, "missing_fields"),  # ليس لعائلة الاختبار سعر دولار
 ])
 def test_goal_errors(api, a, body, status, code):
     assert_error(api.post("/goals", json=body, headers=a.manager.headers), status, code)

@@ -1,7 +1,8 @@
-"""Correction memory, retrieval (§6.7, step 9c decisions C and D): the closest 3 corrections under the distance
-threshold reach the prompt as one short line each; a member sees only their own; with the memory off nothing is
-retrieved. The embedder is a fixed table and the store computes real cosine distances and applies the scope filter,
-as ChromaDB does."""
+"""ذاكرة التصحيحات، الاسترجاع (§6.7، القراران C وD في الخطوة 9c): تصل أقرب 3 تصحيحات تحت حد المسافة إلى الـ prompt، كل
+منها في سطر قصير، ولا يرى العضو إلا تصحيحاته، ومع الذاكرة المطفأة لا يُسترجع شيء.
+
+المضمّن هنا جدول ثابت، والمخزن يحسب مسافات cosine حقيقية ويطبّق مرشح النطاق كما يفعل ChromaDB.
+"""
 import math
 
 import pytest
@@ -20,7 +21,7 @@ HEADER = "This family corrected you before"
 
 
 class TableEmbedder:
-    """Each text has a fixed 2-d direction, so the cosine distance to NEW is known: 1 - cos(angle)."""
+    """لكل نص اتجاه ثابت في مستوٍ، فتكون مسافة cosine إلى NEW معروفة: 1 - cos(الزاوية)."""
 
     def __init__(self, angles: dict[str, float]) -> None:
         self.angles = {NEW: 0.0, **angles}
@@ -105,7 +106,7 @@ def test_another_familys_corrections_never_reach_the_prompt(session, manager_ctx
 
 
 def test_the_scope_is_checked_again_in_sql_even_if_the_store_ignores_it(session, manager_ctx, member_ctx):
-    """FakeVectorStore returns everything; the rows of other members must still be dropped for a member."""
+    """يعيد FakeVectorStore كل شيء، ويجب مع ذلك أن تُسقَط أسطر الأعضاء الآخرين إذا كان السائل عضواً."""
     store = FakeVectorStore()
     add(session, manager_ctx, "قهوة أبو سامر", FakeEmbedder(), store)
     assert corrections.similar_corrections(session, member_ctx, NEW, FakeEmbedder(), store, 0.3) == []

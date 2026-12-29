@@ -1,11 +1,10 @@
 /**
- * The month at a glance (docs/ARCHITECTURE.md §8 GET /summary, §10, step 9b decision B): a month picker (the current
- * month first, as the server counts it), income, spent and remaining, the categories against their limits, the budget
- * and trend alerts, and the active savings goals.
+ * الشهر في نظرة واحدة (docs/ARCHITECTURE.md §8 GET /summary، و§10، القرار B في الخطوة 9b): اختيار الشهر (الشهر الحالي
+ * أولاً، كما يحسبه الخادم)، والدخل والمصروف والباقي، والفئات مقابل حدودها، وتنبيهات الميزانية والاتجاه، وأهداف
+ * الادخار النشطة.
  *
- * The bars are teal below 80 % of a limit, amber from 80 %, red from 100 %, the same thresholds as the alerts; a
- * category without a limit has no percentage. The chart is drawn with Recharts and the same numbers are listed beside
- * it, so they can be read without the picture (and by a screen reader).
+ * لون الأعمدة teal تحت 80 % من الحد، وكهرماني من 80 %، وأحمر من 100 %، وهي عتبات التنبيهات نفسها. والفئة بلا حد ليس
+ * لها نسبة. يُرسم المخطط بـ Recharts وتُكتب الأرقام نفسها بجانبه، فيمكن قراءتها بلا الصورة (وبقارئ الشاشة).
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -19,7 +18,7 @@ import Page, { Card, Loading, LoadError } from "../components/Page";
 
 const COLOURS = { ok: "#0f766e", warning: "#d97706", over: "#dc2626", none: "#94a3b8", limit: "#e2e8f0" };
 
-/** The colour of a category's bar: no percentage means no limit to compare with. */
+/** لون عمود الفئة: غياب النسبة يعني أنه لا يوجد حد للمقارنة. */
 export function barColour(row: BudgetRow): string {
   if (row.percent_used === null) return COLOURS.none;
   if (row.percent_used >= 100) return COLOURS.over;
@@ -27,7 +26,7 @@ export function barColour(row: BudgetRow): string {
   return COLOURS.ok;
 }
 
-/** One headline number (income, spent or remaining) with its currency; `danger` shows it in red. */
+/** رقم رئيسي واحد (الدخل أو المصروف أو الباقي) مع عملته، وتعرضه `danger` بالأحمر. */
 function Figure({ label, value, currency, danger = false }: { label: string; value: number; currency: string;
                                                                  danger?: boolean }) {
   return (
@@ -39,7 +38,7 @@ function Figure({ label, value, currency, danger = false }: { label: string; val
   );
 }
 
-/** One active goal: saved of target, the deadline, and a progress bar capped at 100 %. */
+/** هدف نشط واحد: ما ادُّخر من المبلغ المطلوب، والموعد النهائي، وشريط تقدم لا يتجاوز 100 %. */
 function GoalProgress({ goal }: { goal: Goal }) {
   const share = goal.target > 0 ? Math.min(100, (goal.saved / goal.target) * 100) : 0;
   return (
@@ -62,8 +61,8 @@ function GoalProgress({ goal }: { goal: Goal }) {
 }
 
 /**
- * The month dashboard: GET /summary for the chosen month (the server's current month first), the three headline
- * numbers, the categories chart with the same numbers listed, the alerts, and the active goals.
+ * لوحة الشهر: GET /summary للشهر المختار (الشهر الحالي عند الخادم أولاً)، والأرقام الرئيسية الثلاثة، ومخطط الفئات مع
+ * الأرقام نفسها في قائمة، والتنبيهات، والأهداف النشطة.
  */
 export default function DashboardPage() {
   const [month, setMonth] = useState("");

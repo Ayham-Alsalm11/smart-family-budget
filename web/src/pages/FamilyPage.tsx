@@ -1,11 +1,10 @@
 /**
- * The family, for a manager (docs/ARCHITECTURE.md §5, §8, §10, step 9b decision F): members with their role, a role
- * change and a removal confirmed inside the page; invites created with a role, the code shown large with a copy
- * button, and the open ones listed with a revoke; and the family settings (name, income, base currency, dollar rate).
+ * العائلة، للمسؤول (docs/ARCHITECTURE.md §5 و§8 و§10، القرار F في الخطوة 9b): الأعضاء مع أدوارهم، وتغيير الدور،
+ * وإزالة تُؤكَّد داخل الصفحة؛ والدعوات التي تُنشأ بدور محدد، ويظهر رمزها كبيراً مع زر نسخ، وتُسرد المفتوحة منها مع زر
+ * إلغاء؛ وإعدادات العائلة (الاسم والدخل والعملة الأساسية وسعر الدولار).
  *
- * A member never sees the link, and opening the address shows a short note without any request; the server refuses
- * them anyway (§5). The server's 409 text is shown as it is: "the last manager cannot be removed", "the base currency
- * cannot change once there are expenses" (decision F).
+ * لا يرى العضو الرابط أبداً، وفتح العنوان مباشرة يعرض ملاحظة قصيرة بلا أي طلب، والخادم يرفضه على أي حال (§5). ويُعرض
+ * نص 409 من الخادم كما هو: لا يمكن إزالة آخر مسؤول، ولا تتغير العملة الأساسية بعد وجود مصاريف (القرار F).
  */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -25,15 +24,12 @@ import SubmitButton from "../components/SubmitButton";
 const ROLE_NAMES: Record<Role, string> = { manager: "مسؤول", member: "فرد" };
 const BUTTON = "rounded-lg px-2 py-1 text-sm";
 
-/** The Arabic text of a failed request. */
+/** النص العربي لطلب فاشل. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
-/**
- * The members with their role: a role change, and a removal confirmed in a dialog; `me` marks the logged-in manager as
- * «(إنت)».
- */
+/** الأعضاء مع أدوارهم: تغيير الدور، وإزالة تُؤكَّد في نافذة. وتعلّم `me` المسؤول الداخل بـ «(إنت)». */
 function Members({ me }: { me: number }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [failure, setFailure] = useState("");
@@ -103,7 +99,7 @@ function Members({ me }: { me: number }) {
   );
 }
 
-/** Creating an invite for a role, its code shown large with a copy button, and the open invites with a revoke. */
+/** إنشاء دعوة لدور محدد، ورمزها كبير مع زر نسخ، والدعوات المفتوحة مع زر إلغاء. */
 function Invites() {
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [role, setRole] = useState<Role>("member");
@@ -193,7 +189,7 @@ function Invites() {
   );
 }
 
-/** The family settings form: sends only the changed fields (PUT /family), then reloads the profile. */
+/** نموذج إعدادات العائلة: يرسل الحقول المتغيرة فقط (PUT /family)، ثم يعيد تحميل الملف الشخصي. */
 function Settings() {
   const { profile, reload } = useProfile();
   const family = profile!.family;
@@ -257,7 +253,7 @@ function Settings() {
   );
 }
 
-/** The family page of a manager (members, invites, settings); a member gets a short note and no request. */
+/** صفحة العائلة للمسؤول (الأعضاء والدعوات والإعدادات)، وللعضو ملاحظة قصيرة وبلا أي طلب. */
 export default function FamilyPage() {
   const { profile } = useProfile();
   if (!profile) return <Page title="العائلة"><Loading /></Page>;

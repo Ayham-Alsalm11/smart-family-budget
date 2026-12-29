@@ -1,4 +1,4 @@
-"""Savings goals (§7.2, step 8b decision F): permissions, conversion, deadlines, progress and linking expenses."""
+"""أهداف الادخار (§7.2، القرار F في الخطوة 8b): الصلاحيات، والتحويل، والمواعيد، والتقدم، وربط المصاريف."""
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -26,7 +26,7 @@ def add_by_tool(session, ctx, **arguments):
     return dispatch("add_expense", arguments, ctx, ToolDeps(session))
 
 
-# ---------- creating ----------
+# ---------- الإنشاء ----------
 
 def test_only_a_manager_creates_or_cancels(session, manager_ctx, member_ctx):
     with pytest.raises(ForbiddenError):
@@ -38,7 +38,7 @@ def test_only_a_manager_creates_or_cancels(session, manager_ctx, member_ctx):
 
 
 def test_the_target_is_converted_to_the_base_currency(session, manager_ctx):
-    """The test family keeps old pounds, with 110 new pounds to the dollar."""
+    """عائلة الاختبار تحسب بالليرة القديمة، والدولار عندها 110 ليرات جديدة."""
     assert create(session, manager_ctx, "سيارة", 100, currency="USD")["target"] == Decimal("1100000.00")
     assert create(session, manager_ctx, "رحلة", 5000, currency="SYP_NEW")["target"] == Decimal("500000.00")
     assert create(session, manager_ctx, "عرس", 70000)["target"] == Decimal("70000.00")
@@ -77,13 +77,13 @@ def test_another_family_may_use_the_same_name(session, manager_ctx):
     assert create(session, other, "براد")["name"] == "براد"
 
 
-# ---------- progress ----------
+# ---------- التقدم ----------
 
 def test_progress_of_a_goal(session, manager_ctx):
     goal = create(session, manager_ctx)
     save(session, manager_ctx, 200_000, goal["id"])
     save(session, manager_ctx, 100_000, goal["id"])
-    save(session, manager_ctx, 50_000)  # savings, not linked
+    save(session, manager_ctx, 50_000)  # ادخار، لكنه غير مرتبط
     (shown,) = goals.check_goals(session, manager_ctx, "براد")["goals"]
     assert (shown["saved"], shown["remaining"], shown["target"]) == (300_000, 2_700_000, 3_000_000)
     assert shown["months_left"] == 5, "November to March, both counted"
@@ -110,7 +110,9 @@ def _created_on(session, goal_id, day):
 
 
 def test_on_track_compares_with_the_share_of_time_gone(session, manager_ctx):
-    """Created 1 November, deadline 11 November, today 4 November: 3 of 10 days gone, so 30 % of 1,000 is needed."""
+    """أُنشئ في 1 تشرين الثاني، والموعد 11 تشرين الثاني، واليوم 4 تشرين الثاني: مضت 3 أيام من 10، فالمطلوب 30 % من
+    1,000.
+    """
     goal = create(session, manager_ctx, target=1000, deadline="2026-11-11")
     _created_on(session, goal["id"], date(2026, 11, 1))
     save(session, manager_ctx, 299, goal["id"])
@@ -142,7 +144,7 @@ def test_check_by_an_unknown_name(session, manager_ctx):
         goals.check_goals(session, manager_ctx, "سيارة")
 
 
-# ---------- linking expenses ----------
+# ---------- ربط المصاريف ----------
 
 def test_a_savings_expense_joins_the_only_active_goal(session, member_ctx, manager_ctx):
     goal = create(session, manager_ctx)
@@ -188,7 +190,7 @@ def test_an_unknown_goal_name_is_not_found(session, manager_ctx):
     assert session.query(Expense).count() == 0
 
 
-# ---------- cancelling ----------
+# ---------- الإلغاء ----------
 
 def test_cancel_keeps_everything(session, manager_ctx):
     goal = create(session, manager_ctx)

@@ -1,4 +1,4 @@
-/** Login, registration and joining (docs/ARCHITECTURE.md §5, §10): success, a refusal from the server, and the rules. */
+/** الدخول والتسجيل والانضمام (docs/ARCHITECTURE.md §5 و§10): النجاح، ورفض من الخادم، والقواعد. */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";

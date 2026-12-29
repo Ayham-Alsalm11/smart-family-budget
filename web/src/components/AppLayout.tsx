@@ -1,10 +1,10 @@
 /**
- * The frame after login (docs/ARCHITECTURE.md §10): a top bar with the app, the family, the member, the role and a
- * logout button, and the navigation between the pages (step 9b, decision A). The chat stays the first page. A link the
- * role may not use is hidden (the family page, for a member, §5); the server stays the authority.
+ * الإطار بعد الدخول (docs/ARCHITECTURE.md §10): شريط علوي فيه التطبيق والعائلة والعضو ودوره وزر الخروج، والتنقل بين
+ * الصفحات (الخطوة 9b، القرار A). تبقى المحادثة الصفحة الأولى. الرابط الذي لا يحق للدور يُخفى (صفحة العائلة عن العضو،
+ * §5)، ويبقى الخادم صاحب القرار.
  *
- * The layout loads the profile once and hands it to the pages through the router's outlet context, so each page knows
- * the role without a state library (decision A of step 9a); `reload` refreshes it after the family settings change.
+ * يحمّل الإطار الملف الشخصي مرة واحدة ويمرره إلى الصفحات عبر outlet context في الموجّه، فتعرف كل صفحة الدور بلا مكتبة
+ * لإدارة الحالة (القرار A في الخطوة 9a). وتحدّثه `reload` بعد تغيير إعدادات العائلة.
  */
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router";
@@ -12,13 +12,13 @@ import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router";
 import { getMe, type Profile } from "../api/client";
 import { clearToken } from "../auth/session";
 
-/** What AppLayout hands to every page through the outlet context. */
+/** ما يمرره AppLayout إلى كل صفحة عبر outlet context. */
 export interface ProfileContext {
   profile: Profile | null;
   reload: () => void;
 }
 
-/** The current member and family, from the page's frame; null while they load. */
+/** العضو الحالي وعائلته من إطار الصفحة، وnull أثناء التحميل. */
 export function useProfile(): ProfileContext {
   return useOutletContext<ProfileContext>();
 }
@@ -33,15 +33,15 @@ const PAGES: { to: string; name: string; managerOnly?: boolean }[] = [
 ];
 
 /**
- * The frame after login: loads the profile (GET /me) once, shows the top bar and the navigation (the family page for a
- * manager only), and renders the current page with `{ profile, reload }` as its outlet context.
+ * الإطار بعد الدخول: يحمّل الملف الشخصي (GET /me) مرة واحدة، ويعرض الشريط العلوي والتنقل (صفحة العائلة للمسؤول فقط)،
+ * ويعرض الصفحة الحالية ومعها `{ profile, reload }` في outlet context.
  */
 export default function AppLayout() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
 
   const reload = useCallback(() => {
-    // A failure here is a 401 (handled by the client) or a server that is down, which the page itself reports too.
+    // الفشل هنا إما 401 (يعالجه العميل) أو خادم متوقف، والصفحة نفسها تبلّغ عنه أيضاً.
     getMe().then(setProfile).catch(() => undefined);
   }, []);
 
@@ -59,7 +59,7 @@ export default function AppLayout() {
   }
 
   const role = profile?.member.role;
-  // Until the role is known, only the pages every role has are offered.
+  // إلى أن يُعرف الدور، لا تُعرض إلا الصفحات المتاحة لكل الأدوار.
   const pages = PAGES.filter((page) => !page.managerOnly || role === "manager");
   return (
     <div className="flex h-dvh flex-col">

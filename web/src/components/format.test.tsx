@@ -1,6 +1,6 @@
 /**
- * The three fixes of the student's trial (docs/ARCHITECTURE.md §10, step 9b decision G): one currency name everywhere,
- * dates kept left to right, and Arabic arguments in a font that joins the letters.
+ * الإصلاحات الثلاثة من تجربة الطالب (docs/ARCHITECTURE.md §10، القرار G في الخطوة 9b): اسم واحد للعملة في كل مكان،
+ * وتواريخ تبقى من اليسار إلى اليمين، ووسائط عربية بخط يصل الحروف.
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

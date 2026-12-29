@@ -1,5 +1,6 @@
-"""One repair attempt for numbers the tool results do not support (§6.9), numbers from the user's message, and the
-year corrected in code before the check."""
+"""محاولة إصلاح واحدة للأرقام التي لا تدعمها نتائج الأدوات (§6.9)، والأرقام الآتية من رسالة المستخدم، والسنة التي
+تُصحَّح بالكود قبل الفحص.
+"""
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -116,7 +117,7 @@ def test_no_attempt_without_numbers(session, member_ctx):
     assert len(llm.requests) == 1 and not done.repaired
 
 
-# ---------- numbers from the user's message ----------
+# ---------- أرقام من رسالة المستخدم ----------
 
 def test_a_number_the_user_said_is_not_invented(session, member_ctx):
     done, llm = turn(session, member_ctx, "إذا صرفت 777 شو بصير؟", [respond(content="إذا صرفت 777 بينقص رصيدك")])

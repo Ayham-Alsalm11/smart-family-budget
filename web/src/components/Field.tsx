@@ -1,16 +1,16 @@
-/** A labelled form field with its error under it (docs/ARCHITECTURE.md §10). */
+/** حقل نموذج بعنوان، والخطأ تحته (docs/ARCHITECTURE.md §10). */
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, "children"> {
   label: string;
   error?: string;
-  /** A replacement for the input, such as a select; it receives the same id. */
+  /** بديل عن حقل الإدخال، مثل قائمة اختيار، ويستلم المعرّف id نفسه. */
   children?: (id: string) => ReactNode;
 }
 
 /**
- * A label, an input (or what `children` renders with the same id) and the error under it. Other props go to the input;
- * the error is linked to it with aria-describedby and marks it aria-invalid.
+ * عنوان، وحقل إدخال (أو ما تعرضه `children` بالمعرّف نفسه)، والخطأ تحته. تذهب الخصائص الأخرى إلى الحقل، ويرتبط به
+ * الخطأ عبر aria-describedby ويعلّمه aria-invalid.
  */
 export default function Field({ label, error, children, ...input }: Props) {
   const id = useId();

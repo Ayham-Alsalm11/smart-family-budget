@@ -1,6 +1,6 @@
 /**
- * The chat page (docs/ARCHITECTURE.md §8, §10): history with its steps, alerts and cards, sending, the waiting
- * indicator, replies and alerts, and a button answer added to the conversation.
+ * صفحة المحادثة (docs/ARCHITECTURE.md §8 و§10): السجل مع خطواته وتنبيهاته وبطاقاته، والإرسال، ومؤشر الانتظار، والردود
+ * والتنبيهات، وجواب زر يُضاف إلى المحادثة.
  */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

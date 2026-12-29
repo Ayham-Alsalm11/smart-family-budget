@@ -1,4 +1,4 @@
-"""The expenses service: add, list, update, delete and their permissions (§5, §7.1)."""
+"""خدمة المصاريف: إضافة وسرد وتعديل وحذف، وصلاحياتها (§5 و§7.1)."""
 from datetime import date
 from decimal import Decimal
 
@@ -21,7 +21,7 @@ def add(session, ctx, amount=5000, category="بنزين ومواصلات", **kwa
     return expenses.add_expense(session, ctx, amount=amount, category=category, **kwargs)
 
 
-# ---------- adding ----------
+# ---------- الإضافة ----------
 
 def test_add_defaults(session, member_ctx, member):
     added = add(session, member_ctx, description="بنزين")
@@ -60,7 +60,7 @@ def test_goal_only_for_savings(session, member_ctx):
         add(session, member_ctx, category="أكل وشرب", goal_id=1)
 
 
-# ---------- permissions (§5) ----------
+# ---------- الصلاحيات (§5) ----------
 
 def test_member_cannot_see_or_change_another_members_expense(session, member_ctx, other_member_ctx):
     theirs = add(session, other_member_ctx)
@@ -139,7 +139,7 @@ def test_list_order_period_category_and_limit(session, manager_ctx):
         expenses.list_expenses(session, manager_ctx, limit=0)
 
 
-# ---------- embeddings (A3) ----------
+# ---------- التضمينات (A3) ----------
 
 def test_failed_embedding_does_not_fail_the_expense(session, member_ctx, fake_store):
     added = add(session, member_ctx, embedder=FailingEmbedder(), vector_store=fake_store)

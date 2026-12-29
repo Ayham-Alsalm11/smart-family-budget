@@ -1,4 +1,4 @@
-"""The database schema and the development seed (§4)."""
+"""مخطط قاعدة البيانات وبيانات التطوير الأولية (§4)."""
 from decimal import Decimal
 
 import bcrypt

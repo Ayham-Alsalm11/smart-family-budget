@@ -1,4 +1,4 @@
-"""The Ollama client (§1): every request keeps bge-m3 loaded for OLLAMA_KEEP_ALIVE (step 8b, decision D)."""
+"""عميل Ollama (§1): كل طلب يُبقي bge-m3 محمّلاً مدة OLLAMA_KEEP_ALIVE (الخطوة 8b، القرار D)."""
 import json
 
 import httpx

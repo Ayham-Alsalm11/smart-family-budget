@@ -1,8 +1,8 @@
 /**
- * Savings goals (docs/ARCHITECTURE.md §7.2, §8 GET, POST and DELETE /goals, §10, step 9b decision E): everyone sees
- * each goal's progress as the server computes it (saved, remaining, needed each month, months left, on track,
- * reached); only a manager creates a goal or cancels one, and a cancelled goal stays listed (nothing is deleted).
- * The deadline is written as the server accepts it: YYYY-MM (the last day of that month) or YYYY-MM-DD.
+ * أهداف الادخار (docs/ARCHITECTURE.md §7.2، و§8 GET وPOST وDELETE /goals، و§10، القرار E في الخطوة 9b): يرى الجميع
+ * تقدم كل هدف كما يحسبه الخادم (المدَّخر، والباقي، والمطلوب كل شهر، والأشهر الباقية، وهل يسير حسب الخطة، وهل اكتمل).
+ * ولا ينشئ هدفاً أو يلغيه إلا المسؤول، ويبقى الهدف الملغى في القائمة (لا يُحذف شيء). يُكتب الموعد كما يقبله الخادم:
+ * YYYY-MM (آخر يوم من ذلك الشهر) أو YYYY-MM-DD.
  */
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -19,12 +19,12 @@ import SubmitButton from "../components/SubmitButton";
 const DEADLINE = /^\d{4}-\d{2}(-\d{2})?$/;
 const STATUS = { active: "نشط", done: "منتهٍ", cancelled: "ملغى" } as const;
 
-/** The Arabic text of a failed request. */
+/** النص العربي لطلب فاشل. */
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : MESSAGES.unexpected;
 }
 
-/** The new-goal form of a manager: checks the name, a positive target and the deadline format, then POST /goals. */
+/** نموذج هدف جديد للمسؤول: يفحص الاسم، ومبلغاً موجباً، وصيغة الموعد، ثم POST /goals. */
 function NewGoalForm({ currency, onDone }: { currency: Currency; onDone: () => void }) {
   const [form, setForm] = useState({ name: "", target: "", deadline: "", currency });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -81,7 +81,7 @@ function NewGoalForm({ currency, onDone }: { currency: Currency; onDone: () => v
   );
 }
 
-/** One goal with its progress as the server computed it; a manager gets a cancel button on an active goal. */
+/** هدف واحد مع تقدمه كما حسبه الخادم. للمسؤول زر إلغاء على الهدف النشط. */
 function GoalCard({ goal, manager, onCancel }: { goal: Goal; manager: boolean; onCancel: () => void }) {
   const share = goal.target > 0 ? Math.min(100, (goal.saved / goal.target) * 100) : 0;
   const active = goal.status === "active";
@@ -119,7 +119,7 @@ function GoalCard({ goal, manager, onCancel }: { goal: Goal; manager: boolean; o
   );
 }
 
-/** The goals list, the new-goal form for a manager, and the cancel question (DELETE /goals/{id}). */
+/** قائمة الأهداف، ونموذج الهدف الجديد للمسؤول، وسؤال الإلغاء (DELETE /goals/{id}). */
 export default function GoalsPage() {
   const { profile } = useProfile();
   const manager = profile?.member.role === "manager";

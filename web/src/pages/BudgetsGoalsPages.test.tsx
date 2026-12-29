@@ -1,4 +1,4 @@
-/** Budgets and goals (docs/ARCHITECTURE.md §10, step 9b decisions D and E): everyone reads, only a manager changes. */
+/** الميزانيات والأهداف (docs/ARCHITECTURE.md §10، القراران D وE في الخطوة 9b): يقرأ الجميع، ولا يغيّر إلا المسؤول. */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";

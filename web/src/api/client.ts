@@ -1,19 +1,19 @@
 /**
- * The only file that talks to the backend (docs/ARCHITECTURE.md §8, §10, decision A): one function per path.
+ * الملف الوحيد الذي يتحدث مع الخادم (docs/ARCHITECTURE.md §8 و§10، القرار A): دالة لكل مسار.
  *
- * Every request carries the token. The API's one error shape, {"error": {"code", "message", "fields"}}, becomes an
- * ApiError whose `message` is Arabic text for the user. A 401 on a request that carried a token means the session is
- * over: the token is cleared and the app goes back to the login page.
+ * يحمل كل طلب رمز الدخول (token). ويصير شكل الخطأ الموحد في الـ API، {"error": {"code", "message", "fields"}}، كائن
+ * ApiError تكون `message` فيه نصاً عربياً للمستخدم. وخطأ 401 على طلب حمل رمزاً يعني أن الجلسة انتهت: يُمسح الرمز
+ * ويعود التطبيق إلى صفحة الدخول.
  */
 import { clearToken, getToken } from "../auth/session";
 
-/** The backend's address, from VITE_API_URL at build time (default http://localhost:8000), without a trailing slash. */
+/** عنوان الخادم، من VITE_API_URL وقت البناء (الافتراضي http://localhost:8000)، بلا شرطة مائلة في آخره. */
 export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 export type Role = "manager" | "member";
 export type Currency = "SYP_OLD" | "SYP_NEW" | "USD";
 
-/** A member of the family, as the API returns it (never with the password). */
+/** عضو في العائلة كما يعيده الـ API (بلا كلمة السر أبداً). */
 export interface Member {
   id: number;
   name: string;
@@ -23,7 +23,7 @@ export interface Member {
   created_at: string;
 }
 
-/** The family's settings; `usd_rate` is new Syrian pounds per dollar (§4), or null while a manager has not set it. */
+/** إعدادات العائلة. `usd_rate` هو عدد الليرات الجديدة لكل دولار (§4)، أو null ما دام المسؤول لم يضبطه. */
 export interface Family {
   id: number;
   name: string;
@@ -32,20 +32,20 @@ export interface Family {
   usd_rate: number | null;
 }
 
-/** The answer of login, registration and joining: the token and the member it belongs to. */
+/** جواب الدخول والتسجيل والانضمام: رمز الدخول والعضو صاحبه. */
 export interface LoginReply {
   access_token: string;
   token_type: string;
   member: Member;
 }
 
-/** GET /me: the logged-in member and their family. */
+/** GET /me: العضو الداخل وعائلته. */
 export interface Profile {
   member: Member;
   family: Family;
 }
 
-/** One tool call of a turn, as `/chat` returns it in `steps`. */
+/** استدعاء أداة واحد في دور، كما يعيده `/chat` في `steps`. */
 export interface Step {
   step: number;
   tool: string;
@@ -54,7 +54,7 @@ export interface Step {
   latency_ms: number;
 }
 
-/** A budget alert after an expense: `warning` from 80 % of the limit, `over` from 100 %. */
+/** تنبيه ميزانية بعد مصروف: `warning` من 80 % من الحد، و`over` من 100 %. */
 export interface BudgetAlert {
   category: string;
   status: "warning" | "over";
@@ -66,8 +66,8 @@ export interface BudgetAlert {
 export type ActionStatus = "pending" | "confirmed" | "cancelled" | "expired";
 
 /**
- * An edit or deletion waiting for the member's confirmation (§6.5). `status` comes with earlier messages
- * (GET /messages): a card whose action is no longer pending is shown disabled, with its outcome.
+ * تعديل أو حذف ينتظر تأكيد العضو (§6.5). يأتي `status` مع الرسائل السابقة (GET /messages): البطاقة التي لم تعد
+ * عمليتها معلّقة تظهر معطَّلة ومعها نتيجتها.
  */
 export interface PendingAction {
   confirmation_id: number;
@@ -84,9 +84,7 @@ export interface PendingAction {
   status?: ActionStatus;
 }
 
-/**
- * POST /chat: the reply, the tool steps, budget alerts, the stored message id, and a card when confirmation is needed.
- */
+/** POST /chat: الرد، وخطوات الأدوات، وتنبيهات الميزانية، ورقم الرسالة المحفوظة، وبطاقة عند الحاجة إلى تأكيد. */
 export interface ChatReply {
   reply: string;
   steps: Step[];
@@ -95,7 +93,7 @@ export interface ChatReply {
   pending_action?: PendingAction;
 }
 
-/** A message of GET /messages. A reply also carries what /chat returned with it: steps, alerts and its card. */
+/** رسالة من GET /messages. يحمل الرد أيضاً ما أعاده /chat معه: الخطوات والتنبيهات وبطاقته. */
 export interface StoredMessage {
   id: number;
   role: "user" | "assistant";
@@ -108,8 +106,8 @@ export interface StoredMessage {
 }
 
 /**
- * What a confirm or cancel button returns. The server also writes the answer into the conversation: the member's
- * message (the button's label, id `message_id`), then `reply`, exactly as for «اي» or «لا» typed in the chat.
+ * ما يعيده زر التأكيد أو الإلغاء. يكتب الخادم الجواب في المحادثة أيضاً: رسالة العضو (عنوان الزر، ورقمها `message_id`)
+ * ثم `reply`، تماماً كما لو كُتبت «اي» أو «لا» في المحادثة.
  */
 export interface ActionResult {
   id: number;
@@ -120,8 +118,8 @@ export interface ActionResult {
 }
 
 /**
- * A savings goal with its progress, computed by the server on every read (§7.2). Amounts are in the family's base
- * currency; `required_per_month` is null once the deadline has passed.
+ * هدف ادخار مع تقدمه، ويحسبه الخادم عند كل قراءة (§7.2). المبالغ بالعملة الأساسية للعائلة، وتكون `required_per_month`
+ * null بعد مرور الموعد النهائي.
  */
 export interface Goal {
   id: number;
@@ -138,7 +136,7 @@ export interface Goal {
   currency: Currency;
 }
 
-/** A new goal (managers only). `deadline` is YYYY-MM-DD, or YYYY-MM for the last day of that month. */
+/** هدف جديد (للمسؤولين فقط). `deadline` بصيغة YYYY-MM-DD، أو YYYY-MM لآخر يوم من ذلك الشهر. */
 export interface NewGoal {
   name: string;
   target_amount: number;
@@ -146,7 +144,7 @@ export interface NewGoal {
   currency?: Currency;
 }
 
-/** A category of a month against its effective limit (check_budget). `percent_used` is null when the limit is 0. */
+/** فئة في شهر مقابل حدها الساري (check_budget). تكون `percent_used` null إذا كان الحد 0. */
 export interface BudgetRow {
   category: string;
   spent: number;
@@ -157,7 +155,7 @@ export interface BudgetRow {
   status: "ok" | "warning" | "over";
 }
 
-/** A category spending clearly more than its usual (§7.2): month to date against the earlier months' average. */
+/** فئة إنفاقها أعلى بوضوح من المعتاد (§7.2): من أول الشهر إلى اليوم مقابل متوسط الأشهر السابقة. */
 export interface TrendAlert {
   category: string;
   spent: number;
@@ -165,7 +163,7 @@ export interface TrendAlert {
   change_percent: number;
 }
 
-/** GET /summary: the month's report, its budget alerts, the active goals and the trend alerts (§8). */
+/** GET /summary: تقرير الشهر، وتنبيهات ميزانيته، والأهداف النشطة، وتنبيهات الاتجاه (§8). */
 export interface Summary {
   month: string;
   income: number;
@@ -179,7 +177,7 @@ export interface Summary {
   trend_alerts: TrendAlert[];
 }
 
-/** An expense as GET /expenses returns it: the original amount and currency, and the amount in the base currency. */
+/** مصروف كما يعيده GET /expenses: المبلغ والعملة الأصليان، والمبلغ بالعملة الأساسية. */
 export interface Expense {
   id: number;
   member_id: number;
@@ -196,8 +194,8 @@ export interface Expense {
 }
 
 /**
- * The filters GET /expenses understands: `period` is a keyword (this_month …) or YYYY-MM; `start` and `end` a range;
- * `member` an id, username, name or "me", and a member may only name themselves.
+ * المرشحات التي يفهمها GET /expenses: `period` كلمة مفتاحية (this_month …) أو YYYY-MM؛ و`start` و`end` مدى؛ و`member`
+ * رقم أو اسم مستخدم أو اسم أو "me"، ولا يحق للعضو أن يسمّي إلا نفسه.
  */
 export interface ExpenseFilters {
   period?: string;
@@ -209,7 +207,7 @@ export interface ExpenseFilters {
   offset?: number;
 }
 
-/** One page of expenses, with the period the filters resolved to (null without a period). */
+/** صفحة واحدة من المصاريف، مع الفترة التي انتهت إليها المرشحات (null بلا فترة). */
 export interface ExpenseList {
   period: { start: string; end: string } | null;
   expenses: Expense[];
@@ -217,7 +215,7 @@ export interface ExpenseList {
   offset: number;
 }
 
-/** PATCH /expenses/{id}: only the fields to change. */
+/** PATCH /expenses/{id}: الحقول المطلوب تغييرها فقط. */
 export interface ExpenseChanges {
   amount?: number;
   category?: string;
@@ -226,17 +224,17 @@ export interface ExpenseChanges {
   description?: string;
 }
 
-/** Where a limit comes from: this month only, every month, or the income × the category's percentage. */
+/** من أين يأتي الحد: هذا الشهر فقط، أو كل شهر، أو الدخل × نسبة الفئة. */
 export type BudgetSource = "month" | "recurring" | "income_percent";
 
-/** GET /budgets: the effective limit of each category for `month`, and where it comes from. */
+/** GET /budgets: الحد الساري لكل فئة في `month`، ومن أين أتى. */
 export interface BudgetsReply {
   month: string;
   currency: Currency;
   budgets: { category: string; limit: number; source: BudgetSource }[];
 }
 
-/** PUT /budgets: without `month` the limit applies to every month. */
+/** PUT /budgets: من دون `month` يسري الحد على كل شهر. */
 export interface BudgetInput {
   category: string;
   amount: number;
@@ -244,7 +242,7 @@ export interface BudgetInput {
   currency?: Currency;
 }
 
-/** An invite code (managers only), valid until `expires_at`. */
+/** رمز دعوة (للمسؤولين فقط)، صالح حتى `expires_at`. */
 export interface Invite {
   id: number;
   code: string;
@@ -253,7 +251,7 @@ export interface Invite {
   expires_at: string;
 }
 
-/** PUT /family: only the settings to change (managers only). */
+/** PUT /family: الإعدادات المطلوب تغييرها فقط (للمسؤولين فقط). */
 export interface FamilyChanges {
   name?: string;
   monthly_income?: number;
@@ -261,7 +259,7 @@ export interface FamilyChanges {
   usd_rate?: number;
 }
 
-/** POST /auth/register-family: the new family and its first member, the manager. */
+/** POST /auth/register-family: العائلة الجديدة وعضوها الأول، وهو المسؤول. */
 export interface RegisterFamilyInput {
   family_name: string;
   monthly_income: number;
@@ -271,7 +269,7 @@ export interface RegisterFamilyInput {
   password: string;
 }
 
-/** POST /auth/join: an invite code and the new member's account. */
+/** POST /auth/join: رمز دعوة وحساب العضو الجديد. */
 export interface JoinInput {
   code: string;
   name: string;
@@ -279,7 +277,7 @@ export interface JoinInput {
   password: string;
 }
 
-/** The Arabic texts shown for errors that have no message of their own from the server. */
+/** النصوص العربية للأخطاء التي لا تأتي من الخادم برسالة خاصة بها. */
 export const MESSAGES = {
   network: "تعذّر الاتصال بالخادم.",
   sessionOver: "انتهت جلستك، سجّل الدخول من جديد.",
@@ -290,7 +288,7 @@ export const MESSAGES = {
   unexpected: "حدث خطأ غير متوقع، حاول مرة أخرى.",
 };
 
-/** Arabic names of the request fields, for a 422 whose server message is not already Arabic. */
+/** الأسماء العربية لحقول الطلب، لخطأ 422 ليست رسالة الخادم فيه عربية. */
 const FIELD_NAMES: Record<string, string> = {
   family_name: "اسم العائلة",
   monthly_income: "الدخل الشهري",
@@ -315,14 +313,14 @@ const FIELD_NAMES: Record<string, string> = {
 const ARABIC = /[؀-ۿ]/;
 
 /**
- * An API failure: the HTTP `status` (0 when the server could not be reached), the error `code`, the request `fields` at
- * fault, and `message`, the Arabic text the user sees.
+ * فشل من الـ API: حالة HTTP في `status` (0 إذا تعذر الوصول إلى الخادم)، ورمز الخطأ `code`، والحقول المسببة `fields`،
+ * و`message` وهو النص العربي الذي يراه المستخدم.
  */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: string[];
-  /** The server's own text, kept apart from the user's message: the confirmation card reads it (409). */
+  /** نص الخادم نفسه، منفصلاً عن رسالة المستخدم: تقرؤه بطاقة التأكيد (409). */
   readonly serverMessage: string;
 
   constructor(status: number, code: string, message: string, fields: string[] = [], serverMessage = "") {
@@ -335,10 +333,7 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * The Arabic text for an error, from its status: the server's text when it is Arabic, otherwise a fixed message (a 422
- * names the fields at fault).
- */
+/** النص العربي لخطأ حسب حالته: نص الخادم إذا كان عربياً، وإلا رسالة ثابتة (وتسمّي رسالة 422 الحقول المسببة). */
 export function userMessage(status: number, serverMessage: string, fields: string[], withToken: boolean): string {
   const arabic = ARABIC.test(serverMessage) ? serverMessage : "";
   switch (status) {
@@ -366,7 +361,7 @@ export function userMessage(status: number, serverMessage: string, fields: strin
 
 let onUnauthorized: () => void = () => {};
 
-/** The app sets this once, to go back to the login page when a session ends. */
+/** يضبطها التطبيق مرة واحدة، للعودة إلى صفحة الدخول عند انتهاء الجلسة. */
 export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
 }
@@ -377,9 +372,8 @@ interface RequestOptions {
 }
 
 /**
- * Sends one request with the token and JSON body, and resolves with the parsed JSON. Rejects with ApiError: status 0 on
- * a network failure, otherwise the server's status and error. A 401 on a request with a token also clears the token and
- * calls the unauthorized handler.
+ * ترسل طلباً واحداً مع رمز الدخول وجسم JSON، وتعيد JSON المقروء. عند الفشل ترمي ApiError: الحالة 0 لفشل الشبكة، وإلا
+ * حالة الخادم وخطؤه. وخطأ 401 على طلب معه رمز يمسح الرمز أيضاً ويستدعي معالج انتهاء الجلسة.
  */
 async function request<T>(path: string, { method = "GET", body }: RequestOptions = {}): Promise<T> {
   const token = getToken();
@@ -416,60 +410,48 @@ async function request<T>(path: string, { method = "GET", body }: RequestOptions
     fields, serverMessage);
 }
 
-/** Creates a family and its manager; resolves with the token. Rejects with ApiError, as every function here. */
+/** تنشئ عائلة ومسؤولها، وتعيد رمز الدخول. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function registerFamily(input: RegisterFamilyInput): Promise<LoginReply> {
   return request("/auth/register-family", { method: "POST", body: input });
 }
 
-/** Joins a family with an invite code; resolves with the token. Rejects with ApiError, as every function here. */
+/** تنضم إلى عائلة برمز دعوة، وتعيد رمز الدخول. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function joinFamily(input: JoinInput): Promise<LoginReply> {
   return request("/auth/join", { method: "POST", body: input });
 }
 
-/**
- * Logs in; resolves with the token (a wrong password is a 401 with badLogin). Rejects with ApiError, as every function
- * here.
- */
+/** تسجّل الدخول وتعيد رمز الدخول (كلمة السر الخاطئة 401 مع badLogin). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function login(username: string, password: string): Promise<LoginReply> {
   return request("/auth/login", { method: "POST", body: { username, password } });
 }
 
-/** The logged-in member and family. Rejects with ApiError, as every function here. */
+/** العضو الداخل وعائلته. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function getMe(): Promise<Profile> {
   return request("/me");
 }
 
-/** Sends one chat message to the agent and resolves with its reply. Rejects with ApiError, as every function here. */
+/** ترسل رسالة محادثة واحدة إلى الوكيل وتعيد رده. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function sendMessage(message: string): Promise<ChatReply> {
   return request("/chat", { method: "POST", body: { message } });
 }
 
-/**
- * The newest `limit` messages of the member's conversation, oldest first. Rejects with ApiError, as every function
- * here.
- */
+/** أحدث `limit` رسالة من محادثة العضو، من الأقدم إلى الأحدث. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export async function getMessages(limit = 50): Promise<StoredMessage[]> {
   const data = await request<{ messages: StoredMessage[] }>(`/messages?limit=${limit}`);
   return data.messages;
 }
 
-/**
- * Confirms a pending edit or deletion (a 409 when it is no longer pending). Rejects with ApiError, as every function
- * here.
- */
+/** تؤكد تعديلاً أو حذفاً معلّقاً (409 إذا لم يعد معلّقاً). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function confirmAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/confirm`, { method: "POST" });
 }
 
-/**
- * Cancels a pending edit or deletion (a 409 when it is no longer pending). Rejects with ApiError, as every function
- * here.
- */
+/** تلغي تعديلاً أو حذفاً معلّقاً (409 إذا لم يعد معلّقاً). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function cancelAction(id: number): Promise<ActionResult> {
   return request(`/actions/${id}/cancel`, { method: "POST" });
 }
 
-/** `?a=1&b=2` from the values that are set; empty when none is. */
+/** النص `?a=1&b=2` من القيم المضبوطة، وفارغ إذا لم تُضبط أي قيمة. */
 function query(values: Record<string, string | number | undefined>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
@@ -479,94 +461,85 @@ function query(values: Record<string, string | number | undefined>): string {
   return text ? `?${text}` : "";
 }
 
-/** The dashboard of `month` (YYYY-MM; this month when omitted). Rejects with ApiError, as every function here. */
+/** لوحة معلومات `month` (بصيغة YYYY-MM، وهذا الشهر إن لم يُذكر). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function getSummary(month?: string): Promise<Summary> {
   return request(`/summary${query({ month })}`);
 }
 
-/** The expenses matching `filters`, newest first. Rejects with ApiError, as every function here. */
+/** المصاريف المطابقة لـ `filters`، الأحدث أولاً. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function getExpenses(filters: ExpenseFilters = {}): Promise<ExpenseList> {
   return request(`/expenses${query({ ...filters })}`);
 }
 
-/**
- * Changes an expense directly (the page's form, no confirmation card). Rejects with ApiError, as every function here.
- */
+/** تغيّر مصروفاً مباشرة (نموذج الصفحة، بلا بطاقة تأكيد). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function updateExpense(id: number, changes: ExpenseChanges): Promise<Expense> {
   return request(`/expenses/${id}`, { method: "PATCH", body: changes });
 }
 
-/** Deletes an expense directly and resolves with what it was. Rejects with ApiError, as every function here. */
+/** تحذف مصروفاً مباشرة وتعيد ما كان عليه. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function deleteExpense(id: number): Promise<Expense> {
   return request(`/expenses/${id}`, { method: "DELETE" });
 }
 
-/** The effective limits of `month` (this month when omitted). Rejects with ApiError, as every function here. */
+/** الحدود السارية في `month` (هذا الشهر إن لم يُذكر). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function getBudgets(month?: string): Promise<BudgetsReply> {
   return request(`/budgets${query({ month })}`);
 }
 
-/**
- * Sets a category's limit, for one month or every month (managers only). Rejects with ApiError, as every function here.
- */
+/** تضع حد فئة، لشهر واحد أو لكل شهر (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function setBudget(input: BudgetInput): Promise<{ category: string; month: string | null; monthly_limit: number; currency: Currency }> {
   return request("/budgets", { method: "PUT", body: input });
 }
 
-/** Every member of the family (managers only). Rejects with ApiError, as every function here. */
+/** كل أعضاء العائلة (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export async function getMembers(): Promise<Member[]> {
   const data = await request<{ members: Member[] }>("/members");
   return data.members;
 }
 
-/** Makes a member a manager or a member (managers only). Rejects with ApiError, as every function here. */
+/** تجعل العضو مسؤولاً أو عضواً عادياً (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function changeRole(id: number, role: Role): Promise<Member> {
   return request(`/members/${id}/role`, { method: "PUT", body: { role } });
 }
 
-/**
- * Stops the member: nothing is deleted, and their expenses stay in every total (§5). Rejects with ApiError, as every
- * function here.
- */
+/** توقف العضو: لا يُحذف شيء، وتبقى مصاريفه في كل مجموع (§5). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function removeMember(id: number): Promise<Member> {
   return request(`/members/${id}`, { method: "DELETE" });
 }
 
-/** A new invite code for `role` (managers only). Rejects with ApiError, as every function here. */
+/** رمز دعوة جديد للدور `role` (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function createInvite(role: Role): Promise<Invite> {
   return request("/invites", { method: "POST", body: { role } });
 }
 
-/** The family's open invites (managers only). Rejects with ApiError, as every function here. */
+/** دعوات العائلة المفتوحة (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export async function getInvites(): Promise<Invite[]> {
   const data = await request<{ invites: Invite[] }>("/invites");
   return data.invites;
 }
 
-/** Revokes an invite before it is used (managers only). Rejects with ApiError, as every function here. */
+/** تلغي دعوة قبل استعمالها (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function revokeInvite(id: number): Promise<{ id: number; revoked: boolean }> {
   return request(`/invites/${id}`, { method: "DELETE" });
 }
 
-/** Changes the family's settings (managers only). Rejects with ApiError, as every function here. */
+/** تغيّر إعدادات العائلة (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function updateFamily(changes: FamilyChanges): Promise<Family> {
   return request("/family", { method: "PUT", body: changes });
 }
 
-/** Every goal of the family, active ones first. Rejects with ApiError, as every function here. */
+/** كل أهداف العائلة، والنشطة أولاً. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export async function getGoals(): Promise<Goal[]> {
   const data = await request<{ goals: Goal[] }>("/goals");
   return data.goals;
 }
 
-/** Creates a savings goal (managers only). Rejects with ApiError, as every function here. */
+/** تنشئ هدف ادخار (للمسؤولين فقط). ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function createGoal(goal: NewGoal): Promise<Goal> {
   return request("/goals", { method: "POST", body: goal });
 }
 
-/**
- * Cancels the goal: nothing is deleted, and its savings stay recorded. Rejects with ApiError, as every function here.
- */
+/** تلغي الهدف: لا يُحذف شيء، وتبقى مدخراته مسجَّلة. ترمي ApiError عند الفشل، مثل كل الدوال هنا. */
 export function cancelGoal(id: number): Promise<Goal> {
   return request(`/goals/${id}`, { method: "DELETE" });
 }

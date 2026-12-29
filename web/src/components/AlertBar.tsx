@@ -1,13 +1,13 @@
 /**
- * Budget alerts returned with a reply, as coloured bars above it (docs/ARCHITECTURE.md §7.1, §10): amber from 80 % of
- * a category's limit, red from 100 %.
+ * تنبيهات الميزانية التي عادت مع الرد، أشرطة ملونة فوقه (docs/ARCHITECTURE.md §7.1 و§10): كهرماني من 80 % من حد
+ * الفئة، وأحمر من 100 %.
  */
 import type { BudgetAlert } from "../api/client";
 import { formatAmount } from "./format";
 
 /**
- * One budget alert as a bar: "تجاوزتم ميزانية" in red when `status` is over, "اقتربتم من حد ميزانية" in amber
- * otherwise, with the spent amount, the limit and the share used when the server sent one.
+ * تنبيه ميزانية واحد على شكل شريط: «تجاوزتم ميزانية» بالأحمر إذا كانت `status` هي over، وإلا «اقتربتم من حد ميزانية»
+ * بالكهرماني، مع المبلغ المصروف والحد ونسبة الاستهلاك إذا أرسلها الخادم.
  */
 export default function AlertBar({ alert }: { alert: BudgetAlert }) {
   const over = alert.status === "over";

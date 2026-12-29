@@ -1,4 +1,4 @@
-"""The shared numeric scorer on the kinds of replies both systems write (§9.3)."""
+"""المقيّم الرقمي المشترك على أنواع الردود التي يكتبها النظامان (§9.3)."""
 import pytest
 
 from eval.scoring import extract_numbers, score
@@ -58,7 +58,7 @@ def test_a_rounded_number_is_lenient_only():
 
 def test_rounding_goes_to_the_shown_precision_and_no_further():
     assert not score("180 ألف", 182500)["lenient"]
-    assert not score("182 ألف", 182500)["lenient"]  # half up gives 183
+    assert not score("182 ألف", 182500)["lenient"]  # التقريب بالنصف إلى أعلى يعطي 183
     assert score("1.2 مليون", 1234567)["lenient"]
     assert not score("1.3 مليون", 1234567)["lenient"]
 

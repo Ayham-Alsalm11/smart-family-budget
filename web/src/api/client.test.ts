@@ -1,6 +1,6 @@
 /**
- * The API client (docs/ARCHITECTURE.md §8, §10): the token on every request, one Arabic message per error, and the
- * functions of the pages of step 9b.
+ * عميل الـ API (docs/ARCHITECTURE.md §8 و§10): رمز الدخول في كل طلب، ورسالة عربية واحدة لكل خطأ، ودوال صفحات الخطوة
+ * 9b.
  */
 import { describe, expect, it, vi } from "vitest";
 

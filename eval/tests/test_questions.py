@@ -1,4 +1,4 @@
-"""Reference answers on small records written by hand (§9.2), so each expected number can be checked by eye."""
+"""أجوبة مرجعية على سجلات صغيرة مكتوبة باليد (§9.2)، حتى يمكن التحقق من كل رقم متوقع بالعين."""
 import json
 
 import pytest
@@ -10,7 +10,7 @@ FOOD = "أكل وشرب"
 FUEL = "بنزين ومواصلات"
 RENT = "إيجار"
 RECORDS = {
-    "today": "2026-11-06",  # a Friday: this week started on Saturday 2026-10-31, in the month before
+    "today": "2026-11-06",  # يوم جمعة: بدأ هذا الأسبوع يوم السبت 2026-10-31، أي في الشهر السابق
     "family": {"monthly_income": 500_000},
     "categories": [{"name": FOOD, "budget_percent": 20}, {"name": FUEL, "budget_percent": 15}],
     "expenses": [
@@ -21,7 +21,7 @@ RECORDS = {
         {"date": "2026-10-30", "category": FUEL, "amount": 10_000},
         {"date": "2026-10-01", "category": RENT, "amount": 125_000},
         {"date": "2026-09-15", "category": FOOD, "amount": 3_000},
-        {"date": "2026-08-31", "category": FOOD, "amount": 1_000},  # just before the last 3 months
+        {"date": "2026-08-31", "category": FOOD, "amount": 1_000},  # قبل آخر 3 أشهر مباشرة
         {"date": "2026-07-10", "category": FOOD, "amount": 40_000},
         {"date": "2025-12-10", "category": FOOD, "amount": 9_000},
     ],
@@ -45,7 +45,7 @@ def test_last_month():
 
 def test_a_named_month_is_its_latest_past_occurrence():
     assert value("total_named_month", month=7) == 40_000
-    assert value("total_named_month", month=12) == 9_000  # December 2026 is in the future
+    assert value("total_named_month", month=12) == 9_000  # كانون الأول 2026 في المستقبل
     assert reference({"type": "total_named_month", "params": {"month": 12}}, RECORDS)["detail"] == "2025-12"
 
 

@@ -1,7 +1,7 @@
 /**
- * The routes of the web interface (docs/ARCHITECTURE.md §10). The account pages are public; everything else needs
- * the token, and the chat stays the first page (step 9b, decision A). When the client sees a session end (401), it
- * calls the handler set here, which opens the login page.
+ * مسارات واجهة الويب (docs/ARCHITECTURE.md §10). صفحات الحساب عامة، وكل ما عداها يحتاج إلى رمز الدخول (token)، وتبقى
+ * المحادثة الصفحة الأولى (الخطوة 9b، القرار A). عندما يرى العميل أن الجلسة انتهت (401) يستدعي الدالة المضبوطة هنا،
+ * فتفتح صفحة الدخول.
  */
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router";
@@ -19,13 +19,13 @@ import JoinPage from "./pages/JoinPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 
-// The dashboard carries Recharts, the largest library here: loaded only when it is opened, so the chat starts fast.
+// تحمل لوحة المعلومات مكتبة Recharts، وهي أكبر مكتبة هنا، فلا تُحمَّل إلا عند فتحها حتى تبدأ المحادثة بسرعة.
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 
 /**
- * The route table. Public: /login, /register, /join. Behind RequireAuth and inside AppLayout: chat, expenses, budgets,
- * goals, family and dashboard. Any other address goes to /chat. Registers the 401 handler of the API client so that an
- * expired session opens the login page.
+ * جدول المسارات. العامة: /login و/register و/join. وخلف RequireAuth وداخل AppLayout: المحادثة والمصاريف والميزانيات
+ * والأهداف والعائلة ولوحة المعلومات. وأي عنوان آخر يذهب إلى /chat. يسجّل معالج 401 لعميل الـ API، فتفتح الجلسة
+ * المنتهية صفحة الدخول.
  */
 export default function App() {
   const navigate = useNavigate();

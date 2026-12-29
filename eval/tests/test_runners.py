@@ -1,5 +1,6 @@
-"""The RQ2 runner and the GP1 wrapper with fake systems, without Groq (§9.4, §9.5); several question files and the
-summary per source (step 8c, decision B)."""
+"""برنامج تشغيل RQ2 وغلاف مشروع التخرج 1 مع أنظمة وهمية، بلا Groq (§9.4 و§9.5)، وعدة ملفات أسئلة والملخص لكل مصدر
+(الخطوة 8c، القرار B).
+"""
 import json
 import sys
 from datetime import date
@@ -12,7 +13,7 @@ from eval.generate_eval_db import write_records
 from eval.run_rq2 import (DailyQuota, WrongDay, agent_options, build_item, load_database, read_items, run_items,
                           summarise as summarise_rq2, summary_markdown)
 
-sys.path.insert(0, str(EVAL_DIR))  # gp1_answer.py imports gp1_http as a script does
+sys.path.insert(0, str(EVAL_DIR))  # يستورد gp1_answer.py الملف gp1_http كما يفعل أي سكربت
 
 import gp1_answer  # noqa: E402
 import gp1_http  # noqa: E402
@@ -59,7 +60,7 @@ def test_load_database_accepts_the_right_day(tmp_path):
 
 
 def test_a_failure_is_wrong_even_with_the_right_number():
-    """GP1 answers with its raw summary when the API fails, and that summary holds the right number."""
+    """يجيب مشروع التخرج 1 بملخصه الخام عند فشل الـ API، وفي ذلك الملخص الرقم الصحيح."""
     item = build_item(QUESTIONS[0], "gp1", {"value": 125_000}, fake_answer(error="api: 429"), MANIFEST)
     assert item["numbers"] == ["125000"] and not item["strict"] and not item["lenient"]
 
@@ -111,7 +112,7 @@ def test_the_summary_counts_failures_as_wrong_and_leaves_waits_out(tmp_path):
     assert "total_this_month | 1/1 | 1/1 | 0/1 | 0/1" in summary_markdown(config, summary)
 
 
-# ---------- the GP1 wrapper and answer step ----------
+# ---------- غلاف مشروع التخرج 1 وخطوة الجواب ----------
 
 class FakeResponse:
     def __init__(self, status=200, body=None, headers=None, text=""):
@@ -192,7 +193,7 @@ def test_an_answer_with_its_calls():
 
 
 def test_a_crash_is_recorded_as_a_failure():
-    """A1: `_parse_json(None)` raises outside GP1's own try."""
+    """A1: ترمي `_parse_json(None)` خطأ خارج try الخاصة بمشروع التخرج 1."""
     log = gp1_http.RequestLog(post=lambda url, **options: good())
     item = gp1_answer.answer(FakeEngine(raises=AttributeError("NoneType")), log, QUESTION)
     assert item["gp1_type"] == "exception" and item["error"].startswith("AttributeError")
@@ -216,7 +217,7 @@ def test_an_added_expense_is_reported():
     assert item["expense_added"] == [5000.0]
 
 
-# ---------- the truncation check ----------
+# ---------- فحص القطع ----------
 
 def test_ten_sentences_spread_over_the_dataset():
     chosen = choose_sentences()
@@ -233,7 +234,7 @@ def test_the_truncation_summary():
     assert (summary["valid_json"], summary["cut_at_max_tokens"], summary["reasoning_tokens_max"]) == (1, 1, 200)
 
 
-# ---------- step 8c: several question files and a summary per source ----------
+# ---------- الخطوة 8c: عدة ملفات أسئلة وملخص لكل مصدر ----------
 
 def test_rq2_accepts_the_new_question_file_and_several_files(tmp_path):
     from eval import DATA_DIR
@@ -266,7 +267,7 @@ def test_rq2_summary_is_split_by_source(tmp_path):
 
 
 def test_rq2_switches_the_correction_memory_off_explicitly():
-    """The application's default is on from step 9c (decision D); RQ2's agent must not get it, nor memory."""
+    """افتراضي التطبيق مفعّل منذ الخطوة 9c (القرار D)، ويجب ألا يصل ذلك إلى وكيل RQ2، ولا ذاكرة المحادثة."""
     options = agent_options(Settings(_env_file=None, corrections_enabled=True, memory_messages=10))
     assert options.corrections_enabled is False and options.memory_messages == 0
 

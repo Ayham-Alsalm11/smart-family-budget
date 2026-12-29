@@ -1,10 +1,15 @@
 /**
- * The chat with the agent (docs/ARCHITECTURE.md §6.5, §8, §10), the heart of step 9a.
+ * المحادثة مع الوكيل (docs/ARCHITECTURE.md §6.5 و§8 و§10)، قلب الخطوة 9a.
  *
- * Earlier messages come from GET /messages with what /chat returned for each reply: its steps, alerts and
- * confirmation card, shown with the same components. A card whose action is no longer pending opens disabled, with
- * its outcome. A button answer is written into the conversation by the server (step 8b), so the page adds the same
- * two messages from the button's response: what is on screen is what a reload will show.
+ * رحلة الرسالة من جهة الواجهة: يكتب العضو رسالة، فترسلها `sendMessage` إلى POST /chat، ويشغّل الخادم دور الوكيل
+ * كاملاً (backend/app/agent/loop.py)، ثم يعود رد واحد فيه النص والتنبيهات وخطوات الوكيل، وبطاقة تأكيد إن كان هناك
+ * تعديل أو حذف. لا يوجد منطق وكيل في الواجهة، فهي تعرض ما قرره الخادم فقط.
+ *
+ * تأتي الرسائل السابقة من GET /messages مع ما أعاده /chat لكل رد: خطواته وتنبيهاته وبطاقة تأكيده، وتُعرض بالمكونات
+ * نفسها. والبطاقة التي لم تعد عمليتها معلّقة تُفتح معطَّلة ومعها نتيجتها.
+ *
+ * يكتب الخادم جواب الزر في المحادثة (الخطوة 8b)، فتضيف الصفحة الرسالتين نفسيهما من استجابة الزر: ما على الشاشة هو ما
+ * ستعرضه إعادة التحميل.
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -17,12 +22,10 @@ import AlertBar from "../components/AlertBar";
 import ConfirmationCard from "../components/ConfirmationCard";
 import MarkdownText from "../components/MarkdownText";
 
-export const MAX_MESSAGE = 1000; // as on the server (§8)
+export const MAX_MESSAGE = 1000; // كما في الخادم (§8)
 const EXAMPLES = ["دفعت 5000 بنزين", "كم صرفنا هالشهر؟", "كيف بوفّر هالشهر؟"];
 
-/**
- * One bubble of the chat: the member's message, the agent's reply with its steps, alerts and card, or a local error.
- */
+/** فقاعة واحدة في المحادثة: رسالة العضو، أو رد الوكيل مع خطواته وتنبيهاته وبطاقته، أو خطأ محلي. */
 type Item =
   | { kind: "user"; key: string; text: string }
   | { kind: "assistant"; key: string; text: string; steps?: Step[]; alerts?: BudgetAlert[]; pending?: PendingAction }
@@ -31,18 +34,18 @@ type Item =
 let nextKey = 0;
 const key = () => `local-${nextKey++}`;
 
-/** The labels the server writes for a button answer, as on the card's buttons. */
+/** العناوين التي يكتبها الخادم لجواب الزر، كما على زري البطاقة. */
 const BUTTON_LABELS = { confirmed: "تأكيد", cancelled: "إلغاء" } as const;
 
-/** A stored message of GET /messages as a bubble, with the steps, alerts and card saved with a reply. */
+/** رسالة محفوظة من GET /messages على شكل فقاعة، مع الخطوات والتنبيهات والبطاقة المحفوظة مع الرد. */
 function fromHistory(m: StoredMessage): Item {
   if (m.role === "user") return { kind: "user", key: `m-${m.id}`, text: m.content };
   return { kind: "assistant", key: `m-${m.id}`, text: m.content, steps: m.steps, alerts: m.alerts, pending: m.pending_action };
 }
 
 /**
- * The two messages the server wrote for a button answer. The step is the server's own confirm_action or
- * cancel_action row; the button's response has no timing, so its time shows as 0 until the page is reloaded.
+ * الرسالتان اللتان كتبهما الخادم لجواب زر. الخطوة هي سطر الخادم نفسه confirm_action أو cancel_action. وليس في استجابة
+ * الزر توقيت، فيظهر زمنها 0 إلى أن يُعاد تحميل الصفحة.
  */
 function fromButton(result: ActionResult): Item[] {
   const confirmed = result.status === "confirmed";
@@ -60,9 +63,9 @@ function fromButton(result: ActionResult): Item[] {
 }
 
 /**
- * The chat: loads the conversation, sends a message with Enter (Shift+Enter for a new line) while no reply is awaited,
- * and shows each reply with its alerts, steps panel and confirmation card. A failed request becomes an error bubble; a
- * card's answer adds the two messages the server wrote for it.
+ * المحادثة: تحمّل الرسائل، وترسل رسالة بـ Enter (وShift+Enter لسطر جديد) ما دام لا رد منتظراً، وتعرض كل رد مع
+ * تنبيهاته ولوحة خطواته وبطاقة تأكيده. ويصير الطلب الفاشل فقاعة خطأ، ويضيف جواب البطاقة الرسالتين اللتين كتبهما
+ * الخادم له.
  */
 export default function ChatPage() {
   const [items, setItems] = useState<Item[]>([]);
@@ -91,7 +94,7 @@ export default function ChatPage() {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [items, waiting]);
 
-  // The box is disabled while a reply is awaited, so it can take the focus back only once it is enabled again.
+  // الصندوق معطَّل أثناء انتظار الرد، فلا يستطيع استعادة التركيز إلا بعد تفعيله من جديد.
   useEffect(() => {
     if (!waiting) input.current?.focus();
   }, [waiting]);
@@ -100,6 +103,7 @@ export default function ChatPage() {
     event?.preventDefault();
     const text = draft.trim();
     if (!text || waiting) return;
+    // تظهر رسالة العضو فوراً قبل وصول الرد، ثم يُنتظر الدور كله: قد يحوي عدة خطوات للنموذج.
     setItems((current) => [...current, { kind: "user", key: key(), text }]);
     setDraft("");
     setWaiting(true);
@@ -120,7 +124,8 @@ export default function ChatPage() {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends, Shift+Enter starts a new line; Enter that confirms an input-method choice does neither.
+    // يرسل Enter، ويبدأ Shift+Enter سطراً جديداً، أما Enter الذي يؤكد اختياراً في أداة الإدخال (IME) فلا يفعل أياً
+    // منهما.
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();

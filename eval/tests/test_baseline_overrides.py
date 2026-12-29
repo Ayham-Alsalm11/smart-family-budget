@@ -1,4 +1,4 @@
-"""The GP1 overrides of §3.1: without BASELINE_LLM_MODEL and BASELINE_REASONING_EFFORT the request is the original one."""
+"""تعديلات مشروع التخرج 1 في §3.1: من دون BASELINE_LLM_MODEL وBASELINE_REASONING_EFFORT يبقى الطلب هو الأصلي."""
 import json
 import os
 import subprocess

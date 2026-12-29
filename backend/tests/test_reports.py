@@ -1,4 +1,4 @@
-"""Totals, breakdowns and month comparison (§7.1)."""
+"""المجاميع والتوزيع ومقارنة الأشهر (§7.1)."""
 from decimal import Decimal
 
 import pytest
@@ -14,10 +14,10 @@ def add(session, ctx, amount, currency=None, category="أكل وشرب", date="2
 
 
 def test_total_with_mixed_currencies(session, manager_ctx, member_ctx):
-    add(session, manager_ctx, 5000, "SYP_OLD")  # 5,000 old
-    add(session, member_ctx, 50, "SYP_NEW")  # 5,000 old
-    add(session, member_ctx, 1, "USD")  # 1 × 110 new = 11,000 old
-    add(session, manager_ctx, 999, "SYP_OLD", date="2026-10-31")  # outside this month
+    add(session, manager_ctx, 5000, "SYP_OLD")  # 5,000 قديمة
+    add(session, member_ctx, 50, "SYP_NEW")  # 5,000 قديمة
+    add(session, member_ctx, 1, "USD")  # 1 × 110 جديدة = 11,000 قديمة
+    add(session, manager_ctx, 999, "SYP_OLD", date="2026-10-31")  # خارج هذا الشهر
     total = reports.get_total(session, manager_ctx, period="this_month")
     assert total["total"] == D("21000.00")
     assert total["count"] == 3
@@ -30,7 +30,7 @@ def test_total_filters(session, manager_ctx, member_ctx, member):
     assert reports.get_total(session, manager_ctx, period="this_month", category="فواتير")["total"] == D("2000.00")
     assert reports.get_total(session, manager_ctx, period="this_month", member=member.id)["total"] == D("2000.00")
     assert reports.get_total(session, member_ctx, period="this_month", member="me")["total"] == D("2000.00")
-    # A member may see the family total, but not another member's total.
+    # يحق للعضو أن يرى مجموع العائلة، لا مجموع عضو آخر.
     assert reports.get_total(session, member_ctx, period="this_month")["total"] == D("3000.00")
     with pytest.raises(ForbiddenError):
         reports.get_total(session, member_ctx, period="this_month", member="manager1")
@@ -40,7 +40,7 @@ def test_total_filters(session, manager_ctx, member_ctx, member):
 
 @pytest.mark.parametrize("asked", ["بابا", "manager1", "nobody", 999])
 def test_member_filter_is_refused_before_any_lookup(session, member_ctx, asked, monkeypatch):
-    """A member gets forbidden for any other name, existing or not, so names in the family are not revealed."""
+    """يأخذ العضو forbidden لأي اسم آخر، موجوداً كان أو غير موجود، فلا تُكشف أسماء العائلة."""
     from app.services import expenses as service
     looked_up = []
     original = service.select

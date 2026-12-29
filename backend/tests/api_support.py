@@ -1,4 +1,4 @@
-"""Helpers for the API tests (§8): accounts created through the API, and rows prepared through the services."""
+"""أدوات مساعدة لاختبارات الـ API (§8): حسابات تُنشأ عبر الـ API، وأسطر تُجهَّز عبر الخدمات."""
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -26,7 +26,7 @@ class ApiEmbedder(FakeEmbedder):
 
 @contextmanager
 def make_api(tmp_path, monkeypatch, llm=None, **overrides):
-    """A TestClient on a new temporary database. bcrypt runs at its lowest cost, so that the tests stay fast."""
+    """عميل TestClient على قاعدة بيانات مؤقتة جديدة. يعمل bcrypt بأقل كلفة، لتبقى الاختبارات سريعة."""
     monkeypatch.setattr(passwords, "ROUNDS", 4)
     options = {"database_url": f"sqlite:///{(tmp_path / 'api.db').as_posix()}", "jwt_secret": SECRET,
                "agent_today": TODAY, "groq_api_key": None, **overrides}
@@ -96,14 +96,14 @@ def spend(api, who: Account, amount=1000, category="أكل وشرب", descriptio
 
 
 def ask_to_change(api, who: Account, expense_id: int, changes: dict | None = None) -> int:
-    """A pending edit (with `changes`) or deletion, as the tools create it. Returns its id."""
+    """تعديل معلّق (مع `changes`) أو حذف معلّق، كما تنشئه الأدوات. تعيد رقمه."""
     tool = "edit_expense" if changes else "delete_expense"
     with api.app.state.session_factory() as session:
         return pending.request_change(session, who.ctx, tool, expense_id, changes)["confirmation_id"]
 
 
 def assert_error(response, status: int, code: str) -> dict:
-    """The one error shape of §8."""
+    """الشكل الموحد للأخطاء في §8."""
     assert response.status_code == status, response.text
     body = response.json()
     assert set(body) == {"error"} and code == body["error"]["code"]

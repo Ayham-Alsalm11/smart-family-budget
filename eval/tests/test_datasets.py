@@ -1,6 +1,7 @@
-"""The frozen evaluation datasets (§9.1, step 8c): labels from the known vocabulary, no overlap with what the agent's
-prompt or its developers used, files that still match manifest.json, and labels version 2 (one category rule).
-The RQ3 files (step 9c), frozen later, are checked here too: their counts and that the builder still writes them."""
+"""بيانات التقييم المجمَّدة (§9.1، الخطوة 8c): وسوم من المفردات المعروفة، وبلا تداخل مع ما استعمله prompt الوكيل أو
+مطوروه، وملفات ما زالت تطابق manifest.json، والإصدار 2 من الوسوم (قاعدة فئات واحدة). وتُفحص هنا أيضاً ملفات RQ3
+(الخطوة 9c) التي جُمِّدت لاحقاً: أعدادها، وأن الباني ما زال يكتبها كما هي.
+"""
 from datetime import date
 
 import pytest
@@ -13,7 +14,7 @@ from eval.datasets import (
 )
 from eval.questions import TYPES, load_questions
 
-TODAY = date(2026, 12, 12)  # decision C: a Saturday
+TODAY = date(2026, 12, 12)  # القرار C: يوم سبت
 
 
 def test_every_file_matches_the_manifest():
@@ -35,7 +36,7 @@ def test_sizes():
 
 
 def test_gp1_sentences_are_taken_unchanged_from_gp1s_own_file():
-    """Their texts always; their labels too, once version 2's changes are undone."""
+    """النصوص دائماً، والوسوم أيضاً بعد التراجع عن تغييرات الإصدار 2."""
     assert [original_labels(item) for item in read_jsonl(EXPENSES)[:160]] == gp1_expenses()
 
 
@@ -85,7 +86,7 @@ def test_the_checks_catch_wrong_labels():
 
 
 def test_no_item_repeats_the_prompt_example_a_ui_example_or_a_pilot_question():
-    """The one accepted overlap is GP1's first sentence, used as a chat-page example; it never reaches the model."""
+    """التداخل الوحيد المقبول هو أول جملة في مشروع التخرج 1، وهي مثال في صفحة المحادثة ولا تصل إلى النموذج أبداً."""
     assert set(overlaps()) == ACCEPTED_OVERLAPS
 
 
@@ -99,7 +100,7 @@ def test_relative_labels_against_the_fixed_day():
     assert resolve_month("month:2", date(2026, 1, 5)) == "2025-02", "the latest month that is not in the future"
 
 
-# ---------- RQ3 (step 9c, decision E), frozen on 25 December 2026 ----------
+# ---------- RQ3 (الخطوة 9c، القرار E)، جُمِّدت في 25 كانون الأول 2026 ----------
 
 def test_the_rq3_files_are_in_the_manifest_with_their_own_agent():
     import json

@@ -1,5 +1,6 @@
-"""Insights (§7.2, step 8b decision G): budget alerts, trend alerts over the same days, and the top categories.
-The average is over the earlier months that have spending, rounded to a whole amount."""
+"""التحليلات (§7.2، القرار G في الخطوة 8b): تنبيهات الميزانية، وتنبيهات الاتجاه على الأيام نفسها، وأعلى الفئات.
+المتوسط على الأشهر السابقة التي فيها إنفاق، مقرَّباً إلى عدد صحيح.
+"""
 from datetime import date
 from decimal import Decimal
 
@@ -65,11 +66,11 @@ def test_one_month_of_history_is_not_enough(session, manager_ctx):
 
 
 def test_the_average_covers_the_same_days_only(session, manager_ctx):
-    """Today is 4 November: a large expense on the 10th of earlier months is outside the 4 days compared."""
+    """اليوم 4 تشرين الثاني: مصروف كبير في اليوم العاشر من الأشهر السابقة خارج الأيام الأربعة المقارنة."""
     history(session, manager_ctx)
     history(session, manager_ctx, amount=50000, day=10)
     spend(session, manager_ctx, 1500, FOOD, date(2026, 11, 3))
-    spend(session, manager_ctx, 99999, FOOD, date(2026, 11, 20))  # later this month: not yet "to date"
+    spend(session, manager_ctx, 99999, FOOD, date(2026, 11, 20))  # لاحقاً في هذا الشهر: ليس بعد ضمن «حتى اليوم»
     result = insights.get_insights(session, manager_ctx)
     assert result["days"] == {"from": "2026-11-01", "to": "2026-11-04"}
     (alert,) = result["trend_alerts"]
@@ -122,8 +123,9 @@ def test_an_invalid_month(session, manager_ctx, month):
 
 
 def test_the_average_is_over_the_months_with_spending(session, manager_ctx):
-    """Two earlier months of 20,000 and the same this month: no alert. Dividing by 3 gave 13,333.33 and a false
-    "53.8 % above the average" in S13 on Groq."""
+    """شهران سابقان بـ 20,000 وهذا الشهر مثلهما: لا تنبيه. القسمة على 3 أعطت 13,333.33 وتنبيهاً كاذباً «أعلى من
+    المتوسط بـ 53.8 %» في S13 على Groq.
+    """
     history(session, manager_ctx, amount=20000, months=((2026, 10), (2026, 9)))
     spend(session, manager_ctx, 20000, FOOD, date(2026, 11, 2))
     result = insights.get_insights(session, manager_ctx)

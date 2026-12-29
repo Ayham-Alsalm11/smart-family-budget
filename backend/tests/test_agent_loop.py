@@ -1,4 +1,4 @@
-"""The ReAct loop with a scripted model: steps, limits, logging, tool rejection (§6.1, §6.2) and advice (§7.2)."""
+"""حلقة ReAct مع نموذج مكتوب مسبقاً: الخطوات، والحدود، والتسجيل، ورفض الأداة (§6.1 و§6.2)، والنصيحة (§7.2)."""
 import json
 
 import httpx
@@ -23,7 +23,7 @@ def run(session, ctx, message, responses, **kwargs):
 
 
 def test_multi_step_example(session, manager_ctx):
-    """Report Part 1 §4.3.1: two expenses, then check_budget, then a reply built from the results."""
+    """التقرير، الجزء 1، §4.3.1: مصروفان، ثم check_budget، ثم رد مبني من النتائج."""
     message = "اشتريت خضرا بـ 3000 ولحمة بـ 20000، وقلي إذا تجاوزت ميزانية الأكل"
     turn, llm = run(session, manager_ctx, message, [
         respond(call("add_expense", amount=3000, category=FOOD, description="خضرا"),
@@ -43,7 +43,7 @@ def test_multi_step_example(session, manager_ctx):
     assert [r.amount for r in rows] == [3000, 20000]
     assert all(r.created_by_agent and r.source_text == message for r in rows)
 
-    # The second request carries the assistant's tool calls and both tool results.
+    # يحمل الطلب الثاني استدعاءات المساعد للأدوات ونتيجتَي الأداتين.
     second = llm.requests[1]
     assert [m["role"] for m in second] == ["system", "user", "assistant", "tool", "tool"]
     assert '"ok":true' in second[3]["content"]
@@ -158,7 +158,7 @@ def test_provider_rejection_gives_up_after_two_corrections(session, member_ctx):
     assert session.scalars(select(Message).where(Message.role == "assistant")).one().content == REPLY_TOOL_REJECTED
 
 
-# ---------- empty replies ----------
+# ---------- الردود الفارغة ----------
 
 EMPTY = respond(content=None)
 
@@ -290,7 +290,7 @@ def test_number_extraction():
 
 
 def test_advice_calls_get_insights_then_replies_from_its_numbers(session, manager_ctx):
-    """Step 8b, decisions H and I: one tool for advice, and the tip uses only the numbers it returned."""
+    """الخطوة 8b، القراران H وI: أداة واحدة للنصيحة، ولا تستعمل النصيحة إلا الأرقام التي أعادتها."""
     expenses.add_expense(session, manager_ctx, amount=12000, category=FOOD, expense_date=manager_ctx.today)
     turn, llm = run(session, manager_ctx, "كيف فينا نوفّر هالشهر؟", [
         respond(call("get_insights")),

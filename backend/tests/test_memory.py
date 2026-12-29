@@ -1,4 +1,4 @@
-"""Conversation memory (§6.8), tool_summary with expense ids, and linked clarification (§6.6)."""
+"""ذاكرة المحادثة (§6.8)، وtool_summary مع أرقام المصاريف، والتوضيح المرتبط بجوابه (§6.6)."""
 from dataclasses import replace
 from datetime import timedelta
 
@@ -32,11 +32,11 @@ def store(session, ctx, role, content, summary=None, ended_by=None, age_hours=0)
 
 
 def sent(llm, index=0):
-    """What request `index` carried between the system prompt and the new message."""
+    """ما حمله الطلب رقم `index` بين الـ system prompt والرسالة الجديدة."""
     return llm.requests[index][1:-1]
 
 
-# ---------- what the model sees ----------
+# ---------- ما يراه النموذج ----------
 
 def test_memory_sits_between_the_system_prompt_and_the_new_message(session, member_ctx):
     store(session, member_ctx, "user", "أول")
@@ -118,7 +118,7 @@ def test_options_come_from_the_settings():
                                                  grounding_repair=False, corrections_enabled=False,
                                                  corrections_max_distance=0.2))
     assert options == TurnOptions(0, 2, 9, False, False, 0.2)
-    # The correction memory is on by default in the application from step 9c (§6.7, decision D).
+    # ذاكرة التصحيحات مفعّلة افتراضياً في التطبيق منذ الخطوة 9c (§6.7، القرار D).
     assert TurnOptions.from_settings(Settings(_env_file=None)) == TurnOptions(10, 24, 600, True, True, 0.54)
 
 
@@ -129,7 +129,7 @@ def test_a_turn_remembers_the_turn_before_it(session, member_ctx):
                          {"role": "assistant", "content": "صفر (get_total → ok)"}]
 
 
-# ---------- tool_summary ----------
+# ---------- ملخص الأدوات tool_summary ----------
 
 def summary(session):
     return session.scalars(select(Message).where(Message.role == "assistant")).all()[-1].tool_summary
@@ -179,7 +179,7 @@ def test_outcome_is_stored_with_assistant_messages_only(session, member_ctx):
     assert (user.ended_by, assistant.ended_by) == (None, "reply")
 
 
-# ---------- linked clarification ----------
+# ---------- التوضيح المرتبط بجوابه ----------
 
 QUESTION = respond(call("ask_clarification", question="على شو دفعت الـ 50؟", missing_fields=["category"]))
 
@@ -228,7 +228,7 @@ def test_another_members_question_is_not_linked(session, member_ctx, other_membe
 
 
 def test_context_day_does_not_change_the_memory_window(session, member_ctx):
-    """The window uses the real clock: AGENT_TODAY only fixes dates for the tools."""
+    """تستعمل النافذة الساعة الحقيقية: لا يثبّت AGENT_TODAY إلا تواريخ الأدوات."""
     store(session, member_ctx, "user", "حديثة")
     _, llm = turn(session, replace(member_ctx, today=member_ctx.today - timedelta(days=40)), "جديد",
                   [respond(content="تم")])

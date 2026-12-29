@@ -1,4 +1,4 @@
-"""Conversion to the family's base currency (§4, D10)."""
+"""التحويل إلى العملة الأساسية للعائلة (§4، D10)."""
 from decimal import Decimal
 
 import pytest

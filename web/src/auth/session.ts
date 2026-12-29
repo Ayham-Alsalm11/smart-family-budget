@@ -1,13 +1,13 @@
 /**
- * The login token (JWT) in localStorage (docs/ARCHITECTURE.md §10, decision C).
+ * رمز الدخول (JWT) في localStorage (docs/ARCHITECTURE.md §10، القرار C).
  *
- * Acceptable here: React escapes every text it renders and the agent's Markdown is shown without raw HTML, so a script
- * cannot be injected to read the token; and the server checks every permission itself, so the token only says who the
- * member is (§5). Storage can be blocked (private windows), which is why every access is guarded.
+ * هذا مقبول هنا لسببين: يحيّد React كل نص يعرضه ويُعرض Markdown الوكيل بلا HTML خام، فلا يمكن حقن سكربت يقرأ الرمز؛
+ * ويفحص الخادم كل صلاحية بنفسه، فلا يقول الرمز إلا من هو العضو (§5). وقد يكون التخزين ممنوعاً (النوافذ الخاصة)، لذلك
+ * كل وصول إليه محمي.
  */
 const TOKEN_KEY = "mizan.token";
 
-/** The stored token, or null when there is none or storage is blocked. */
+/** رمز الدخول المحفوظ، أو null إذا لم يوجد أو كان التخزين ممنوعاً. */
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -16,20 +16,20 @@ export function getToken(): string | null {
   }
 }
 
-/** Stores the token after login or registration; silently does nothing when storage is blocked. */
+/** تحفظ الرمز بعد الدخول أو التسجيل، ولا تفعل شيئاً وبصمت إذا كان التخزين ممنوعاً. */
 export function saveToken(token: string): void {
   try {
     localStorage.setItem(TOKEN_KEY, token);
   } catch {
-    // Without storage the member has to log in again on the next visit; nothing else breaks.
+    // بلا تخزين يحتاج العضو إلى الدخول من جديد في الزيارة التالية، ولا يتعطل شيء آخر.
   }
 }
 
-/** Forgets the token (logout, or a 401 from the server). */
+/** تنسى الرمز (تسجيل خروج، أو 401 من الخادم). */
 export function clearToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
   } catch {
-    // Nothing was stored.
+    // لم يُحفظ شيء أصلاً.
   }
 }

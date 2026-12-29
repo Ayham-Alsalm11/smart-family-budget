@@ -1,7 +1,7 @@
-"""Prints the two requests GP1 builds, without sending them (§3.1). Run by test_baseline_overrides.py.
+"""يطبع الطلبين اللذين يبنيهما مشروع التخرج 1، بلا إرسالهما (§3.1). يشغّله test_baseline_overrides.py.
 
-It needs GP1's root venv and baseline/ as the working directory, which is why it is a script and not part of the test:
-backend/.venv has neither GP1's imports nor its working directory.
+يحتاج إلى بيئة venv الجذر لمشروع التخرج 1 وإلى baseline/ مجلدَ عمل، ولهذا هو سكربت وليس جزءاً من الاختبار: ليس في
+backend/.venv مكتبات مشروع التخرج 1 ولا مجلد عمله.
 """
 import json
 import os
@@ -32,7 +32,8 @@ def fake_post(url, **options):
 
 requests.post = fake_post
 ExpenseParser("not-a-key")._call_llm("system", "user")
-engine = ChatEngine.__new__(ChatEngine)  # __init__ would open ChromaDB and call Ollama; _call_llm needs neither
+# تفتح __init__ عادةً ChromaDB وتستدعي Ollama، و_call_llm لا تحتاج إلى أي منهما
+engine = ChatEngine.__new__(ChatEngine)
 engine.api_key = "not-a-key"
 engine._call_llm("system", "user")
 print(json.dumps({"parser": sent[0], "engine": sent[1]}))

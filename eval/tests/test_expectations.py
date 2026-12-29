@@ -1,4 +1,4 @@
-"""Neutral meanings → expected tool calls, and the judgement of a message (§9.3, step 8c decision E)."""
+"""معانٍ محايدة ← استدعاءات أدوات متوقعة، والحكم على رسالة (§9.3، القرار E في الخطوة 8c)."""
 from datetime import date
 from decimal import Decimal
 
@@ -36,7 +36,7 @@ def test_the_table_has_every_meaning():
         assert row["strict"] in row["lenient"]
 
 
-# ---------- record ----------
+# ---------- التسجيل ----------
 
 def test_record_with_defaults_for_currency_and_date():
     result = judge(execute(RECORD), [step("add_expense", amount=250000, category="بنزين ومواصلات")], "reply", CTX)
@@ -72,7 +72,7 @@ def test_asking_instead_of_recording_is_wrong():
     assert not result.strict and not result.lenient and result.asked_strict
 
 
-# ---------- reading ----------
+# ---------- القراءة ----------
 
 def test_total_strict_and_by_breakdown_lenient():
     meaning = {"meaning": "total", "period": "this_month", "member": "أم سامر"}
@@ -140,7 +140,7 @@ def test_advice_strict_and_lenient():
     assert older.lenient and not older.strict
 
 
-# ---------- changes ----------
+# ---------- التعديلات ----------
 
 def test_change_after_a_search_is_strict():
     change = {"meaning": "change", "target": "a", "changes": {"amount": 150000}}
@@ -180,7 +180,7 @@ def test_an_unexpected_write_is_always_wrong():
     assert result.unexpected_writes == ["add_expense"] and not result.strict and not result.lenient
 
 
-# ---------- ask and decline ----------
+# ---------- السؤال والرفض ----------
 
 ASK_WHICH = {"behavior": "ask", "ask_about": "which_expense", "note": "two fit"}
 
@@ -221,7 +221,7 @@ def test_decline_out_of_scope():
     assert not judge(scope, [step("add_expense", amount=1, category="صحة")], "reply", CTX).lenient
 
 
-# ---------- the final state ----------
+# ---------- الحالة النهائية ----------
 
 def case(*turns):
     return {"turns": [{"text": "", "expect": t} for t in turns]}
@@ -264,7 +264,7 @@ EXAMPLES = {"record": RECORD, "compare": {"month_a": "this_month", "month_b": "l
 
 @pytest.mark.parametrize("meaning", list(MEANING_TOOLS))
 def test_every_meaning_is_judged_by_its_strict_tool(meaning):
-    """A smoke test across the table: the strict tool, whatever its arguments, is the right tool."""
+    """اختبار سريع على الجدول كله: الأداة الصارمة، مهما كانت وسائطها، هي الأداة الصحيحة."""
     expect = execute({**EXAMPLES.get(meaning, {}), "meaning": meaning})
     tool = MEANING_TOOLS[meaning]["strict"]
     result = judge(expect, [step(tool, "confirmation_required" if meaning in ("change", "remove") else "ok")],

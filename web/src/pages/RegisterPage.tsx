@@ -1,6 +1,6 @@
 /**
- * Create a family and its first account, a manager (docs/ARCHITECTURE.md §5 flow 1, §10). The rules of §5 are checked
- * here first, and the server's own answer is shown if it refuses.
+ * إنشاء عائلة وحسابها الأول، وهو مسؤول (docs/ARCHITECTURE.md §5 المسار 1، و§10). تُفحص قواعد §5 هنا أولاً، ويُعرض
+ * جواب الخادم نفسه إذا رفض.
  */
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,7 +14,7 @@ import FormError from "../components/FormError";
 import { CURRENCY_NAMES } from "../components/format";
 import SubmitButton from "../components/SubmitButton";
 
-/** The new-family form: checks every field (§5), then POST /auth/register-family, stores the token and opens /chat. */
+/** نموذج عائلة جديدة: يفحص كل الحقول (§5)، ثم POST /auth/register-family، ثم يحفظ رمز الدخول ويفتح /chat. */
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({

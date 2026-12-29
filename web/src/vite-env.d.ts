@@ -1,4 +1,4 @@
-/** Types of the build-time settings (docs/ARCHITECTURE.md §10). */
+/** أنواع الإعدادات التي تُضبط وقت البناء (docs/ARCHITECTURE.md §10). */
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
