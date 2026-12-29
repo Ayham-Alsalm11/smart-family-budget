@@ -1,0 +1,35 @@
+{
+ "run_id": "rq3_20261225_193759",
+ "today": "2026-12-12",
+ "reasoning_effort": "low",
+ "model": "main",
+ "model_id": "openai/gpt-oss-120b",
+ "seeds": [
+  42
+ ],
+ "limit": null,
+ "max_distance": 0.54,
+ "k": 3,
+ "sequences_path": "C:\\Users\\Ayham\\Desktop\\smart-budget-final\\data\\eval\\correction_sequences.jsonl",
+ "sequences_sha256": "f99a0cf5d147a0804f74c5ffaf0e0f660deb48acca7bb7f63160a95686cc18e7",
+ "family": {
+  "base_currency": "SYP_OLD",
+  "monthly_income": "5000000",
+  "usd_rate": "120",
+  "usd_rate_note": "a fixed test value, not a market rate (decision D of step 8c)",
+  "writer": "أبو سامر"
+ },
+ "tools": 15,
+ "segments": [
+  {
+   "started": "2026-12-25T19:37:59",
+   "git_commit": "daf26ac9b3f02dadf44c372e3c3ced741c074c40",
+   "agent_check": {
+    "evaluated_commit": "eval-agent-v2",
+    "backend_app_changed": false,
+    "changed_files": [],
+    "warning": null
+   }
+  }
+ ]
+}

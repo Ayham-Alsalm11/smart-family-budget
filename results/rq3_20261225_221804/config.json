@@ -1,0 +1,75 @@
+{
+ "run_id": "rq3_20261225_221804",
+ "today": "2026-12-12",
+ "reasoning_effort": "low",
+ "model": "main",
+ "model_id": "openai/gpt-oss-120b",
+ "seeds": [
+  42
+ ],
+ "limit": null,
+ "max_distance": 0.54,
+ "k": 3,
+ "sequences_path": "C:\\Users\\Ayham\\Desktop\\smart-budget-final\\data\\eval\\correction_sequences.jsonl",
+ "sequences_sha256": "f99a0cf5d147a0804f74c5ffaf0e0f660deb48acca7bb7f63160a95686cc18e7",
+ "family": {
+  "base_currency": "SYP_OLD",
+  "monthly_income": "5000000",
+  "usd_rate": "120",
+  "usd_rate_note": "a fixed test value, not a market rate (decision D of step 8c)",
+  "writer": "أبو سامر"
+ },
+ "tools": 15,
+ "segments": [
+  {
+   "started": "2026-12-25T22:18:04",
+   "git_commit": "ac4f3eae762979a78edfdb34caf91af45d8b6565",
+   "agent_check": {
+    "evaluated_commit": "eval-agent-v2",
+    "backend_app_changed": false,
+    "changed_files": [],
+    "warning": null
+   }
+  },
+  {
+   "started": "2026-12-29T14:16:45",
+   "git_commit": "ac4f3eae762979a78edfdb34caf91af45d8b6565",
+   "agent_check": {
+    "evaluated_commit": "eval-agent-v2",
+    "backend_app_changed": false,
+    "changed_files": [],
+    "warning": null
+   },
+   "discarded": {
+    "lines": 5,
+    "file": "discarded_network_403.jsonl",
+    "items": [
+     "42/49/on",
+     "42/50/off",
+     "42/50/on",
+     "42/51/off",
+     "42/51/on"
+    ],
+    "reason": "network failure, not a model error: every request was refused with 'request_error: 403: Access denied' (tokens 0), so none reached Groq; moved out of items.jsonl on 2026-12-29 so that --resume runs these steps again. They recorded no correction, so the replayed state is that of the end of segment 1."
+   }
+  },
+  {
+   "started": "2026-12-29T14:39:35",
+   "git_commit": "ac4f3eae762979a78edfdb34caf91af45d8b6565",
+   "agent_check": {
+    "evaluated_commit": "eval-agent-v2",
+    "backend_app_changed": false,
+    "changed_files": [],
+    "warning": null
+   }
+  }
+ ],
+ "rate_limits": {
+  "x-ratelimit-limit-requests": "100",
+  "x-ratelimit-limit-tokens": "8000",
+  "x-ratelimit-remaining-requests": "71",
+  "x-ratelimit-remaining-tokens": "2777",
+  "x-ratelimit-reset-requests": "6h57m36s",
+  "x-ratelimit-reset-tokens": "39.172s"
+ }
+}

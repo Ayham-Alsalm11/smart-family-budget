@@ -1,0 +1,174 @@
+{
+ "conditions": {
+  "off": {
+   "steps": 64,
+   "habit_before_first_correction": {
+    "steps": 10,
+    "errors": 4,
+    "error_rate": 0.4
+   },
+   "habit_after_first_correction": {
+    "steps": 38,
+    "errors": 25,
+    "error_rate": 0.658
+   },
+   "habit_after_first_appearance": {
+    "steps": 44,
+    "errors": 27,
+    "error_rate": 0.614
+   },
+   "habit_all": {
+    "steps": 48,
+    "errors": 29,
+    "error_rate": 0.604
+   },
+   "habit_common_category_chosen": 19,
+   "neutral": {
+    "steps": 16,
+    "errors": 5,
+    "error_rate": 0.312
+   },
+   "neutral_by_source": {
+    "written": {
+     "steps": 8,
+     "errors": 3,
+     "error_rate": 0.375
+    },
+    "generated_reviewed": {
+     "steps": 8,
+     "errors": 2,
+     "error_rate": 0.25
+    }
+   },
+   "corrections": 34,
+   "corrections_on_neutral": 5,
+   "retrieval": {
+    "examples_on_habit_messages": 0,
+    "same_kind_share": null,
+    "examples_on_neutral_messages": 0,
+    "steps_with_examples": 0
+   },
+   "amount_errors": 2,
+   "date_errors": 4,
+   "not_one_add_expense": 6,
+   "invalid_calls": 0,
+   "api_failures": 0,
+   "tokens_per_step": 2053,
+   "prompt_tokens_per_step": 1938,
+   "tokens_total": 131369,
+   "mean_seconds": 3.28,
+   "by_kind_after_first_correction": {
+    "cafe": {
+     "steps": 7,
+     "errors": 5,
+     "error_rate": 0.714
+    },
+    "school_ride": {
+     "steps": 11,
+     "errors": 9,
+     "error_rate": 0.818
+    },
+    "guests": {
+     "steps": 9,
+     "errors": 0,
+     "error_rate": 0.0
+    },
+    "tobacco": {
+     "steps": 11,
+     "errors": 11,
+     "error_rate": 1.0
+    }
+   }
+  },
+  "on": {
+   "steps": 64,
+   "habit_before_first_correction": {
+    "steps": 10,
+    "errors": 4,
+    "error_rate": 0.4
+   },
+   "habit_after_first_correction": {
+    "steps": 38,
+    "errors": 13,
+    "error_rate": 0.342
+   },
+   "habit_after_first_appearance": {
+    "steps": 44,
+    "errors": 15,
+    "error_rate": 0.341
+   },
+   "habit_all": {
+    "steps": 48,
+    "errors": 17,
+    "error_rate": 0.354
+   },
+   "habit_common_category_chosen": 8,
+   "neutral": {
+    "steps": 16,
+    "errors": 4,
+    "error_rate": 0.25
+   },
+   "neutral_by_source": {
+    "written": {
+     "steps": 8,
+     "errors": 3,
+     "error_rate": 0.375
+    },
+    "generated_reviewed": {
+     "steps": 8,
+     "errors": 1,
+     "error_rate": 0.125
+    }
+   },
+   "corrections": 21,
+   "corrections_on_neutral": 4,
+   "retrieval": {
+    "examples_on_habit_messages": 129,
+    "same_kind_share": 0.364,
+    "examples_on_neutral_messages": 42,
+    "steps_with_examples": 63
+   },
+   "amount_errors": 1,
+   "date_errors": 1,
+   "not_one_add_expense": 7,
+   "invalid_calls": 0,
+   "api_failures": 0,
+   "tokens_per_step": 2176,
+   "prompt_tokens_per_step": 2054,
+   "tokens_total": 139234,
+   "mean_seconds": 3.29,
+   "by_kind_after_first_correction": {
+    "cafe": {
+     "steps": 7,
+     "errors": 2,
+     "error_rate": 0.286
+    },
+    "school_ride": {
+     "steps": 11,
+     "errors": 5,
+     "error_rate": 0.455
+    },
+    "guests": {
+     "steps": 9,
+     "errors": 0,
+     "error_rate": 0.0
+    },
+    "tobacco": {
+     "steps": 11,
+     "errors": 6,
+     "error_rate": 0.545
+    }
+   }
+  }
+ },
+ "comparison": {
+  "measure": "category right, habit messages after the first appearance of their kind",
+  "difference": 0.273,
+  "on_right": 29,
+  "off_right": 17,
+  "pairs": 44,
+  "first_only": 12,
+  "second_only": 0,
+  "p_value": 0.0005
+ }
+}
